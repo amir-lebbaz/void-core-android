@@ -279,56 +279,118 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             audio.toggleHaptics()
         }
 
-        val cy = h * 0.27f
+        val cy = h * 0.17f
         uiStroke.color = 0x5506B6D4
-        uiStroke.strokeWidth = 4f
-        canvas.drawCircle(w * 0.5f, cy, 118f, uiStroke)
+        uiStroke.strokeWidth = 3.5f
+        canvas.drawCircle(w * 0.5f, cy, 82f, uiStroke)
         uiStroke.color = 0x88F59E0B.toInt()
-        uiStroke.strokeWidth = 3f
-        canvas.drawCircle(w * 0.5f, cy, 88f, uiStroke)
+        uiStroke.strokeWidth = 2.5f
+        canvas.drawCircle(w * 0.5f, cy, 62f, uiStroke)
 
         uiText.color = 0xFF06B6D4.toInt()
-        uiText.textSize = 66f
-        canvas.drawText("VOID CORE", w * 0.5f, cy + 12f, uiText)
+        uiText.textSize = 54f
+        canvas.drawText("VOID CORE", w * 0.5f, cy + 8f, uiText)
 
         uiSubText.color = 0xFFE2E8F0.toInt()
-        uiSubText.textSize = 28f
-        canvas.drawText("نواة الفراغ • الإصدار 2.0", w * 0.5f, cy + 60f, uiSubText)
+        uiSubText.textSize = 23f
+        canvas.drawText("نواة الفراغ • الإصدار 3.0  (أعلى موجة: ${upgrades.bestWave})", w * 0.5f, cy + 44f, uiSubText)
 
-        val statY = h * 0.44f
-        val cardW = min(680f, w - 64f)
-        val cardLeft = (w - cardW) * 0.5f
-        uiFill.color = 0xCC0F172A.toInt()
-        tempRect.set(cardLeft, statY, cardLeft + cardW, statY + 110f)
-        canvas.drawRoundRect(tempRect, 24f, 24f, uiFill)
-        uiStroke.color = 0x4406B6D4
-        uiStroke.strokeWidth = 2f
-        canvas.drawRoundRect(tempRect, 24f, 24f, uiStroke)
+        // Class Selector (3 Playable Classes)
+        val clsTop = h * 0.27f
+        val clsW = min(680f, w - 48f)
+        val clsLeft = (w - clsW) * 0.5f
+        val pillW = (clsW - 24f) / 3f
+        val classes = HeroClass.entries
+        for (i in classes.indices) {
+            val hc = classes[i]
+            val unlocked = upgrades.isClassUnlocked(hc)
+            val selected = upgrades.selectedClass == hc
+            val px = clsLeft + (2 - i) * (pillW + 12f) // RTL order
+            val bg = when {
+                selected -> hc.accentColor
+                unlocked -> 0xCC0F172A.toInt()
+                else -> 0xAA0A0F1D.toInt()
+            }
+            val label = when {
+                selected -> "✓ ${hc.nameAr}"
+                unlocked -> hc.nameAr
+                else -> "🔒 ${hc.nameAr} (${hc.unlockGold}🪙)"
+            }
+            drawButton(
+                canvas, px, clsTop, pillW, 56f, label, bg, hc.accentColor,
+                textSize = if (unlocked) 20f else 17f,
+                textColor = if (selected) 0xFF070B14.toInt() else Color.WHITE
+            ) {
+                if (upgrades.selectOrBuyClass(hc)) {
+                    audio.playUnlock()
+                }
+            }
+        }
+        uiSubText.color = upgrades.selectedClass.accentColor
+        uiSubText.textSize = 19f
+        canvas.drawText(upgrades.selectedClass.descAr, w * 0.5f, clsTop + 82f, uiSubText)
 
-        uiText.color = Color.WHITE
-        uiText.textSize = 26f
-        canvas.drawText("أعلى موجة: ${upgrades.bestWave}   •   أعلى قتل: ${upgrades.bestKills}", w * 0.5f, statY + 46f, uiText)
-        uiSubText.color = 0xFF94A3B8.toInt()
-        uiSubText.textSize = 22f
-        canvas.drawText("إجمالي الجولات: ${upgrades.totalRuns}", w * 0.5f, statY + 86f, uiSubText)
+        // Quick Missions (المهام السريعة)
+        val misTop = h * 0.37f
+        val misW = clsW
+        val misLeft = clsLeft
+        uiText.color = 0xFFF59E0B.toInt()
+        uiText.textSize = 24f
+        canvas.drawText("المهام السريعة", w * 0.5f, misTop, uiText)
+
+        for (i in upgrades.missions.indices) {
+            val m = upgrades.missions[i]
+            val my = misTop + 16f + i * 68f
+            uiFill.color = 0xCC0F172A.toInt()
+            tempRect.set(misLeft, my, misLeft + misW, my + 58f)
+            canvas.drawRoundRect(tempRect, 14f, 14f, uiFill)
+            uiStroke.color = if (m.isComplete) 0xFF10B981.toInt() else 0xFF334155.toInt()
+            uiStroke.strokeWidth = 2f
+            canvas.drawRoundRect(tempRect, 14f, 14f, uiStroke)
+
+            // Progress bar inside card
+            val pFrac = (m.progress.toFloat() / m.target.coerceAtLeast(1)).coerceIn(0f, 1f)
+            uiFill.color = if (m.isComplete) 0x3310B981 else 0x2206B6D4
+            tempRect.set(misLeft, my, misLeft + misW * pFrac, my + 58f)
+            canvas.drawRoundRect(tempRect, 14f, 14f, uiFill)
+
+            uiText.color = Color.WHITE
+            uiText.textSize = 20f
+            uiText.textAlign = Paint.Align.RIGHT
+            canvas.drawText("${m.titleAr()}  (${m.progress}/${m.target})", misLeft + misW - 16f, my + 37f, uiText)
+            uiText.textAlign = Paint.Align.CENTER
+
+            if (m.isComplete) {
+                drawButton(canvas, misLeft + 10f, my + 8f, 130f, 42f, "استلم +${m.rewardGold}🪙", 0xFF10B981.toInt(), 0xFFFFFFFF.toInt(), 18f, 0xFF070B14.toInt()) {
+                    val got = upgrades.claimMission(i)
+                    if (got > 0) audio.playCoin()
+                }
+            } else {
+                uiSubText.color = 0xFFF59E0B.toInt()
+                uiSubText.textSize = 18f
+                uiSubText.textAlign = Paint.Align.LEFT
+                canvas.drawText("+${m.rewardGold}🪙", misLeft + 16f, my + 36f, uiSubText)
+                uiSubText.textAlign = Paint.Align.CENTER
+            }
+        }
 
         val btnW = min(560f, w - 80f)
         val btnLeft = (w - btnW) * 0.5f
-        drawButton(canvas, btnLeft, h * 0.61f, btnW, 96f, "ابدأ القتال", 0xFF06B6D4.toInt(), 0xFFFFFFFF.toInt(), textSize = 34f, textColor = 0xFF070B14.toInt()) {
+        drawButton(canvas, btnLeft, h * 0.68f, btnW, 88f, "ابدأ القتال", 0xFF06B6D4.toInt(), 0xFFFFFFFF.toInt(), textSize = 32f, textColor = 0xFF070B14.toInt()) {
             audio.hapticTick()
             engine.startNewRun()
             state = GameState.PLAYING
         }
 
-        drawButton(canvas, btnLeft, h * 0.73f, btnW, 88f, "المتجر والتطويرات", 0xFF1E293B.toInt(), 0xFFF59E0B.toInt(), textSize = 30f, textColor = 0xFFF59E0B.toInt()) {
+        drawButton(canvas, btnLeft, h * 0.79f, btnW, 80f, "المتجر والتطويرات", 0xFF1E293B.toInt(), 0xFFF59E0B.toInt(), textSize = 28f, textColor = 0xFFF59E0B.toInt()) {
             audio.hapticTick()
             armoryScrollY = 0f
             state = GameState.ARMORY
         }
 
         uiSubText.color = 0xFF64748B.toInt()
-        uiSubText.textSize = 21f
-        canvas.drawText("اسحب للتحرك • زر الاندفاع بالأسفل • التصويب تلقائي", w * 0.5f, h - 52f, uiSubText)
+        uiSubText.textSize = 20f
+        canvas.drawText("اسحب للتحرك • زر الاندفاع بالأسفل • التصويب تلقائي", w * 0.5f, h - 42f, uiSubText)
     }
 
     private fun drawArmory(canvas: Canvas, w: Float, h: Float) {

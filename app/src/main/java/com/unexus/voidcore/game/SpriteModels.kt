@@ -66,7 +66,7 @@ class SpriteModels {
         val speedMag = hypot(engine.playerVx, engine.playerVy)
         val moveRatio = (speedMag / engine.moveSpeed.coerceAtLeast(1f)).coerceIn(0f, 1.4f)
         val isGold = engine.isOverdriveActive
-        val accent = if (isGold) 0xFFF59E0B.toInt() else 0xFF06B6D4.toInt()
+        val accent = if (isGold) 0xFFF59E0B.toInt() else engine.playerClass.accentColor
 
         // Ground contact shadow
         canvas.drawOval(x - 24f, y - 10f, x + 24f, y + 26f, shadowPaint)
@@ -111,29 +111,63 @@ class SpriteModels {
         canvas.drawCircle(-15f, -5f, 3.5f, fill)
         canvas.drawCircle(-15f, 5f, 3.5f, fill)
 
-        // Swept stabilizer wings (bank/tilt with turn velocity)
+        // Swept stabilizer wings (distinct per HeroClass)
         val bank = engine.bankAmount * 5f
         fill.color = if (engine.playerHitFlash > 0f) Color.WHITE else 0xFF1E293B.toInt()
-        pathA.reset()
-        pathA.moveTo(6f, -10f)
-        pathA.lineTo(-16f, -26f - bank)
-        pathA.lineTo(-20f, -16f - bank * 0.5f)
-        pathA.lineTo(-10f, -6f)
-        pathA.close()
-        canvas.drawPath(pathA, fill)
+        when (engine.playerClass) {
+            HeroClass.PHANTOM -> {
+                // Sleek sharp delta-wing stealth chassis
+                pathA.reset()
+                pathA.moveTo(16f, -6f)
+                pathA.lineTo(-22f, -32f - bank)
+                pathA.lineTo(-14f, -8f)
+                pathA.close()
+                canvas.drawPath(pathA, fill)
 
-        pathB.reset()
-        pathB.moveTo(6f, 10f)
-        pathB.lineTo(-16f, 26f - bank)
-        pathB.lineTo(-20f, 16f - bank * 0.5f)
-        pathB.lineTo(-10f, 6f)
-        pathB.close()
-        canvas.drawPath(pathB, fill)
+                pathB.reset()
+                pathB.moveTo(16f, 6f)
+                pathB.lineTo(-22f, 32f - bank)
+                pathB.lineTo(-14f, 8f)
+                pathB.close()
+                canvas.drawPath(pathB, fill)
+            }
+            HeroClass.TITAN -> {
+                // Heavy armored dreadnought shoulder pauldrons
+                rectA.set(-18f, -30f - bank * 0.4f, 12f, -12f - bank * 0.4f)
+                canvas.drawRoundRect(rectA, 5f, 5f, fill)
+                stroke.color = accent
+                stroke.strokeWidth = 2.2f
+                canvas.drawRoundRect(rectA, 5f, 5f, stroke)
 
-        stroke.color = accent
-        stroke.strokeWidth = 2f
-        canvas.drawPath(pathA, stroke)
-        canvas.drawPath(pathB, stroke)
+                rectA.set(-18f, 12f - bank * 0.4f, 12f, 30f - bank * 0.4f)
+                canvas.drawRoundRect(rectA, 5f, 5f, fill)
+                canvas.drawRoundRect(rectA, 5f, 5f, stroke)
+            }
+            HeroClass.VANGUARD -> {
+                pathA.reset()
+                pathA.moveTo(6f, -10f)
+                pathA.lineTo(-16f, -26f - bank)
+                pathA.lineTo(-20f, -16f - bank * 0.5f)
+                pathA.lineTo(-10f, -6f)
+                pathA.close()
+                canvas.drawPath(pathA, fill)
+
+                pathB.reset()
+                pathB.moveTo(6f, 10f)
+                pathB.lineTo(-16f, 26f - bank)
+                pathB.lineTo(-20f, 16f - bank * 0.5f)
+                pathB.lineTo(-10f, 6f)
+                pathB.close()
+                canvas.drawPath(pathB, fill)
+            }
+        }
+
+        if (engine.playerClass != HeroClass.TITAN) {
+            stroke.color = accent
+            stroke.strokeWidth = 2f
+            canvas.drawPath(pathA, stroke)
+            canvas.drawPath(pathB, stroke)
+        }
 
         // Titanium armored hull
         if (engine.playerHitFlash > 0f) {
@@ -242,6 +276,52 @@ class SpriteModels {
             EnemyType.SHIELDBEARER -> drawShieldbearer(canvas, e, flash, slow, timeSec)
             EnemyType.BOMBER -> drawBomber(canvas, e, flash, slow, timeSec)
             EnemyType.MINI_BOSS, EnemyType.MEGA_BOSS -> drawBoss(canvas, e, flash, slow, timeSec)
+        }
+
+        if (e.stunTimer > 0f) {
+            stroke.color = 0xCC38BDF8.toInt()
+            stroke.strokeWidth = 2.5f
+            canvas.drawCircle(e.x, e.y, e.radius + 7f + sin(timeSec * 24f) * 2f, stroke)
+        }
+    }
+
+    fun drawArenaProp(canvas: Canvas, prop: ArenaProp, timeSec: Float) {
+        val x = prop.x
+        val y = prop.y
+        val pulse = 1f + sin(prop.pulsePhase + timeSec * 2f) * 0.08f
+        canvas.drawOval(x - 22f, y - 8f, x + 22f, y + 22f, shadowPaint)
+
+        when (prop.type) {
+            PropType.PLASMA_BARREL -> {
+                fill.color = 0xFF7C2D12.toInt()
+                rectA.set(x - 16f, y - 20f, x + 16f, y + 20f)
+                canvas.drawRoundRect(rectA, 6f, 6f, fill)
+                stroke.color = 0xFFFB923C.toInt()
+                stroke.strokeWidth = 2.5f
+                canvas.drawRoundRect(rectA, 6f, 6f, stroke)
+                fill.color = 0xFFEF4444.toInt()
+                canvas.drawCircle(x, y, 8f * pulse, fill)
+            }
+            PropType.GIANT_MAGNET -> {
+                stroke.color = 0x8806B6D4.toInt()
+                stroke.strokeWidth = 3f
+                canvas.drawCircle(x, y, 28f * pulse, stroke)
+                fill.color = 0xFF0E7490.toInt()
+                canvas.drawCircle(x, y, 18f, fill)
+                stroke.color = Color.WHITE
+                stroke.strokeWidth = 3.5f
+                rectA.set(x - 9f, y - 9f, x + 9f, y + 9f)
+                canvas.drawArc(rectA, 180f, 180f, false, stroke)
+            }
+            PropType.EMP_BOMB -> {
+                stroke.color = 0x8838BDF8.toInt()
+                stroke.strokeWidth = 3f
+                canvas.drawCircle(x, y, 28f * pulse, stroke)
+                fill.color = 0xFF0284C7.toInt()
+                canvas.drawCircle(x, y, 17f, fill)
+                fill.color = 0xFFE0F2FE.toInt()
+                canvas.drawCircle(x, y, 7f * pulse, fill)
+            }
         }
     }
 

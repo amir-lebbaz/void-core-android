@@ -13,6 +13,40 @@ enum class Rarity(val titleAr: String, val color: Int) {
     LEGENDARY("أسطوري", 0xFFF59E0B.toInt())
 }
 
+enum class HeroClass(
+    val id: String,
+    val nameAr: String,
+    val descAr: String,
+    val unlockWave: Int,
+    val unlockGold: Int,
+    val accentColor: Int
+) {
+    VANGUARD(
+        "vanguard",
+        "المتوازنة",
+        "نواة متوازنة لجميع أساليب القتال",
+        0,
+        0,
+        0xFF06B6D4.toInt()
+    ),
+    PHANTOM(
+        "phantom",
+        "الشبح",
+        "+30% سرعة • +15% حرجة • اندفاع أسرع 50% • -25% صحة",
+        5,
+        450,
+        0xFF38BDF8.toInt()
+    ),
+    TITAN(
+        "titan",
+        "العملاق",
+        "+60% صحة • درع إضافي • موجة صدمة عند تلقي الضرر",
+        10,
+        900,
+        0xFFA855F7.toInt()
+    )
+}
+
 enum class MysteryWeapon(
     val id: String,
     val nameAr: String,
@@ -71,6 +105,36 @@ enum class MysteryWeapon(
     )
 }
 
+enum class WeaponEvolution(
+    val id: String,
+    val baseWeapon: MysteryWeapon,
+    val requiredPassiveId: String,
+    val nameAr: String,
+    val descAr: String
+) {
+    SAWSTORM(
+        "evo_sawstorm",
+        MysteryWeapon.ORBITING_BLADES,
+        "rate_up",
+        "عاصفة المنشار",
+        "تطور أسطوري: حلقة مستمرة من المناشير الدوارة فائقة السرعة"
+    ),
+    TESLA_STORM(
+        "evo_tesla",
+        MysteryWeapon.CHAIN_LIGHTNING,
+        "crit_up",
+        "عاصفة تسلا",
+        "تطور أسطوري: صواعق تشمل الساحة وتصعق الأعداء لحظياً"
+    ),
+    VOID_LASER(
+        "evo_voidlaser",
+        MysteryWeapon.PIERCING_RAILGUN,
+        "pierce_up",
+        "شعاع الفويد",
+        "تطور أسطوري: شعاع بلازما عريض يبيد صفوف الأعداء"
+    )
+}
+
 enum class ArmoryUpgrade(
     val id: String,
     val nameAr: String,
@@ -105,8 +169,24 @@ data class InRunUpgrade(
     val descAr: String,
     val rarity: Rarity,
     val iconTag: String,
-    val weapon: MysteryWeapon? = null
+    val weapon: MysteryWeapon? = null,
+    val evolution: WeaponEvolution? = null
 )
+
+data class QuickMission(
+    val type: Int, // 0=kills, 1=dashes, 2=gold
+    var progress: Int,
+    var target: Int,
+    var rewardGold: Int,
+    var tier: Int
+) {
+    val isComplete: Boolean get() = progress >= target
+    fun titleAr(): String = when (type) {
+        0 -> "اقتُل $target عدو"
+        1 -> "استخدم الاندفاع $target مرات"
+        else -> "اجمع $target ذهب"
+    }
+}
 
 class UpgradeSystem(context: Context) {
 
@@ -126,16 +206,42 @@ class UpgradeSystem(context: Context) {
     var totalRuns: Int = 0
         private set
 
+    var selectedClass: HeroClass = HeroClass.VANGUARD
+        private set
+
     private val armoryLevels = mutableMapOf<String, Int>()
     private val unlockedWeapons = mutableSetOf<String>()
+    private val unlockedClasses = mutableSetOf(HeroClass.VANGUARD.id)
+    val missions = mutableListOf<QuickMission>()
 
     init {
         load()
+        if (missions.isEmpty()) {
+            missions.add(QuickMission(0, 0, 100, 90, 0))
+            missions.add(QuickMission(1, 0, 10, 75, 0))
+            missions.add(QuickMission(2, 0, 500, 110, 0))
+        }
     }
 
     fun getArmoryLevel(upgrade: ArmoryUpgrade): Int = armoryLevels[upgrade.id] ?: 0
-
     fun isWeaponUnlocked(weapon: MysteryWeapon): Boolean = unlockedWeapons.contains(weapon.id)
+    fun isClassUnlocked(hc: HeroClass): Boolean = unlockedClasses.contains(hc.id)
+
+    fun selectOrBuyClass(hc: HeroClass): Boolean {
+        if (isClassUnlocked(hc)) {
+            selectedClass = hc
+            save()
+            return true
+        }
+        if (gold >= hc.unlockGold) {
+            gold -= hc.unlockGold
+            unlockedClasses.add(hc.id)
+            selectedClass = hc
+            save()
+            return true
+        }
+        return false
+    }
 
     fun buyArmoryUpgrade(upgrade: ArmoryUpgrade): Boolean {
         val cur = getArmoryLevel(upgrade)
@@ -157,11 +263,56 @@ class UpgradeSystem(context: Context) {
         return true
     }
 
+    fun addMissionProgress(killsDelta: Int, dashDelta: Int, goldDelta: Int) {
+        var changed = false
+        for (m in missions) {
+            val delta = when (m.type) {
+                0 -> killsDelta
+                1 -> dashDelta
+                else -> goldDelta
+            }
+            if (delta > 0 && m.progress < m.target) {
+                m.progress = (m.progress + delta).coerceAtMost(m.target)
+                changed = true
+            }
+        }
+        if (changed) save()
+    }
+
+    fun claimMission(index: Int): Int {
+        val m = missions.getOrNull(index) ?: return 0
+        if (!m.isComplete) return 0
+        val reward = m.rewardGold
+        gold += reward
+        m.tier++
+        m.progress = 0
+        when (m.type) {
+            0 -> {
+                m.target = 100 + m.tier * 50
+                m.rewardGold = 90 + m.tier * 30
+            }
+            1 -> {
+                m.target = 10 + m.tier * 5
+                m.rewardGold = 75 + m.tier * 25
+            }
+            else -> {
+                m.target = 500 + m.tier * 250
+                m.rewardGold = 110 + m.tier * 40
+            }
+        }
+        save()
+        return reward
+    }
+
     fun recordRunEnd(earnedGold: Int, waveReached: Int, kills: Int): List<MysteryWeapon> {
         gold += earnedGold
         if (waveReached > bestWave) bestWave = waveReached
         if (kills > bestKills) bestKills = kills
         totalRuns++
+
+        for (hc in HeroClass.entries) {
+            if (waveReached >= hc.unlockWave) unlockedClasses.add(hc.id)
+        }
 
         val newlyUnlocked = mutableListOf<MysteryWeapon>()
         for (w in MysteryWeapon.entries) {
@@ -175,6 +326,9 @@ class UpgradeSystem(context: Context) {
     }
 
     fun checkWaveUnlock(waveReached: Int): List<MysteryWeapon> {
+        for (hc in HeroClass.entries) {
+            if (waveReached >= hc.unlockWave) unlockedClasses.add(hc.id)
+        }
         val newlyUnlocked = mutableListOf<MysteryWeapon>()
         for (w in MysteryWeapon.entries) {
             if (!unlockedWeapons.contains(w.id) && waveReached >= w.unlockWave) {
@@ -200,8 +354,13 @@ class UpgradeSystem(context: Context) {
     fun startingBonusLevels(): Int = getArmoryLevel(ArmoryUpgrade.START_LEVEL)
     fun hasSecondChance(): Boolean = getArmoryLevel(ArmoryUpgrade.SECOND_CHANCE) > 0
 
-    // --- 16+ In-Run Tactical Upgrades + Unlocked Mystery Weapons ---
-    fun rollDraftOptions(activeWeaponLevels: Map<MysteryWeapon, Int>, multishotCount: Int): List<InRunUpgrade> {
+    // --- 16+ In-Run Tactical Upgrades + Evolutions + Unlocked Mystery Weapons ---
+    fun rollDraftOptions(
+        activeWeaponLevels: Map<MysteryWeapon, Int>,
+        multishotCount: Int,
+        ownedPassives: Set<String> = emptySet(),
+        evolvedWeapons: Set<WeaponEvolution> = emptySet()
+    ): List<InRunUpgrade> {
         val pool = mutableListOf(
             InRunUpgrade("dmg_up", "+25% ضرر", "يزيد ضرر جميع طلقاتك بنسبة 25%", Rarity.COMMON, "⚔️"),
             InRunUpgrade("rate_up", "+20% سرعة إطلاق", "إطلاق نار أسرع ضد موجات الأعداء", Rarity.COMMON, "⚡"),
@@ -230,26 +389,45 @@ class UpgradeSystem(context: Context) {
             pool.add(InRunUpgrade("multishot", "وابل متعدد +1", "إضافة مقذوف جديد لكل طلقة", Rarity.LEGENDARY, "🌟"))
         }
 
+        // Check Legendary Weapon Evolutions
+        for (evo in WeaponEvolution.entries) {
+            if (!evolvedWeapons.contains(evo)) {
+                val baseLvl = activeWeaponLevels[evo.baseWeapon] ?: 0
+                if (baseLvl >= 5 && ownedPassives.contains(evo.requiredPassiveId)) {
+                    pool.add(
+                        InRunUpgrade(
+                            id = evo.id,
+                            titleAr = "تطور: ${evo.nameAr}",
+                            descAr = evo.descAr,
+                            rarity = Rarity.LEGENDARY,
+                            iconTag = "👑",
+                            evolution = evo
+                        )
+                    )
+                }
+            }
+        }
+
         for (w in MysteryWeapon.entries) {
             if (isWeaponUnlocked(w)) {
                 val lvl = activeWeaponLevels[w] ?: 0
                 if (lvl < 5) {
                     val rarity = if (lvl == 0) Rarity.LEGENDARY else Rarity.RARE
                     val title = if (lvl == 0) "تفعيل: ${w.nameAr}" else "${w.nameAr} (مستوى ${lvl + 1})"
-                    pool.add(InRunUpgrade("weapon_${w.id}", title, w.descAr, rarity, "🛸", w))
+                    pool.add(InRunUpgrade("weapon_${w.id}", title, w.descAr, rarity, "🛸", weapon = w))
                 }
             }
         }
 
-        // Weighted selection favoring variety
         val selected = mutableListOf<InRunUpgrade>()
         val candidates = pool.toMutableList()
         while (selected.size < 3 && candidates.isNotEmpty()) {
             val weights = candidates.map {
-                when (it.rarity) {
-                    Rarity.COMMON -> 60.0
-                    Rarity.RARE -> 30.0
-                    Rarity.LEGENDARY -> 14.0
+                when {
+                    it.evolution != null -> 120.0 // Prioritize showing earned evolution
+                    it.rarity == Rarity.COMMON -> 60.0
+                    it.rarity == Rarity.RARE -> 30.0
+                    else -> 14.0
                 }
             }
             val totalWeight = weights.sum()
@@ -273,18 +451,31 @@ class UpgradeSystem(context: Context) {
         root.put("bestWave", bestWave)
         root.put("bestKills", bestKills)
         root.put("totalRuns", totalRuns)
+        root.put("selectedClass", selectedClass.id)
 
         val armoryObj = JSONObject()
-        for ((k, v) in armoryLevels) {
-            armoryObj.put(k, v)
-        }
+        for ((k, v) in armoryLevels) armoryObj.put(k, v)
         root.put("armory", armoryObj)
 
         val weaponsArr = JSONArray()
-        for (w in unlockedWeapons) {
-            weaponsArr.put(w)
-        }
+        for (w in unlockedWeapons) weaponsArr.put(w)
         root.put("weapons", weaponsArr)
+
+        val classArr = JSONArray()
+        for (c in unlockedClasses) classArr.put(c)
+        root.put("classes", classArr)
+
+        val mArr = JSONArray()
+        for (m in missions) {
+            val mo = JSONObject()
+            mo.put("type", m.type)
+            mo.put("progress", m.progress)
+            mo.put("target", m.target)
+            mo.put("reward", m.rewardGold)
+            mo.put("tier", m.tier)
+            mArr.put(mo)
+        }
+        root.put("missions", mArr)
 
         prefs.edit().putString(KEY_JSON, root.toString()).apply()
     }
@@ -298,6 +489,9 @@ class UpgradeSystem(context: Context) {
             bestKills = root.optInt("bestKills", 0)
             totalRuns = root.optInt("totalRuns", 0)
 
+            val selId = root.optString("selectedClass", HeroClass.VANGUARD.id)
+            selectedClass = HeroClass.entries.firstOrNull { it.id == selId } ?: HeroClass.VANGUARD
+
             val armoryObj = root.optJSONObject("armory")
             if (armoryObj != null) {
                 val keys = armoryObj.keys()
@@ -309,12 +503,31 @@ class UpgradeSystem(context: Context) {
 
             val weaponsArr = root.optJSONArray("weapons")
             if (weaponsArr != null) {
-                for (i in 0 until weaponsArr.length()) {
-                    unlockedWeapons.add(weaponsArr.optString(i))
+                for (i in 0 until weaponsArr.length()) unlockedWeapons.add(weaponsArr.optString(i))
+            }
+
+            val classArr = root.optJSONArray("classes")
+            if (classArr != null) {
+                for (i in 0 until classArr.length()) unlockedClasses.add(classArr.optString(i))
+            }
+
+            val mArr = root.optJSONArray("missions")
+            if (mArr != null) {
+                missions.clear()
+                for (i in 0 until mArr.length()) {
+                    val mo = mArr.optJSONObject(i) ?: continue
+                    missions.add(
+                        QuickMission(
+                            mo.optInt("type", i),
+                            mo.optInt("progress", 0),
+                            mo.optInt("target", 100),
+                            mo.optInt("reward", 90),
+                            mo.optInt("tier", 0)
+                        )
+                    )
                 }
             }
         } catch (_: Exception) {
-            // Fallback to clean defaults if corrupted
         }
     }
 }

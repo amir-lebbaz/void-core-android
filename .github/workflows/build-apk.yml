@@ -34,26 +34,35 @@ jobs:
           fi
           chmod +x ./gradlew
 
+      - name: Generate Showcase Screenshots
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Upload Showcase Screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: void-core-screenshots
+          path: screenshots/*.png
+
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Rename APK output
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v2.0.apk
-          ls -lh VOID-CORE-v2.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v3.0.apk
+          ls -lh VOID-CORE-v3.0.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VOID-CORE-v2.0
-          path: VOID-CORE-v2.0.apk
+          name: VOID-CORE-v3.0
+          path: VOID-CORE-v3.0.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0-${{ github.run_number }}
-          name: VOID CORE v2.0 (Build #${{ github.run_number }})
+          tag_name: v3.0-${{ github.run_number }}
+          name: VOID CORE v3.0 (Build #${{ github.run_number }})
           body: |
-            Automated native Android APK build for **VOID CORE v2.0** (`com.unexus.voidcore`).
-            Download `VOID-CORE-v2.0.apk` and install directly on any Android 7.0+ device.
-          files: VOID-CORE-v2.0.apk
+            Automated native Android APK build for **VOID CORE v3.0** (`com.unexus.voidcore`).
+            Download `VOID-CORE-v3.0.apk` and install directly on any Android 7.0+ device.
+          files: VOID-CORE-v3.0.apk

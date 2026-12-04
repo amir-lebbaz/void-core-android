@@ -78,7 +78,13 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
     }
 
     fun renderWorld(canvas: Canvas, engine: GameEngine, w: Float, h: Float, timeSec: Float) {
-        canvas.drawColor(bgColor)
+        val (biomeBg, biomeGrid) = when (engine.biomeIndex) {
+            1 -> 0xFF14070B.toInt() to 0xFF2A1017.toInt()
+            2 -> 0xFF0D0718.toInt() to 0xFF1E1034.toInt()
+            else -> bgColor to 0xFF10192D.toInt()
+        }
+        hexGridPaint.color = biomeGrid
+        canvas.drawColor(biomeBg)
 
         val shakeX = if (engine.shakeIntensity > 0.2f) (Random.nextFloat() * 2f - 1f) * engine.shakeIntensity else 0f
         val shakeY = if (engine.shakeIntensity > 0.2f) (Random.nextFloat() * 2f - 1f) * engine.shakeIntensity else 0f
@@ -99,6 +105,11 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             strokePaint.color = 0x8810B981.toInt()
             strokePaint.strokeWidth = 3f
             canvas.drawCircle(engine.playerX, engine.playerY, engine.auraRadius, strokePaint)
+        }
+
+        // Arena Props
+        for (prop in engine.arenaProps) {
+            models.drawArenaProp(canvas, prop, timeSec)
         }
 
         // Boss Chests
@@ -162,18 +173,21 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         // Hero (Void Vanguard Cyber-Mech)
         models.drawHero(canvas, engine, timeSec)
 
-        // Orbiting Blades
+        // Orbiting Blades / Sawstorm Evolution
+        val isSawstorm = engine.evolvedWeapons.contains(WeaponEvolution.SAWSTORM)
         val bladesLvl = engine.activeWeapons[MysteryWeapon.ORBITING_BLADES] ?: 0
-        if (bladesLvl > 0) {
-            val count = 1 + bladesLvl
-            val orbitR = 108f
+        if (bladesLvl > 0 || isSawstorm) {
+            val count = if (isSawstorm) 8 else (1 + bladesLvl)
+            val orbitR = if (isSawstorm) 128f else 108f
+            val bladeCol = if (isSawstorm) 0xFFF59E0B.toInt() else 0xFF06B6D4.toInt()
+            val bladeFill = if (isSawstorm) 0xFFFEF08A.toInt() else 0xFFE0F2FE.toInt()
             for (i in 0 until count) {
                 val a = engine.bladeAngle + (2f * PI.toFloat() / count) * i
                 val bx = engine.playerX + cos(a) * orbitR
                 val by = engine.playerY + sin(a) * orbitR
-                drawGlow(canvas, bx, by, 24f, 0xFF06B6D4.toInt(), 175)
-                fillPaint.color = 0xFFE0F2FE.toInt()
-                drawPolygon(canvas, bx, by, 14f, 3, a + PI.toFloat() / 2f, fillPaint)
+                drawGlow(canvas, bx, by, if (isSawstorm) 32f else 24f, bladeCol, 190)
+                fillPaint.color = bladeFill
+                drawPolygon(canvas, bx, by, if (isSawstorm) 18f else 14f, if (isSawstorm) 4 else 3, a + PI.toFloat() / 2f, fillPaint)
             }
         }
 
@@ -211,8 +225,11 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         // Lightning arcs
         for (arc in engine.lightningArcs) {
             val alpha = ((arc.life / 0.22f).coerceIn(0f, 1f) * 255).toInt()
-            strokePaint.color = Color.argb(alpha, 56, 189, 248)
-            strokePaint.strokeWidth = 5f
+            val r = Color.red(arc.color)
+            val g = Color.green(arc.color)
+            val b = Color.blue(arc.color)
+            strokePaint.color = Color.argb(alpha, r, g, b)
+            strokePaint.strokeWidth = 5.5f
             for (k in 0 until arc.points.size - 1) {
                 val (x1, y1) = arc.points[k]
                 val (x2, y2) = arc.points[k + 1]
@@ -223,15 +240,24 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             }
         }
 
-        // Railgun beams
+        // Railgun / Void Laser beams
         for (beam in engine.railBeams) {
             val frac = (beam.life / 0.28f).coerceIn(0f, 1f)
-            strokePaint.color = Color.argb((frac * 200).toInt(), 6, 182, 212)
-            strokePaint.strokeWidth = 20f * frac
-            canvas.drawLine(beam.x1, beam.y1, beam.x2, beam.y2, strokePaint)
-            strokePaint.color = Color.argb((frac * 255).toInt(), 255, 255, 255)
-            strokePaint.strokeWidth = 6f * frac
-            canvas.drawLine(beam.x1, beam.y1, beam.x2, beam.y2, strokePaint)
+            if (beam.isVoidLaser) {
+                strokePaint.color = Color.argb((frac * 190).toInt(), 168, 85, 247)
+                strokePaint.strokeWidth = 46f * frac
+                canvas.drawLine(beam.x1, beam.y1, beam.x2, beam.y2, strokePaint)
+                strokePaint.color = Color.argb((frac * 255).toInt(), 255, 255, 255)
+                strokePaint.strokeWidth = 16f * frac
+                canvas.drawLine(beam.x1, beam.y1, beam.x2, beam.y2, strokePaint)
+            } else {
+                strokePaint.color = Color.argb((frac * 200).toInt(), 6, 182, 212)
+                strokePaint.strokeWidth = 20f * frac
+                canvas.drawLine(beam.x1, beam.y1, beam.x2, beam.y2, strokePaint)
+                strokePaint.color = Color.argb((frac * 255).toInt(), 255, 255, 255)
+                strokePaint.strokeWidth = 6f * frac
+                canvas.drawLine(beam.x1, beam.y1, beam.x2, beam.y2, strokePaint)
+            }
         }
 
         // Particles & Shockwave Rings
