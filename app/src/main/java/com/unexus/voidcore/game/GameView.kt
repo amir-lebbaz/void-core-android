@@ -19,6 +19,7 @@ enum class GameState {
     ARMORY,
     PLAYING,
     LEVEL_UP,
+    CHEST_ROULETTE,
     PAUSED,
     GAME_OVER
 }
@@ -38,6 +39,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private var state = GameState.MENU
     private var running = false
     private var lastFrameNanos = 0L
+    private var totalTimeSec = 0f
 
     // Safe area top inset
     private var safeTop = 36f
@@ -53,6 +55,11 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
     // Level-up draft cards
     private var draftCards: List<InRunUpgrade> = emptyList()
+
+    // Boss chest roulette state
+    private var chestRewards: List<InRunUpgrade> = emptyList()
+    private var chestGold = 0
+    private var chestAnimTimer = 0f
 
     // Game over stats
     private var lastWave = 1
@@ -71,7 +78,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     // UI Hitboxes
     private val hitBoxes = ArrayList<HitBox>(32)
 
-    // Reusable UI Paints
+    // Reusable UI Paints (zero per-frame allocation)
     private val uiFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val uiStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val uiText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -93,6 +100,16 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             engine.inputX = 0f
             engine.inputY = 0f
             state = GameState.LEVEL_UP
+        }
+
+        engine.onBossChestOpened = { rewards, jackpot ->
+            chestRewards = rewards
+            chestGold = jackpot
+            chestAnimTimer = 0f
+            joyActive = false
+            engine.inputX = 0f
+            engine.inputY = 0f
+            state = GameState.CHEST_ROULETTE
         }
 
         engine.onGameOver = { wave, kills, gold, unlocked ->
@@ -129,11 +146,13 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             lastFrameNanos = System.nanoTime()
             Choreographer.getInstance().postFrameCallback(this)
         }
+        audio.startMusic()
     }
 
     fun onHostPause() {
         running = false
         Choreographer.getInstance().removeFrameCallback(this)
+        audio.pauseMusic()
         if (state == GameState.PLAYING) {
             state = GameState.PAUSED
             joyActive = false
@@ -165,7 +184,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 state = GameState.MENU
                 true
             }
-            GameState.LEVEL_UP -> true
+            GameState.LEVEL_UP, GameState.CHEST_ROULETTE -> true
             GameState.MENU -> false
         }
     }
@@ -174,12 +193,16 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         if (!running) return
         val dt = ((frameTimeNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
         lastFrameNanos = frameTimeNanos
+        totalTimeSec += dt
 
-        if (state == GameState.PLAYING) {
-            engine.update(dt)
-        } else if (state == GameState.MENU) {
-            engine.camX += 24f * dt
-            engine.camY += 16f * dt
+        when (state) {
+            GameState.PLAYING -> engine.update(dt)
+            GameState.CHEST_ROULETTE -> chestAnimTimer += dt
+            GameState.MENU -> {
+                engine.camX += 24f * dt
+                engine.camY += 16f * dt
+            }
+            else -> {}
         }
 
         invalidate()
@@ -194,19 +217,24 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         hitBoxes.clear()
 
-        renderer.renderWorld(canvas, engine, w, h)
+        renderer.renderWorld(canvas, engine, w, h, totalTimeSec)
 
         when (state) {
             GameState.MENU -> drawMenu(canvas, w, h)
             GameState.ARMORY -> drawArmory(canvas, w, h)
             GameState.PLAYING -> {
                 renderer.renderJoystick(canvas, joyActive, joyBaseX, joyBaseY, joyKnobX, joyKnobY)
+                renderer.renderDashButton(canvas, engine, w, h)
                 renderer.renderHud(canvas, engine, w, safeTop, audio)
                 registerHudHitBoxes()
             }
             GameState.LEVEL_UP -> {
                 renderer.renderHud(canvas, engine, w, safeTop, audio)
                 drawLevelUpModal(canvas, w, h)
+            }
+            GameState.CHEST_ROULETTE -> {
+                renderer.renderHud(canvas, engine, w, safeTop, audio)
+                drawChestRouletteModal(canvas, w, h)
             }
             GameState.PAUSED -> {
                 renderer.renderHud(canvas, engine, w, safeTop, audio)
@@ -218,56 +246,59 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
     private fun registerHudHitBoxes() {
         val topY = safeTop + 26f
-        hitBoxes.add(HitBox(RectF(24f, topY, 86f, topY + 48f)) {
+        hitBoxes.add(HitBox(RectF(20f, topY, 74f, topY + 46f)) {
             state = GameState.PAUSED
             joyActive = false
             engine.inputX = 0f
             engine.inputY = 0f
         })
-        hitBoxes.add(HitBox(RectF(96f, topY, 158f, topY + 48f)) {
+        hitBoxes.add(HitBox(RectF(80f, topY, 134f, topY + 46f)) {
             audio.toggleMute()
         })
-        hitBoxes.add(HitBox(RectF(168f, topY, 230f, topY + 48f)) {
+        hitBoxes.add(HitBox(RectF(140f, topY, 194f, topY + 46f)) {
+            audio.toggleMusic()
+        })
+        hitBoxes.add(HitBox(RectF(200f, topY, 254f, topY + 46f)) {
             audio.toggleHaptics()
         })
     }
 
     private fun drawMenu(canvas: Canvas, w: Float, h: Float) {
-        uiFill.color = 0xAA0B1120.toInt()
+        uiFill.color = 0xAA070B14.toInt()
         canvas.drawRect(0f, 0f, w, h, uiFill)
 
-        // Top Gold & Settings bar
         val topY = safeTop + 26f
         drawPill(canvas, w - 210f, topY, 186f, 52f, "🪙 ${upgrades.gold}", 0xFF1E293B.toInt(), 0xFFF59E0B.toInt())
-        drawButton(canvas, 24f, topY, 64f, 52f, if (audio.isMuted) "🔇" else "🔊", 0xFF1E293B.toInt(), 0xFF06B6D4.toInt()) {
+        drawButton(canvas, 20f, topY, 58f, 52f, if (audio.isMuted) "🔇" else "🔊", 0xFF1E293B.toInt(), 0xFF06B6D4.toInt()) {
             audio.toggleMute()
         }
-        drawButton(canvas, 98f, topY, 64f, 52f, if (audio.isHapticsEnabled) "📳" else "📴", 0xFF1E293B.toInt(), 0xFF06B6D4.toInt()) {
+        drawButton(canvas, 84f, topY, 58f, 52f, if (audio.isMusicEnabled) "🎵" else "🔕", 0xFF1E293B.toInt(), 0xFF06B6D4.toInt()) {
+            audio.toggleMusic()
+        }
+        drawButton(canvas, 148f, topY, 58f, 52f, if (audio.isHapticsEnabled) "📳" else "📴", 0xFF1E293B.toInt(), 0xFF06B6D4.toInt()) {
             audio.toggleHaptics()
         }
 
-        // Title Emblem
-        val cy = h * 0.28f
+        val cy = h * 0.27f
         uiStroke.color = 0x5506B6D4
         uiStroke.strokeWidth = 4f
-        canvas.drawCircle(w * 0.5f, cy, 115f, uiStroke)
-        uiStroke.color = 0x88A855F7.toInt()
+        canvas.drawCircle(w * 0.5f, cy, 118f, uiStroke)
+        uiStroke.color = 0x88F59E0B.toInt()
         uiStroke.strokeWidth = 3f
-        canvas.drawCircle(w * 0.5f, cy, 85f, uiStroke)
+        canvas.drawCircle(w * 0.5f, cy, 88f, uiStroke)
 
         uiText.color = 0xFF06B6D4.toInt()
-        uiText.textSize = 68f
+        uiText.textSize = 66f
         canvas.drawText("VOID CORE", w * 0.5f, cy + 12f, uiText)
 
         uiSubText.color = 0xFFE2E8F0.toInt()
-        uiSubText.textSize = 30f
-        canvas.drawText("نواة الفراغ • البقاء في الساحة", w * 0.5f, cy + 62f, uiSubText)
+        uiSubText.textSize = 28f
+        canvas.drawText("نواة الفراغ • الإصدار 2.0", w * 0.5f, cy + 60f, uiSubText)
 
-        // Stats Card
-        val statY = h * 0.45f
+        val statY = h * 0.44f
         val cardW = min(680f, w - 64f)
         val cardLeft = (w - cardW) * 0.5f
-        uiFill.color = 0xCC131E36.toInt()
+        uiFill.color = 0xCC0F172A.toInt()
         tempRect.set(cardLeft, statY, cardLeft + cardW, statY + 110f)
         canvas.drawRoundRect(tempRect, 24f, 24f, uiFill)
         uiStroke.color = 0x4406B6D4
@@ -281,29 +312,27 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         uiSubText.textSize = 22f
         canvas.drawText("إجمالي الجولات: ${upgrades.totalRuns}", w * 0.5f, statY + 86f, uiSubText)
 
-        // Start Run Button
         val btnW = min(560f, w - 80f)
         val btnLeft = (w - btnW) * 0.5f
-        drawButton(canvas, btnLeft, h * 0.62f, btnW, 96f, "ابدأ القتال", 0xFF06B6D4.toInt(), 0xFFFFFFFF.toInt(), textSize = 34f, textColor = 0xFF0B1120.toInt()) {
+        drawButton(canvas, btnLeft, h * 0.61f, btnW, 96f, "ابدأ القتال", 0xFF06B6D4.toInt(), 0xFFFFFFFF.toInt(), textSize = 34f, textColor = 0xFF070B14.toInt()) {
             audio.hapticTick()
             engine.startNewRun()
             state = GameState.PLAYING
         }
 
-        // Armory Button
-        drawButton(canvas, btnLeft, h * 0.74f, btnW, 88f, "المتجر والتطويرات", 0xFF1E293B.toInt(), 0xFFF59E0B.toInt(), textSize = 30f, textColor = 0xFFF59E0B.toInt()) {
+        drawButton(canvas, btnLeft, h * 0.73f, btnW, 88f, "المتجر والتطويرات", 0xFF1E293B.toInt(), 0xFFF59E0B.toInt(), textSize = 30f, textColor = 0xFFF59E0B.toInt()) {
             audio.hapticTick()
             armoryScrollY = 0f
             state = GameState.ARMORY
         }
 
         uiSubText.color = 0xFF64748B.toInt()
-        uiSubText.textSize = 22f
-        canvas.drawText("اسحب في أي مكان للتحرك • التصويب والإطلاق تلقائي", w * 0.5f, h - 54f, uiSubText)
+        uiSubText.textSize = 21f
+        canvas.drawText("اسحب للتحرك • زر الاندفاع بالأسفل • التصويب تلقائي", w * 0.5f, h - 52f, uiSubText)
     }
 
     private fun drawArmory(canvas: Canvas, w: Float, h: Float) {
-        uiFill.color = 0xEE0B1120.toInt()
+        uiFill.color = 0xEE070B14.toInt()
         canvas.drawRect(0f, 0f, w, h, uiFill)
 
         val topY = safeTop + 20f
@@ -314,18 +343,17 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         drawPill(canvas, w - 210f, topY, 186f, 54f, "🪙 ${upgrades.gold}", 0xFF1E293B.toInt(), 0xFFF59E0B.toInt())
 
         uiText.color = Color.WHITE
-        uiText.textSize = 34f
-        canvas.drawText("المتجر والتطويرات", w * 0.5f, topY + 40f, uiText)
+        uiText.textSize = 32f
+        canvas.drawText("المتجر والتطويرات", w * 0.5f, topY + 38f, uiText)
 
-        // Tabs
         val tabY = topY + 76f
         val tabW = (w - 64f) * 0.48f
         drawButton(
             canvas, w - 24f - tabW, tabY, tabW, 60f, "التطويرات الدائمة",
             if (armoryTab == 0) 0xFF06B6D4.toInt() else 0xFF1E293B.toInt(),
             0xFF06B6D4.toInt(),
-            textSize = 24f,
-            textColor = if (armoryTab == 0) 0xFF0B1120.toInt() else Color.WHITE
+            textSize = 23f,
+            textColor = if (armoryTab == 0) 0xFF070B14.toInt() else Color.WHITE
         ) {
             armoryTab = 0
             armoryScrollY = 0f
@@ -334,14 +362,13 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             canvas, 24f, tabY, tabW, 60f, "الأسلحة السرية ???",
             if (armoryTab == 1) 0xFFA855F7.toInt() else 0xFF1E293B.toInt(),
             0xFFA855F7.toInt(),
-            textSize = 24f,
+            textSize = 23f,
             textColor = Color.WHITE
         ) {
             armoryTab = 1
             armoryScrollY = 0f
         }
 
-        // Scrollable list area
         val listTop = tabY + 80f
         val listBottom = h - 24f
         canvas.save()
@@ -349,7 +376,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         val cardW = min(720f, w - 48f)
         val cardLeft = (w - cardW) * 0.5f
-        val itemH = 128f
+        val itemH = 132f
         val gap = 16f
 
         if (armoryTab == 0) {
@@ -367,40 +394,46 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 val cost = up.costForNext(lvl)
                 val canAfford = !isMax && upgrades.gold >= cost
 
-                uiFill.color = 0xFF131E36.toInt()
+                // Glassmorphism card
+                uiFill.color = 0xCC0F172A.toInt()
                 tempRect.set(cardLeft, cy, cardLeft + cardW, cy + itemH)
                 canvas.drawRoundRect(tempRect, 20f, 20f, uiFill)
-                uiStroke.color = if (canAfford) 0xFF06B6D4.toInt() else 0xFF334155.toInt()
+                uiStroke.color = if (canAfford) 0xFF38BDF8.toInt() else 0xFF334155.toInt()
                 uiStroke.strokeWidth = 2f
                 canvas.drawRoundRect(tempRect, 20f, 20f, uiStroke)
 
-                // Title & Level (Right-aligned feel via center-right)
+                // Custom Vector Icon badge on right
+                val iconCx = cardLeft + cardW - 44f
+                val iconCy = cy + itemH * 0.5f
+                uiFill.color = 0xFF1E293B.toInt()
+                canvas.drawCircle(iconCx, iconCy, 28f, uiFill)
+                renderer.models.drawArmoryIcon(canvas, up, iconCx, iconCy, 24f)
+
                 uiText.color = Color.WHITE
-                uiText.textSize = 26f
+                uiText.textSize = 25f
                 uiText.textAlign = Paint.Align.RIGHT
-                canvas.drawText("${up.nameAr}  (${lvl}/${up.maxLevel})", cardLeft + cardW - 22f, cy + 42f, uiText)
+                canvas.drawText("${up.nameAr}  (${lvl}/${up.maxLevel})", cardLeft + cardW - 84f, cy + 42f, uiText)
 
                 uiSubText.color = 0xFF94A3B8.toInt()
-                uiSubText.textSize = 21f
+                uiSubText.textSize = 20f
                 uiSubText.textAlign = Paint.Align.RIGHT
-                canvas.drawText(up.descAr, cardLeft + cardW - 22f, cy + 78f, uiSubText)
+                canvas.drawText(up.descAr, cardLeft + cardW - 84f, cy + 78f, uiSubText)
 
                 uiSubText.color = 0xFF06B6D4.toInt()
-                uiSubText.textSize = 20f
-                canvas.drawText("لكل مستوى: ${up.perLevelText}", cardLeft + cardW - 22f, cy + 108f, uiSubText)
+                uiSubText.textSize = 19f
+                canvas.drawText("لكل مستوى: ${up.perLevelText}", cardLeft + cardW - 84f, cy + 108f, uiSubText)
 
                 uiText.textAlign = Paint.Align.CENTER
                 uiSubText.textAlign = Paint.Align.CENTER
 
-                // Buy button on left
                 val btnLabel = if (isMax) "مكتمل" else "🪙 $cost"
                 val btnBg = when {
                     isMax -> 0xFF10B981.toInt()
                     canAfford -> 0xFFF59E0B.toInt()
                     else -> 0xFF1E293B.toInt()
                 }
-                val btnTxtColor = if (canAfford || isMax) 0xFF0B1120.toInt() else 0xFF64748B.toInt()
-                drawButton(canvas, cardLeft + 18f, cy + 28f, 155f, 72f, btnLabel, btnBg, btnBg, textSize = 23f, textColor = btnTxtColor) {
+                val btnTxtColor = if (canAfford || isMax) 0xFF070B14.toInt() else 0xFF64748B.toInt()
+                drawButton(canvas, cardLeft + 16f, cy + 30f, 145f, 72f, btnLabel, btnBg, btnBg, textSize = 22f, textColor = btnTxtColor) {
                     if (upgrades.buyArmoryUpgrade(up)) {
                         audio.playCoin()
                         audio.hapticTick()
@@ -418,39 +451,45 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 if (cy + itemH < listTop || cy > listBottom) continue
 
                 val unlocked = upgrades.isWeaponUnlocked(mw)
-                uiFill.color = if (unlocked) 0xFF172542.toInt() else 0xFF0F172A.toInt()
+                uiFill.color = if (unlocked) 0xCC172542.toInt() else 0xCC0F172A.toInt()
                 tempRect.set(cardLeft, cy, cardLeft + cardW, cy + itemH)
                 canvas.drawRoundRect(tempRect, 20f, 20f, uiFill)
                 uiStroke.color = if (unlocked) mw.color else 0xFF475569.toInt()
                 uiStroke.strokeWidth = 2.5f
                 canvas.drawRoundRect(tempRect, 20f, 20f, uiStroke)
 
+                val iconCx = cardLeft + cardW - 44f
+                val iconCy = cy + itemH * 0.5f
+                uiFill.color = 0xFF1E293B.toInt()
+                canvas.drawCircle(iconCx, iconCy, 28f, uiFill)
+                renderer.models.drawWeaponIcon(canvas, mw, iconCx, iconCy, 24f, unlocked)
+
                 uiText.textAlign = Paint.Align.RIGHT
                 uiSubText.textAlign = Paint.Align.RIGHT
                 if (unlocked) {
                     uiText.color = mw.color
-                    uiText.textSize = 27f
-                    canvas.drawText("✓ ${mw.nameAr}", cardLeft + cardW - 22f, cy + 44f, uiText)
+                    uiText.textSize = 26f
+                    canvas.drawText("✓ ${mw.nameAr}", cardLeft + cardW - 84f, cy + 46f, uiText)
 
                     uiSubText.color = 0xFFE2E8F0.toInt()
-                    uiSubText.textSize = 21f
-                    canvas.drawText(mw.descAr, cardLeft + cardW - 22f, cy + 84f, uiSubText)
+                    uiSubText.textSize = 20f
+                    canvas.drawText(mw.descAr, cardLeft + cardW - 84f, cy + 86f, uiSubText)
                 } else {
                     uiText.color = 0xFF94A3B8.toInt()
-                    uiText.textSize = 28f
-                    canvas.drawText("??? سلاح سري مغلق", cardLeft + cardW - 22f, cy + 44f, uiText)
+                    uiText.textSize = 26f
+                    canvas.drawText("??? سلاح سري مغلق", cardLeft + cardW - 84f, cy + 46f, uiText)
 
                     uiSubText.color = 0xFFF59E0B.toInt()
-                    uiSubText.textSize = 21f
-                    canvas.drawText("يفتح تلقائياً في الموجة ${mw.unlockWave}", cardLeft + cardW - 22f, cy + 84f, uiSubText)
+                    uiSubText.textSize = 20f
+                    canvas.drawText("يفتح تلقائياً في الموجة ${mw.unlockWave}", cardLeft + cardW - 84f, cy + 86f, uiSubText)
 
                     val canBuy = upgrades.gold >= mw.unlockGold
                     drawButton(
-                        canvas, cardLeft + 18f, cy + 28f, 165f, 72f,
+                        canvas, cardLeft + 16f, cy + 30f, 155f, 72f,
                         "فتح 🪙${mw.unlockGold}",
                         if (canBuy) 0xFFA855F7.toInt() else 0xFF1E293B.toInt(),
                         0xFFA855F7.toInt(),
-                        textSize = 21f,
+                        textSize = 20f,
                         textColor = if (canBuy) Color.WHITE else 0xFF64748B.toInt()
                     ) {
                         if (upgrades.buyWeaponUnlock(mw)) {
@@ -467,15 +506,15 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     }
 
     private fun drawLevelUpModal(canvas: Canvas, w: Float, h: Float) {
-        uiFill.color = 0xCC0B1120.toInt()
+        uiFill.color = 0xCC070B14.toInt()
         canvas.drawRect(0f, 0f, w, h, uiFill)
 
         uiText.color = 0xFFF59E0B.toInt()
-        uiText.textSize = 44f
+        uiText.textSize = 42f
         canvas.drawText("ارتقاء المستوى! (${engine.level})", w * 0.5f, h * 0.16f, uiText)
 
         uiSubText.color = 0xFFCBD5E1.toInt()
-        uiSubText.textSize = 25f
+        uiSubText.textSize = 24f
         canvas.drawText("اختر ترقية تكتيكية", w * 0.5f, h * 0.21f, uiSubText)
 
         val cardW = min(680f, w - 56f)
@@ -487,24 +526,28 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             val card = draftCards[i]
             val cy = startY + i * (cardH + 24f)
 
-            uiFill.color = 0xFF131E36.toInt()
+            // Rarity-bordered glassmorphism card (Common=Slate, Rare=Glowing Blue, Legendary=Radiant Gold)
+            val borderCol = when (card.rarity) {
+                Rarity.COMMON -> 0xFF64748B.toInt()
+                Rarity.RARE -> 0xFF38BDF8.toInt()
+                Rarity.LEGENDARY -> 0xFFF59E0B.toInt()
+            }
+            uiFill.color = 0xDD0F172A.toInt()
             tempRect.set(cardLeft, cy, cardLeft + cardW, cy + cardH)
             canvas.drawRoundRect(tempRect, 24f, 24f, uiFill)
-            uiStroke.color = card.rarity.color
-            uiStroke.strokeWidth = 3.5f
+            uiStroke.color = borderCol
+            uiStroke.strokeWidth = if (card.rarity == Rarity.LEGENDARY) 4f else 3f
             canvas.drawRoundRect(tempRect, 24f, 24f, uiStroke)
 
-            // Rarity pill
-            drawPill(canvas, cardLeft + 20f, cy + 20f, 120f, 38f, card.rarity.titleAr, 0xFF1E293B.toInt(), card.rarity.color, 20f)
+            drawPill(canvas, cardLeft + 20f, cy + 20f, 120f, 38f, card.rarity.titleAr, 0xFF1E293B.toInt(), borderCol, 20f)
 
-            // Icon + Title + Desc
             uiText.color = Color.WHITE
-            uiText.textSize = 30f
+            uiText.textSize = 29f
             uiText.textAlign = Paint.Align.RIGHT
             canvas.drawText("${card.iconTag}  ${card.titleAr}", cardLeft + cardW - 26f, cy + 62f, uiText)
 
             uiSubText.color = 0xFFCBD5E1.toInt()
-            uiSubText.textSize = 22f
+            uiSubText.textSize = 21f
             uiSubText.textAlign = Paint.Align.RIGHT
             canvas.drawText(card.descAr, cardLeft + cardW - 26f, cy + 116f, uiSubText)
 
@@ -519,37 +562,89 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         }
     }
 
+    private fun drawChestRouletteModal(canvas: Canvas, w: Float, h: Float) {
+        uiFill.color = 0xDD070B14.toInt()
+        canvas.drawRect(0f, 0f, w, h, uiFill)
+
+        val cardW = min(640f, w - 56f)
+        val cardLeft = (w - cardW) * 0.5f
+        val top = h * 0.20f
+
+        uiFill.color = 0xEE0F172A.toInt()
+        tempRect.set(cardLeft, top, cardLeft + cardW, top + 560f)
+        canvas.drawRoundRect(tempRect, 28f, 28f, uiFill)
+        uiStroke.color = 0xFFF59E0B.toInt()
+        uiStroke.strokeWidth = 3.5f
+        canvas.drawRoundRect(tempRect, 28f, 28f, uiStroke)
+
+        uiText.color = 0xFFF59E0B.toInt()
+        uiText.textSize = 40f
+        canvas.drawText("صندوق الزعيم!", w * 0.5f, top + 70f, uiText)
+
+        val spinning = chestAnimTimer < 1.6f
+        if (spinning) {
+            val spinNames = arrayOf("⚡ سرعة فائقة", "💥 ضرر حرج", "🛡️ درع طاقة", "🪙 ذهب مضاعف", "✨ طلقات متعددة")
+            val idx = ((chestAnimTimer * 12f).toInt()) % spinNames.size
+            uiText.color = Color.WHITE
+            uiText.textSize = 32f
+            canvas.drawText("جاري فتح الصندوق...", w * 0.5f, top + 160f, uiText)
+            uiText.color = 0xFF06B6D4.toInt()
+            uiText.textSize = 36f
+            canvas.drawText(spinNames[idx], w * 0.5f, top + 250f, uiText)
+        } else {
+            uiText.color = 0xFF10B981.toInt()
+            uiText.textSize = 32f
+            canvas.drawText("جائزة كبرى: +$chestGold 🪙", w * 0.5f, top + 150f, uiText)
+
+            for (i in chestRewards.indices) {
+                val r = chestRewards[i]
+                uiText.color = Color.WHITE
+                uiText.textSize = 27f
+                canvas.drawText("${r.iconTag}  ${r.titleAr}", w * 0.5f, top + 225f + i * 65f, uiText)
+            }
+
+            drawButton(canvas, cardLeft + 48f, top + 430f, cardW - 96f, 84f, "استمرار القتال", 0xFFF59E0B.toInt(), 0xFFFFFFFF.toInt(), 28f, 0xFF070B14.toInt()) {
+                audio.hapticTick()
+                state = GameState.PLAYING
+            }
+        }
+    }
+
     private fun drawPauseModal(canvas: Canvas, w: Float, h: Float) {
-        uiFill.color = 0xCC0B1120.toInt()
+        uiFill.color = 0xCC070B14.toInt()
         canvas.drawRect(0f, 0f, w, h, uiFill)
 
         val cardW = min(560f, w - 64f)
         val cardLeft = (w - cardW) * 0.5f
-        val top = h * 0.26f
+        val top = h * 0.22f
 
-        uiFill.color = 0xFF131E36.toInt()
-        tempRect.set(cardLeft, top, cardLeft + cardW, top + 480f)
+        uiFill.color = 0xFF0F172A.toInt()
+        tempRect.set(cardLeft, top, cardLeft + cardW, top + 560f)
         canvas.drawRoundRect(tempRect, 28f, 28f, uiFill)
         uiStroke.color = 0xFF06B6D4.toInt()
         uiStroke.strokeWidth = 3f
         canvas.drawRoundRect(tempRect, 28f, 28f, uiStroke)
 
         uiText.color = Color.WHITE
-        uiText.textSize = 40f
-        canvas.drawText("إيقاف مؤقت", w * 0.5f, top + 72f, uiText)
+        uiText.textSize = 38f
+        canvas.drawText("إيقاف مؤقت", w * 0.5f, top + 68f, uiText)
 
         val btnW = cardW - 64f
         val btnL = cardLeft + 32f
-        drawButton(canvas, btnL, top + 115f, btnW, 82f, "متابعة القتال", 0xFF06B6D4.toInt(), 0xFFFFFFFF.toInt(), 28f, 0xFF0B1120.toInt()) {
+        drawButton(canvas, btnL, top + 110f, btnW, 80f, "متابعة القتال", 0xFF06B6D4.toInt(), 0xFFFFFFFF.toInt(), 28f, 0xFF070B14.toInt()) {
             state = GameState.PLAYING
         }
-        drawButton(canvas, btnL, top + 218f, btnW, 72f, if (audio.isMuted) "الصوت: مكتوم 🔇" else "الصوت: مفعل 🔊", 0xFF1E293B.toInt(), 0xFF38BDF8.toInt(), 25f) {
+        drawButton(canvas, btnL, top + 208f, btnW, 68f, if (audio.isMuted) "الصوت: مكتوم 🔇" else "الصوت: مفعل 🔊", 0xFF1E293B.toInt(), 0xFF38BDF8.toInt(), 24f) {
             audio.toggleMute()
         }
-        drawButton(canvas, btnL, top + 308f, btnW, 72f, if (audio.isHapticsEnabled) "الاهتزاز: مفعل 📳" else "الاهتزاز: معطل 📴", 0xFF1E293B.toInt(), 0xFF38BDF8.toInt(), 25f) {
+        drawButton(canvas, btnL, top + 292f, btnW, 68f, if (audio.isMusicEnabled) "الموسيقى: مفعلة 🎵" else "الموسيقى: معطلة 🔕", 0xFF1E293B.toInt(), 0xFF38BDF8.toInt(), 24f) {
+            audio.toggleMusic()
+        }
+        drawButton(canvas, btnL, top + 376f, btnW, 68f, if (audio.isHapticsEnabled) "الاهتزاز: مفعل 📳" else "الاهتزاز: معطل 📴", 0xFF1E293B.toInt(), 0xFF38BDF8.toInt(), 24f) {
             audio.toggleHaptics()
         }
-        drawButton(canvas, btnL, top + 398f, btnW, 64f, "إنهاء الجولة", 0xFF7F1D1D.toInt(), 0xFFEF4444.toInt(), 24f) {
+        drawButton(canvas, btnL, top + 462f, btnW, 66f, "إنهاء الجولة", 0xFF7F1D1D.toInt(), 0xFFEF4444.toInt(), 24f) {
+            audio.setBossMusicMode(false)
             val unlocked = upgrades.recordRunEnd(engine.runGold, engine.wave, engine.kills)
             lastWave = engine.wave
             lastKills = engine.kills
@@ -560,14 +655,14 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     }
 
     private fun drawGameOverModal(canvas: Canvas, w: Float, h: Float) {
-        uiFill.color = 0xDD0B1120.toInt()
+        uiFill.color = 0xDD070B14.toInt()
         canvas.drawRect(0f, 0f, w, h, uiFill)
 
         val cardW = min(640f, w - 56f)
         val cardLeft = (w - cardW) * 0.5f
         val top = h * 0.19f
 
-        uiFill.color = 0xFF131E36.toInt()
+        uiFill.color = 0xFF0F172A.toInt()
         tempRect.set(cardLeft, top, cardLeft + cardW, top + 620f)
         canvas.drawRoundRect(tempRect, 28f, 28f, uiFill)
         uiStroke.color = 0xFFEF4444.toInt()
@@ -595,7 +690,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         val btnW = cardW - 64f
         val btnL = cardLeft + 32f
-        drawButton(canvas, btnL, top + 356f, btnW, 86f, "العب مجدداً", 0xFF06B6D4.toInt(), 0xFFFFFFFF.toInt(), 30f, 0xFF0B1120.toInt()) {
+        drawButton(canvas, btnL, top + 356f, btnW, 86f, "العب مجدداً", 0xFF06B6D4.toInt(), 0xFFFFFFFF.toInt(), 30f, 0xFF070B14.toInt()) {
             audio.hapticTick()
             engine.startNewRun()
             state = GameState.PLAYING
@@ -671,18 +766,12 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 MotionEvent.ACTION_MOVE -> {
                     val dy = event.y - dragLastY
                     dragLastY = event.y
-                    if (kotlin.math.abs(event.y - dragStartY) > 16f) {
-                        isDraggingScroll = true
-                    }
-                    if (isDraggingScroll) {
-                        armoryScrollY = (armoryScrollY - dy).coerceIn(0f, armoryMaxScroll)
-                    }
+                    if (kotlin.math.abs(event.y - dragStartY) > 16f) isDraggingScroll = true
+                    if (isDraggingScroll) armoryScrollY = (armoryScrollY - dy).coerceIn(0f, armoryMaxScroll)
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!isDraggingScroll) {
-                        triggerHitBox(event.x, event.y)
-                    }
+                    if (!isDraggingScroll) triggerHitBox(event.x, event.y)
                     isDraggingScroll = false
                     return true
                 }
@@ -691,16 +780,18 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         }
 
         if (state != GameState.PLAYING) {
-            if (action == MotionEvent.ACTION_UP) {
-                triggerHitBox(event.x, event.y)
-            }
+            if (action == MotionEvent.ACTION_UP) triggerHitBox(event.x, event.y)
             return true
         }
 
-        // PLAYING state: check HUD buttons on down, otherwise spawn floating joystick
+        val dashCx = width - 96f
+        val dashCy = height - 116f
+
         when (action) {
             MotionEvent.ACTION_DOWN -> {
-                if (triggerHitBox(event.x, event.y)) {
+                if (triggerHitBox(event.x, event.y)) return true
+                if (hypot(event.x - dashCx, event.y - dashCy) <= 68f) {
+                    engine.triggerDash()
                     return true
                 }
                 joyActive = true
@@ -711,6 +802,14 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 joyKnobY = event.y
                 engine.inputX = 0f
                 engine.inputY = 0f
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                val pIdx = event.actionIndex
+                val px = event.getX(pIdx)
+                val py = event.getY(pIdx)
+                if (hypot(px - dashCx, py - dashCy) <= 68f) {
+                    engine.triggerDash()
+                }
             }
             MotionEvent.ACTION_MOVE -> {
                 if (joyActive) {
