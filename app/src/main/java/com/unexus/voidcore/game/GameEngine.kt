@@ -2367,7 +2367,7 @@ class GameEngine(
                                         // Cross-beam burst from Phantom
                                         for (b in 0 until 4) {
                                             val ba = atan2(playerY - e.y, playerX - e.x) + b * (PI.toFloat() * 0.5f)
-                                            enemyBullets.add(EnemyBullet(e.x, e.y, cos(ba) * 320f, sin(ba) * 320f, 15f + wave, 11f, 0xFF22D3EE.toInt()))
+                                            enemyBullets.add(EnemyBullet(e.x, e.y, cos(ba) * 320f, sin(ba) * 320f, 15f + wave, 11f, color = 0xFF22D3EE.toInt()))
                                         }
                                     }
                                 }
