@@ -1,6 +1,7 @@
 package com.unexus.voidcore
 
 import android.app.Activity
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -26,6 +27,7 @@ class MainActivity : Activity() {
             prevHandler?.uncaughtException(thread, throwable)
         }
 
+        volumeControlStream = AudioManager.STREAM_MUSIC
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
 

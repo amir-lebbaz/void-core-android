@@ -1632,6 +1632,9 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val action = event.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) {
+            audio.startMusic()
+        }
 
         if (state == GameState.BESTIARY && codexTab == 1) {
             when (action) {

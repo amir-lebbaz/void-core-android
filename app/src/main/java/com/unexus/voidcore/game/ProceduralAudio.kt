@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Log
 import com.unexus.voidcore.R
 import java.io.File
 import java.io.FileOutputStream
@@ -26,7 +27,7 @@ import kotlin.random.Random
  * Procedural 16-bit PCM SFX synthesizer + 3-track OGG MediaPlayer dynamic music controller
  * with smooth 600ms crossfading and 40% modal volume ducking.
  */
-class ProceduralAudio(private val context: Context) {
+class ProceduralAudio(context: Context) {
 
     enum class BgmState {
         REST_OR_MENU,
@@ -35,16 +36,17 @@ class ProceduralAudio(private val context: Context) {
     }
 
     companion object {
+        private const val TAG = "VOID_AUDIO"
         private const val SAMPLE_RATE = 22050
         private const val PREFS_NAME = "void_core_prefs"
         private const val KEY_MUTED = "audio_muted"
         private const val KEY_HAPTICS = "haptics_enabled"
         private const val KEY_MUSIC = "music_enabled"
-        private const val BASE_BGM_VOL = 0.68f
-        private const val CROSSFADE_SEC = 0.60f
+        private const val BASE_BGM_VOL = 0.65f
     }
 
-    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext: Context = context.applicationContext ?: context
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     var isMuted: Boolean = prefs.getBoolean(KEY_MUTED, false)
         private set
     var isHapticsEnabled: Boolean = prefs.getBoolean(KEY_HAPTICS, true)
@@ -68,14 +70,9 @@ class ProceduralAudio(private val context: Context) {
     private var sfxDash = 0
     private var sfxChest = 0
 
-    // 3-Track Dynamic OGG MediaPlayers (Menu/Rest, Combat, Boss Phase)
-    private var restPlayer: MediaPlayer? = null
-    private var combatPlayer: MediaPlayer? = null
-    private var bossPlayer: MediaPlayer? = null
-
-    private var volRest = 0f
-    private var volCombat = 0f
-    private var volBoss = 0f
+    // Single rock-solid active OGG MediaPlayer (switches cleanly on state change)
+    private var activeBgmPlayer: MediaPlayer? = null
+    private var activeBgmResId: Int = 0
 
     private var isMusicPlaying = false
     private var isDucked = false
@@ -99,9 +96,9 @@ class ProceduralAudio(private val context: Context) {
 
     @Suppress("DEPRECATION")
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        (appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
     } else {
-        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
     init {
@@ -115,41 +112,76 @@ class ProceduralAudio(private val context: Context) {
             .build()
 
         synthesizeAll()
-        initMusicPlayers()
     }
 
-    private fun initMusicPlayers() {
-        restPlayer = createLoopPlayer(R.raw.bgm_rest)
-        combatPlayer = createLoopPlayer(R.raw.bgm_combat)
-        bossPlayer = createLoopPlayer(R.raw.bgm_boss)
+    private fun resIdForState(state: BgmState): Int = when (state) {
+        BgmState.REST_OR_MENU -> R.raw.bgm_rest
+        BgmState.COMBAT -> R.raw.bgm_combat
+        BgmState.BOSS -> R.raw.bgm_boss
     }
 
-    private fun createLoopPlayer(resId: Int): MediaPlayer? {
-        return try {
+    private fun releaseActiveBgm() {
+        val mp = activeBgmPlayer ?: return
+        activeBgmPlayer = null
+        activeBgmResId = 0
+        try {
+            if (mp.isPlaying) mp.stop()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error stopping MediaPlayer", e)
+        }
+        try {
+            mp.release()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error releasing MediaPlayer", e)
+        }
+    }
+
+    private fun ensureTrackPlaying() {
+        if (!isMusicPlaying || isMuted || !isMusicEnabled) {
+            return
+        }
+        val targetResId = resIdForState(currentBgmState)
+        val vol = if (isDucked) BASE_BGM_VOL * 0.60f else BASE_BGM_VOL
+
+        val existing = activeBgmPlayer
+        if (existing != null && activeBgmResId == targetResId) {
+            try {
+                existing.setVolume(vol, vol)
+                if (!existing.isPlaying) {
+                    existing.start()
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to resume/setVolume on active MediaPlayer, recreating", e)
+                releaseActiveBgm()
+            }
+            if (activeBgmPlayer != null) return
+        }
+
+        releaseActiveBgm()
+        try {
+            val mp = MediaPlayer.create(appContext, targetResId)
+            if (mp == null) {
+                Log.e(TAG, "MediaPlayer.create returned null for resId=$targetResId")
+                return
+            }
             val attrs = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build()
-            val afd = context.resources.openRawResourceFd(resId)
-            if (afd != null) {
-                MediaPlayer().apply {
-                    setAudioAttributes(attrs)
-                    setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                    afd.close()
-                    isLooping = true
-                    prepare()
-                    setVolume(0f, 0f)
-                }
-            } else {
-                MediaPlayer.create(context, resId)?.apply {
-                    setAudioAttributes(attrs)
-                    isLooping = true
-                    setVolume(0f, 0f)
-                }
+            mp.setAudioAttributes(attrs)
+            mp.setOnErrorListener { _, what, extra ->
+                Log.e(TAG, "MediaPlayer error what=$what extra=$extra resId=$targetResId")
+                releaseActiveBgm()
+                false
             }
+            mp.isLooping = true
+            mp.setVolume(vol, vol)
+            mp.start()
+            activeBgmPlayer = mp
+            activeBgmResId = targetResId
         } catch (e: Exception) {
-            android.util.Log.e("ProceduralAudio", "Failed to create MediaPlayer for resId=$resId", e)
-            null
+            Log.e(TAG, "Exception starting BGM resId=$targetResId", e)
+            releaseActiveBgm()
         }
     }
 
@@ -183,106 +215,82 @@ class ProceduralAudio(private val context: Context) {
     }
 
     fun setMusicDucked(ducked: Boolean) {
-        isDucked = ducked
+        if (isDucked != ducked) {
+            isDucked = ducked
+            if (isMusicPlaying && !isMuted && isMusicEnabled) {
+                val vol = if (isDucked) BASE_BGM_VOL * 0.60f else BASE_BGM_VOL
+                try {
+                    activeBgmPlayer?.setVolume(vol, vol)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error ducking BGM volume", e)
+                }
+            }
+        }
     }
 
     fun startMusic() {
         isMusicPlaying = true
-        if (!isMuted && isMusicEnabled) {
-            updateMusic(0.05f)
-        }
+        ensureTrackPlaying()
     }
 
     fun syncBgmState(state: BgmState) {
         if (currentBgmState != state) {
             currentBgmState = state
+            if (isMusicPlaying && !isMuted && isMusicEnabled) {
+                ensureTrackPlaying()
+            }
         }
     }
 
     fun pauseMusic() {
         isMusicPlaying = false
         try {
-            if (restPlayer?.isPlaying == true) restPlayer?.pause()
-            if (combatPlayer?.isPlaying == true) combatPlayer?.pause()
-            if (bossPlayer?.isPlaying == true) bossPlayer?.pause()
-        } catch (_: Exception) {
+            if (activeBgmPlayer?.isPlaying == true) {
+                activeBgmPlayer?.pause()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error pausing BGM", e)
         }
     }
 
     private fun applyImmediateSilence() {
-        volRest = 0f
-        volCombat = 0f
-        volBoss = 0f
         try {
-            restPlayer?.setVolume(0f, 0f)
-            combatPlayer?.setVolume(0f, 0f)
-            bossPlayer?.setVolume(0f, 0f)
-            if (restPlayer?.isPlaying == true) restPlayer?.pause()
-            if (combatPlayer?.isPlaying == true) combatPlayer?.pause()
-            if (bossPlayer?.isPlaying == true) bossPlayer?.pause()
-        } catch (_: Exception) {
+            activeBgmPlayer?.setVolume(0f, 0f)
+            if (activeBgmPlayer?.isPlaying == true) {
+                activeBgmPlayer?.pause()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error silencing BGM", e)
         }
     }
 
     fun setBossMusicMode(bossActive: Boolean) {
         if (bossActive && currentBgmState != BgmState.BOSS) {
-            currentBgmState = BgmState.BOSS
+            syncBgmState(BgmState.BOSS)
         } else if (!bossActive && currentBgmState == BgmState.BOSS) {
-            currentBgmState = BgmState.COMBAT
+            syncBgmState(BgmState.COMBAT)
         }
     }
 
     fun notifyBossPhaseStart() {
-        currentBgmState = BgmState.BOSS
+        syncBgmState(BgmState.BOSS)
         onBossPhaseStart?.invoke()
     }
 
     fun notifyBossPhaseEnd() {
-        currentBgmState = BgmState.COMBAT
+        syncBgmState(BgmState.COMBAT)
         onBossPhaseEnd?.invoke()
     }
 
     fun notifyMenuOrRestState(inMenuOrRest: Boolean) {
-        currentBgmState = if (inMenuOrRest) BgmState.REST_OR_MENU else BgmState.COMBAT
+        syncBgmState(if (inMenuOrRest) BgmState.REST_OR_MENU else BgmState.COMBAT)
         onMenuOrRestState?.invoke(inMenuOrRest)
     }
 
-    /**
-     * Smooth 600ms crossfade & 40% modal ducking tick called from GameView's 60 FPS loop.
-     */
-    fun updateMusic(dt: Float) {
-        if (!isMusicPlaying || isMuted || !isMusicEnabled) {
-            return
+    fun updateMusic(@Suppress("UNUSED_PARAMETER") dt: Float) {
+        if (isMusicPlaying && !isMuted && isMusicEnabled && activeBgmPlayer == null) {
+            ensureTrackPlaying()
         }
-        val activeTarget = BASE_BGM_VOL * (if (isDucked) 0.60f else 1.0f)
-        val tRest = if (currentBgmState == BgmState.REST_OR_MENU) activeTarget else 0f
-        val tCombat = if (currentBgmState == BgmState.COMBAT) activeTarget else 0f
-        val tBoss = if (currentBgmState == BgmState.BOSS) activeTarget else 0f
-
-        val step = (BASE_BGM_VOL / CROSSFADE_SEC) * dt.coerceIn(0.001f, 0.1f)
-        volRest = approachVolume(restPlayer, volRest, tRest, step)
-        volCombat = approachVolume(combatPlayer, volCombat, tCombat, step)
-        volBoss = approachVolume(bossPlayer, volBoss, tBoss, step)
-    }
-
-    private fun approachVolume(player: MediaPlayer?, current: Float, target: Float, step: Float): Float {
-        val mp = player ?: return 0f
-        val next = when {
-            abs(target - current) <= step -> target
-            target > current -> min(target, current + step)
-            else -> max(target, current - step)
-        }
-        try {
-            if (target > 0f && !mp.isPlaying) {
-                mp.start()
-            }
-            mp.setVolume(next, next)
-            if (target == 0f && next <= 0.002f && mp.isPlaying) {
-                mp.pause()
-            }
-        } catch (_: Exception) {
-        }
-        return next
     }
 
     private fun synthesizeAll() {
@@ -302,7 +310,7 @@ class ProceduralAudio(private val context: Context) {
     }
 
     private fun loadPcm(fileName: String, samples: ShortArray): Int {
-        val file = File(context.cacheDir, fileName)
+        val file = File(appContext.cacheDir, fileName)
         writeWavFile(file, samples)
         return soundPool.load(file.absolutePath, 1)
     }
@@ -527,15 +535,6 @@ class ProceduralAudio(private val context: Context) {
 
     fun release() {
         soundPool.release()
-        listOf(restPlayer, combatPlayer, bossPlayer).forEach { mp ->
-            try {
-                mp?.stop()
-                mp?.release()
-            } catch (_: Exception) {
-            }
-        }
-        restPlayer = null
-        combatPlayer = null
-        bossPlayer = null
+        releaseActiveBgm()
     }
 }
