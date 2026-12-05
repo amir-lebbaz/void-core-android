@@ -9,6 +9,7 @@ import com.unexus.voidcore.game.MysteryWeapon
 import com.unexus.voidcore.game.ProceduralAudio
 import com.unexus.voidcore.game.PropType
 import com.unexus.voidcore.game.UpgradeSystem
+import com.unexus.voidcore.game.WeaponEvolution
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -156,7 +157,7 @@ class ExplosionSafetyTest {
             activeWeaponLevels = fullWeapons,
             multishotCount = 1,
             ownedPassives = fullPassives.keys,
-            evolvedWeapons = emptySet(),
+            evolvedWeapons = WeaponEvolution.entries.toSet(),
             banishedIds = emptySet(),
             ownedPassiveLevels = fullPassives
         )
@@ -182,7 +183,7 @@ class ExplosionSafetyTest {
                 activeWeaponLevels = partialFullWeapons,
                 multishotCount = 1,
                 ownedPassives = partialFullPassives.keys,
-                evolvedWeapons = emptySet(),
+                evolvedWeapons = WeaponEvolution.entries.toSet(),
                 banishedIds = emptySet(),
                 ownedPassiveLevels = partialFullPassives
             )
