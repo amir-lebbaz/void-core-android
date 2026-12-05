@@ -98,10 +98,12 @@ class ExplosionSafetyTest {
 
         // Now defeat Boss 1 and verify 2.5s victory breather -> milestone advances to 300
         val boss = engine.enemies.first { it.isBoss }
+        engine.enemies.removeAll { !it.isBoss }
         boss.hp = 1f
+        boss.actionState = 0
         engine.damage = 500f
         engine.pierce = 10
-        engine.playerX = boss.x - 220f
+        engine.playerX = boss.x - 160f
         engine.playerY = boss.y
         engine.fireCooldown = 0f
 
