@@ -126,11 +126,29 @@ class ProceduralAudio(private val context: Context) {
 
     private fun createLoopPlayer(resId: Int): MediaPlayer? {
         return try {
-            MediaPlayer.create(context, resId)?.apply {
-                isLooping = true
-                setVolume(0f, 0f)
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            val afd = context.resources.openRawResourceFd(resId)
+            if (afd != null) {
+                MediaPlayer().apply {
+                    setAudioAttributes(attrs)
+                    setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    afd.close()
+                    isLooping = true
+                    prepare()
+                    setVolume(0f, 0f)
+                }
+            } else {
+                MediaPlayer.create(context, resId)?.apply {
+                    setAudioAttributes(attrs)
+                    isLooping = true
+                    setVolume(0f, 0f)
+                }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.e("ProceduralAudio", "Failed to create MediaPlayer for resId=$resId", e)
             null
         }
     }
@@ -138,14 +156,22 @@ class ProceduralAudio(private val context: Context) {
     fun toggleMute(): Boolean {
         isMuted = !isMuted
         prefs.edit().putBoolean(KEY_MUTED, isMuted).apply()
-        if (isMuted) applyImmediateSilence()
+        if (isMuted) {
+            applyImmediateSilence()
+        } else if (isMusicEnabled) {
+            startMusic()
+        }
         return isMuted
     }
 
     fun toggleMusic(): Boolean {
         isMusicEnabled = !isMusicEnabled
         prefs.edit().putBoolean(KEY_MUSIC, isMusicEnabled).apply()
-        if (!isMusicEnabled) applyImmediateSilence()
+        if (!isMusicEnabled) {
+            applyImmediateSilence()
+        } else if (!isMuted) {
+            startMusic()
+        }
         return isMusicEnabled
     }
 
@@ -162,7 +188,15 @@ class ProceduralAudio(private val context: Context) {
 
     fun startMusic() {
         isMusicPlaying = true
-        updateMusic(0.05f)
+        if (!isMuted && isMusicEnabled) {
+            updateMusic(0.05f)
+        }
+    }
+
+    fun syncBgmState(state: BgmState) {
+        if (currentBgmState != state) {
+            currentBgmState = state
+        }
     }
 
     fun pauseMusic() {

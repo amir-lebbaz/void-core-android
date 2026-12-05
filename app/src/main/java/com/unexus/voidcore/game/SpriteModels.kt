@@ -92,6 +92,22 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
             stroke.strokeWidth = 3.5f
             canvas.drawCircle(x, y, engine.playerRadius + 13f + sin(timeSec * 10f) * 1.5f, stroke)
         }
+        if (engine.isCoopActive) {
+            stroke.color = 0xAA06B6D4.toInt()
+            stroke.strokeWidth = 2.8f
+            canvas.drawCircle(x, y, 36f, stroke)
+            if (engine.p1Downed) {
+                stroke.color = 0xAAEF4444.toInt()
+                stroke.strokeWidth = 4f
+                canvas.drawCircle(x, y, 82f, stroke)
+                if (engine.p1ReviveProgress > 0f) {
+                    rectA.set(x - 82f, y - 82f, x + 82f, y + 82f)
+                    stroke.color = 0xFF06B6D4.toInt()
+                    stroke.strokeWidth = 6f
+                    canvas.drawArc(rectA, -90f, 360f * (engine.p1ReviveProgress / 3.0f).coerceIn(0f, 1f), false, stroke)
+                }
+            }
+        }
 
         val activePaint = if (flash) whiteFlashPaint else bmpPaint
 
@@ -208,6 +224,30 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
             canvas.drawCircle(e.x, e.y, 155f * prog, telegraphFill)
             telegraphStroke.color = 0xFFEF4444.toInt()
             canvas.drawCircle(e.x, e.y, 155f, telegraphStroke)
+        } else if (e.isBoss && e.bossArchetype == BossArchetype.JUGGERNAUT && e.actionState == 1) {
+            val prog = (1f - (e.stateTimer / 1.0f)).coerceIn(0f, 1f)
+            telegraphFill.color = Color.argb((45 + prog * 115).toInt(), 239, 68, 68)
+            val dx = e.targetX - e.x
+            val dy = e.targetY - e.y
+            val len = max(1f, hypot(dx, dy))
+            val halfW = e.radius * 0.65f
+            val nx = -dy / len * halfW
+            val ny = dx / len * halfW
+            pathA.reset()
+            pathA.moveTo(e.x + nx, e.y + ny)
+            pathA.lineTo(e.x + dx * prog + nx, e.y + dy * prog + ny)
+            pathA.lineTo(e.x + dx * prog - nx, e.y + dy * prog - ny)
+            pathA.lineTo(e.x - nx, e.y - ny)
+            pathA.close()
+            canvas.drawPath(pathA, telegraphFill)
+            telegraphStroke.color = 0xFFEF4444.toInt()
+            canvas.drawLine(e.x, e.y, e.targetX, e.targetY, telegraphStroke)
+        } else if (e.isBoss && e.bossArchetype == BossArchetype.OVERLORD && e.bossAoeTimer > 0f) {
+            val prog = (1f - (e.bossAoeTimer / 1.0f)).coerceIn(0f, 1f)
+            telegraphFill.color = Color.argb((40 + prog * 110).toInt(), 239, 68, 68)
+            canvas.drawCircle(e.bossAoeX, e.bossAoeY, e.bossAoeRadius * prog, telegraphFill)
+            telegraphStroke.color = 0xFFEF4444.toInt()
+            canvas.drawCircle(e.bossAoeX, e.bossAoeY, e.bossAoeRadius, telegraphStroke)
         }
 
         // Warp-In Spawn Portal Ring & Scale-In Choreography
@@ -611,15 +651,18 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
         if (engine.p2Downed) {
             stroke.color = 0xAAEF4444.toInt()
             stroke.strokeWidth = 4f
-            canvas.drawCircle(x, y, 75f, stroke)
+            canvas.drawCircle(x, y, 82f, stroke)
             if (engine.p2ReviveProgress > 0f) {
-                rectA.set(x - 75f, y - 75f, x + 75f, y + 75f)
+                rectA.set(x - 82f, y - 82f, x + 82f, y + 82f)
                 stroke.color = 0xFF10B981.toInt()
                 stroke.strokeWidth = 6f
-                canvas.drawArc(rectA, -90f, 360f * (engine.p2ReviveProgress / 2.0f).coerceIn(0f, 1f), false, stroke)
+                canvas.drawArc(rectA, -90f, 360f * (engine.p2ReviveProgress / 3.0f).coerceIn(0f, 1f), false, stroke)
             }
         } else {
-            drawAdditiveBloom(canvas, x, y, 48f, 0xFF38BDF8.toInt(), 165)
+            drawAdditiveBloom(canvas, x, y, 48f, 0xFF10B981.toInt(), 175)
+            stroke.color = 0xBB10B981.toInt()
+            stroke.strokeWidth = 2.8f
+            canvas.drawCircle(x, y, 36f, stroke)
         }
 
         canvas.save()

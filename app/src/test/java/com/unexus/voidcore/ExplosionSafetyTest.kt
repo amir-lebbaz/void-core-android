@@ -73,13 +73,12 @@ class ExplosionSafetyTest {
         engine.hp = 999_999f
         engine.damage = 0f // Zero damage so Boss stays alive for 5+ minutes
 
-        // Advance cleanly through Wave 1 & Wave 2 into Wave 3 (Mini-Boss)
-        while (engine.wave < 3) {
-            engine.update(0.05f)
-            engine.hp = engine.maxHp
-        }
+        // Trigger Boss 1 at 100 kills milestone
+        assertEquals(100, engine.nextBossKillMilestone)
+        engine.kills = 100
+        engine.update(0.05f)
+        val lockedWave = engine.wave
 
-        assertEquals(3, engine.wave)
         assertTrue(engine.isBossPhaseActive)
         assertEquals(1, engine.enemies.count { it.isBoss })
         assertEquals(1, bossPhaseStartedCount)
@@ -88,12 +87,14 @@ class ExplosionSafetyTest {
         for (tick in 0 until 6200) {
             engine.update(0.05f)
             engine.hp = engine.maxHp
-            assertEquals("Wave must stay locked at 3 during Boss Phase", 3, engine.wave)
+            assertEquals("Wave must stay locked during Boss Phase", lockedWave, engine.wave)
+            assertEquals("Kill milestone must stay frozen at 100 during Boss 1", 100, engine.nextBossKillMilestone)
             assertTrue("Boss Phase must stay active", engine.isBossPhaseActive)
             assertEquals("Strictly ONE Boss may exist", 1, engine.enemies.count { it.isBoss })
+            assertTrue("Support minions must be capped <= 6", engine.enemies.count { !it.isBoss } <= 6)
         }
 
-        // Now defeat the Boss and verify 2.5s victory breather -> Wave 4 transition
+        // Now defeat Boss 1 and verify 2.5s victory breather -> milestone advances to 300
         val boss = engine.enemies.first { it.isBoss }
         boss.hp = 1f
         engine.damage = 500f
@@ -110,17 +111,87 @@ class ExplosionSafetyTest {
 
         assertFalse(engine.isBossPhaseActive)
         assertEquals(1, bossPhaseEndedCount)
+        assertEquals(300, engine.nextBossKillMilestone)
         assertTrue(engine.bossChests.isNotEmpty())
         assertTrue(engine.bossVictoryRestTimer > 0f)
-        assertEquals("Wave stays 3 during 2.5s victory breather", 3, engine.wave)
+        assertEquals("Wave stays locked during 2.5s victory breather", lockedWave, engine.wave)
 
         // Advance past the 2.5s victory breather (keep player away from BossChest so it stays on floor)
         engine.playerX = boss.x + 500f
         for (tick in 0 until 60) {
             engine.update(0.05f)
         }
-        assertEquals("Wave advances to 4 after victory breather", 4, engine.wave)
+        assertEquals("Wave advances after victory breather", lockedWave + 1, engine.wave)
+
+        // Trigger Boss 2 at 300 kills milestone
+        engine.kills = 300
+        engine.update(0.05f)
+        assertTrue("Boss 2 must trigger at 300 kills", engine.isBossPhaseActive)
+        assertEquals("Strictly ONE Boss 2 may exist", 1, engine.enemies.count { it.isBoss })
 
         audio.release()
+    }
+
+    @Test
+    fun verifyBuildCapAndMaxedFallback() {
+        val context = RuntimeEnvironment.getApplication()
+        val upgrades = UpgradeSystem(context)
+        for (w in MysteryWeapon.entries) upgrades.grantWeapon(w)
+
+        // 3 Active Weapons (all Lv 5) + 3 Passives (all Lv 5)
+        val fullWeapons = mapOf(
+            MysteryWeapon.ORBITING_BLADES to 5,
+            MysteryWeapon.CHAIN_LIGHTNING to 5,
+            MysteryWeapon.PLASMA_NOVA to 5
+        )
+        val fullPassives = mapOf(
+            "dmg_up" to 5,
+            "rate_up" to 5,
+            "speed_up" to 5
+        )
+
+        val maxedDraft = upgrades.rollDraftOptions(
+            activeWeaponLevels = fullWeapons,
+            multishotCount = 1,
+            ownedPassives = fullPassives.keys,
+            evolvedWeapons = emptySet(),
+            banishedIds = emptySet(),
+            ownedPassiveLevels = fullPassives
+        )
+        assertEquals("Maxed-out build must still return 3 fallback cards", 3, maxedDraft.size)
+        assertTrue(
+            "All returned cards must be fallbacks when 3+3 slots are maxed",
+            maxedDraft.all { it.id.startsWith("fallback_") }
+        )
+
+        // 3 Weapons (Lv 1) + 3 Passives (Lv 1) -> must never offer a 4th weapon or 4th passive
+        val partialFullWeapons = mapOf(
+            MysteryWeapon.ORBITING_BLADES to 1,
+            MysteryWeapon.CHAIN_LIGHTNING to 1,
+            MysteryWeapon.PLASMA_NOVA to 1
+        )
+        val partialFullPassives = mapOf(
+            "dmg_up" to 1,
+            "rate_up" to 1,
+            "speed_up" to 1
+        )
+        for (trial in 0 until 25) {
+            val cards = upgrades.rollDraftOptions(
+                activeWeaponLevels = partialFullWeapons,
+                multishotCount = 1,
+                ownedPassives = partialFullPassives.keys,
+                evolvedWeapons = emptySet(),
+                banishedIds = emptySet(),
+                ownedPassiveLevels = partialFullPassives
+            )
+            assertEquals(3, cards.size)
+            for (c in cards) {
+                if (c.weapon != null) {
+                    assertTrue("Must not offer a 4th weapon", partialFullWeapons.containsKey(c.weapon))
+                } else if (c.evolution == null && !c.id.startsWith("fallback_")) {
+                    assertTrue("Must not offer a 4th passive", partialFullPassives.containsKey(c.id))
+                }
+            }
+        }
     }
 }

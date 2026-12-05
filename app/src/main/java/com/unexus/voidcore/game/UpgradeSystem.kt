@@ -284,7 +284,8 @@ enum class ArmoryUpgrade(
     XP_MULT("xp_m", "مضاعف الخبرة", "+12% خبرة مكتسبة", 8, 50, 1.46, "+12%"),
     COMPANION_DRONE("drone", "الدرون المساعد", "درون يجمع الجواهر ويطلق طلقات مساندة", 3, 240, 2.0, "+1 مستوى"),
     START_LEVEL("start_lvl", "مستوى البداية", "ابدأ الجولة ببطاقة ترقية إضافية", 3, 180, 2.20, "+1 مستوى"),
-    SECOND_CHANCE("revive", "فرصة ثانية", "إنعاش تلقائي مرة واحدة في الجولة", 1, 600, 1.0, "إنعاش 1x");
+    SECOND_CHANCE("revive", "فرصة ثانية", "إنعاش تلقائي مرة واحدة في الجولة", 1, 600, 1.0, "إنعاش 1x"),
+    SHARD_MULT("shard_m", "مضاعف الشظايا", "+20% شظايا الفراغ من كل مصدر", 5, 65, 1.55, "+20%");
 
     fun costForNext(currentLevel: Int): Int {
         if (currentLevel >= maxLevel) return Int.MAX_VALUE
@@ -330,11 +331,18 @@ class UpgradeSystem(context: Context) {
         private const val PREFS_NAME = "void_core_save_v1"
         private const val KEY_JSON = "save_json"
         const val MAX_EQUIPPED_RELICS = 3
+        const val MAX_ACTIVE_WEAPONS = 3
+        const val MAX_PASSIVE_SLOTS = 3
+        const val MAX_PASSIVE_LEVEL = 5
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     var gold: Int = 0
+        private set
+    var voidShards: Int = 0
+        private set
+    var decryptHighScore: Int = 0
         private set
     var bestWave: Int = 0
         private set
@@ -363,6 +371,8 @@ class UpgradeSystem(context: Context) {
     private val unlockedRelics = mutableSetOf<String>()
     val equippedRelics = mutableListOf<SpaceRelic>()
     private val unlockedAchievements = mutableSetOf<String>()
+    private val discoveredEvolutions = mutableSetOf<String>()
+    private val unlockedLore = mutableSetOf<String>()
     private val bestiaryKills = mutableMapOf<String, Int>()
 
     private var completedDailyKey: String = ""
@@ -409,6 +419,61 @@ class UpgradeSystem(context: Context) {
         return true
     }
 
+    fun shardMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.SHARD_MULT) * 0.20f
+
+    fun addVoidShards(rawAmount: Int): Int {
+        if (rawAmount <= 0) return 0
+        val gained = (rawAmount * shardMultiplier()).roundToInt().coerceAtLeast(1)
+        voidShards += gained
+        save()
+        return gained
+    }
+
+    fun spendVoidShards(amount: Int): Boolean {
+        if (voidShards < amount) return false
+        voidShards -= amount
+        save()
+        return true
+    }
+
+    fun recordDecryptScore(score: Int, shardsEarned: Int): Int {
+        if (score > decryptHighScore) decryptHighScore = score
+        val actual = addVoidShards(shardsEarned)
+        if (shardsEarned <= 0) save()
+        return actual
+    }
+
+    fun isLoreUnlocked(key: String): Boolean = unlockedLore.contains(key)
+    fun loreUnlockCost(isBoss: Boolean): Int = if (isBoss) 120 else 60
+    fun unlockLore(key: String, isBoss: Boolean): Boolean {
+        if (unlockedLore.contains(key)) return true
+        val cost = loreUnlockCost(isBoss)
+        if (!spendVoidShards(cost)) return false
+        unlockedLore.add(key)
+        save()
+        return true
+    }
+
+    fun getLoreDamageMultiplier(enemyType: EnemyType, bossArchetype: BossArchetype?): Float {
+        val bossBonus = if (bossArchetype != null && unlockedLore.contains("BOSS_${bossArchetype.name}")) 0.05f else 0f
+        val typeBonus = if (unlockedLore.contains(enemyType.name)) 0.05f else 0f
+        return 1f + maxOf(bossBonus, typeBonus)
+    }
+
+    fun buyClassWithShards(hc: HeroClass): Boolean {
+        if (unlockedClasses.contains(hc.id)) {
+            selectedClass = hc
+            save()
+            return true
+        }
+        val cost = (hc.unlockWave * 35).coerceAtLeast(100)
+        if (!spendVoidShards(cost)) return false
+        unlockedClasses.add(hc.id)
+        selectedClass = hc
+        save()
+        return true
+    }
+
     fun getArmoryLevel(upgrade: ArmoryUpgrade): Int = armoryLevels[upgrade.id] ?: 0
     fun isWeaponUnlocked(weapon: MysteryWeapon): Boolean = unlockedWeapons.contains(weapon.id)
     fun isClassUnlocked(hc: HeroClass): Boolean = unlockedClasses.contains(hc.id)
@@ -416,6 +481,12 @@ class UpgradeSystem(context: Context) {
     fun isRelicUnlocked(relic: SpaceRelic): Boolean = unlockedRelics.contains(relic.id)
     fun isRelicEquipped(relic: SpaceRelic): Boolean = equippedRelics.contains(relic)
     fun isAchievementUnlocked(ach: Achievement): Boolean = unlockedAchievements.contains(ach.id)
+    fun isEvolutionDiscovered(evo: WeaponEvolution): Boolean = discoveredEvolutions.contains(evo.id)
+    fun markEvolutionDiscovered(evo: WeaponEvolution) {
+        if (discoveredEvolutions.add(evo.id)) {
+            save()
+        }
+    }
     fun unlockedAchievementCount(): Int = unlockedAchievements.size
     fun globalAchievementBonus(): Float = 1f + unlockedAchievements.size * 0.02f
     fun getBestiaryKills(type: EnemyType): Int = bestiaryKills[type.name] ?: 0
@@ -600,6 +671,10 @@ class UpgradeSystem(context: Context) {
 
     fun recordRunEnd(earnedGold: Int, waveReached: Int, kills: Int, isBossRush: Boolean = false, bossesSlain: Int = 0): List<MysteryWeapon> {
         gold += earnedGold
+        val shardReward = (kills / 5) + waveReached * 4 + bossesSlain * 18
+        if (shardReward > 0) {
+            voidShards += (shardReward * shardMultiplier()).roundToInt().coerceAtLeast(1)
+        }
         if (!isBossRush && waveReached > bestWave) bestWave = waveReached
         if (kills > bestKills) bestKills = kills
         if (isBossRush && bossesSlain > bestBossRushKills) bestBossRushKills = bossesSlain
@@ -665,40 +740,58 @@ class UpgradeSystem(context: Context) {
         multishotCount: Int,
         ownedPassives: Set<String> = emptySet(),
         evolvedWeapons: Set<WeaponEvolution> = emptySet(),
-        banishedIds: Set<String> = emptySet()
+        banishedIds: Set<String> = emptySet(),
+        ownedPassiveLevels: Map<String, Int> = emptyMap()
     ): List<InRunUpgrade> {
-        val pool = mutableListOf(
-            InRunUpgrade("dmg_up", "+25% ضرر", "يزيد ضرر جميع طلقاتك بنسبة 25%", Rarity.COMMON, "⚔️"),
-            InRunUpgrade("rate_up", "+20% سرعة إطلاق", "إطلاق نار أسرع ضد موجات الأعداء", Rarity.COMMON, "⚡"),
-            InRunUpgrade("crit_up", "ضربة حرجة +12%", "يرفع فرصة الضربة الحرجة ومضاعفها", Rarity.COMMON, "💥"),
-            InRunUpgrade("magnet_up", "مغناطيس أوسع", "يجذب جواهر الخبرة والذهب من مسافة أبعد", Rarity.COMMON, "🧲"),
-            InRunUpgrade("speed_up", "سرعة حركة +15%", "مناورة أسرع لتفادي القناصين والمندفعين", Rarity.COMMON, "💨"),
-            InRunUpgrade("hp_up", "صحة قصوى +35", "يزيد الحد الأقصى للصحة ويشفيك فوراً", Rarity.COMMON, "❤️"),
-            InRunUpgrade("proj_speed", "سرعة مقذوفات +30%", "طلقات أسرع تصيب الأهداف الهاربة", Rarity.COMMON, "🏹"),
+        val effectivePassiveLevels: Map<String, Int> = if (ownedPassiveLevels.isNotEmpty()) {
+            ownedPassiveLevels
+        } else {
+            ownedPassives.associateWith { 1 }
+        }
+        val passivesFull = effectivePassiveLevels.size >= MAX_PASSIVE_SLOTS
+        val weaponsFull = activeWeaponLevels.size >= MAX_ACTIVE_WEAPONS
 
-            InRunUpgrade("pierce_up", "اختراق +1", "الطلقات تخترق عدواً إضافياً", Rarity.RARE, "🔱"),
-            InRunUpgrade("ricochet_up", "ارتداد الرصاص", "ترتد الطلقات نحو عدو قريب عند الإصابة", Rarity.RARE, "🔁"),
-            InRunUpgrade("shield_regen", "درع طاقة متجدد", "درع يمتص ضربة كاملة ويتجدد كل 12 ثانية", Rarity.RARE, "🛡️"),
-            InRunUpgrade("frost_shot", "تجميد الأعداء", "الطلقات تبطئ الأعداء بنسبة 35% لثانيتين", Rarity.RARE, "❄️"),
-            InRunUpgrade("gold_rush", "حمى الذهب +25%", "يزيد الذهب المتساقط ويستدعي موجة عملات", Rarity.RARE, "🪙"),
+        val basePassives = mutableListOf(
+            InRunUpgrade("dmg_up", "قلب الطاقة", "الضرر +25%", Rarity.COMMON, "⚔️"),
+            InRunUpgrade("rate_up", "معجّل النبض", "سرعة الإطلاق +20%", Rarity.COMMON, "⚡"),
+            InRunUpgrade("crit_up", "عدسة القنص", "الحرجة +12% • ضررها +25%", Rarity.COMMON, "💥"),
+            InRunUpgrade("magnet_up", "نواة الجذب", "مدى المغناطيس +35%", Rarity.COMMON, "🧲"),
+            InRunUpgrade("speed_up", "دافع أيوني", "سرعة الحركة +15%", Rarity.COMMON, "💨"),
+            InRunUpgrade("hp_up", "درع حيوي", "صحة قصوى +35 • شفاء +45", Rarity.COMMON, "❤️"),
+            InRunUpgrade("proj_speed", "مسرّع القذائف", "سرعة الطلقات +30%", Rarity.COMMON, "🏹"),
 
-            InRunUpgrade("lifesteal", "سرقة حياة", "فرصة شفاء 4 نقاط صحة عند قتل الأعداء", Rarity.LEGENDARY, "🩸"),
-            InRunUpgrade("corpse_boom", "انفجار القتل", "الأعداء ينفجرون ويلحقون ضرراً حولهم عند الموت", Rarity.LEGENDARY, "💣"),
-            InRunUpgrade("overclock", "تجاوز الحد الأقصى", "+35% سرعة إطلاق و+20% ضرر دفعة واحدة", Rarity.LEGENDARY, "🔥")
+            InRunUpgrade("pierce_up", "رأس خارق", "اختراق الأعداء +1", Rarity.RARE, "🔱"),
+            InRunUpgrade("ricochet_up", "مرتدّ الليزر", "ارتداد الطلقات +1", Rarity.RARE, "🔁"),
+            InRunUpgrade("shield_regen", "درع الطاقة", "درع متجدد كل 12ث", Rarity.RARE, "🛡️"),
+            InRunUpgrade("frost_shot", "صقيع الفراغ", "تبطيء الأعداء 35% لمدة 2ث", Rarity.RARE, "❄️"),
+            InRunUpgrade("gold_rush", "حمى الذهب", "الذهب +25% + 8 عملات", Rarity.RARE, "🪙"),
+
+            InRunUpgrade("lifesteal", "امتصاص الحياة", "شفاء +4 صحة عند القتل", Rarity.LEGENDARY, "🩸"),
+            InRunUpgrade("corpse_boom", "نواة متفجرة", "انفجار الأعداء عند الموت", Rarity.LEGENDARY, "💣"),
+            InRunUpgrade("overclock", "تجاوز الحد", "سرعة الإطلاق +35% • الضرر +20%", Rarity.LEGENDARY, "🔥")
         )
 
         if (multishotCount == 1) {
-            pool.add(InRunUpgrade("multishot", "طلقة مزدوجة", "أطلق مقذوفين في كل مرة", Rarity.RARE, "✨"))
+            basePassives.add(InRunUpgrade("multishot", "طلقة مزدوجة", "طلقات +1 لكل رشقة (x2)", Rarity.RARE, "✨"))
         } else if (multishotCount == 2) {
-            pool.add(InRunUpgrade("multishot", "طلقة ثلاثية", "أطلق 3 مقذوفات بمروحة قاتلة", Rarity.LEGENDARY, "🌟"))
+            basePassives.add(InRunUpgrade("multishot", "طلقة ثلاثية", "طلقات +1 لكل رشقة (x3)", Rarity.LEGENDARY, "🌟"))
         } else if (multishotCount < 5) {
-            pool.add(InRunUpgrade("multishot", "وابل متعدد +1", "إضافة مقذوف جديد لكل طلقة", Rarity.LEGENDARY, "🌟"))
+            basePassives.add(InRunUpgrade("multishot", "وابل متعدد", "طلقات +1 لكل رشقة", Rarity.LEGENDARY, "🌟"))
+        }
+
+        val pool = mutableListOf<InRunUpgrade>()
+        for (p in basePassives) {
+            val curLvl = effectivePassiveLevels[p.id] ?: 0
+            if (curLvl >= MAX_PASSIVE_LEVEL) continue
+            if (passivesFull && curLvl == 0) continue
+            val lvlTag = if (curLvl > 0) " (م${curLvl + 1})" else ""
+            pool.add(p.copy(titleAr = "${p.titleAr}$lvlTag"))
         }
 
         for (evo in WeaponEvolution.entries) {
             if (!evolvedWeapons.contains(evo)) {
                 val baseLvl = activeWeaponLevels[evo.baseWeapon] ?: 0
-                if (baseLvl >= 5 && ownedPassives.contains(evo.requiredPassiveId)) {
+                if (baseLvl >= 5 && effectivePassiveLevels.containsKey(evo.requiredPassiveId)) {
                     pool.add(
                         InRunUpgrade(
                             id = evo.id,
@@ -716,11 +809,11 @@ class UpgradeSystem(context: Context) {
         for (w in MysteryWeapon.entries) {
             if (isWeaponUnlocked(w)) {
                 val lvl = activeWeaponLevels[w] ?: 0
-                if (lvl < 5) {
-                    val rarity = if (lvl == 0) Rarity.LEGENDARY else Rarity.RARE
-                    val title = if (lvl == 0) "تفعيل: ${w.nameAr}" else "${w.nameAr} (مستوى ${lvl + 1})"
-                    pool.add(InRunUpgrade("weapon_${w.id}", title, w.descAr, rarity, "🛸", weapon = w))
-                }
+                if (lvl >= 5) continue
+                if (weaponsFull && lvl == 0) continue
+                val rarity = if (lvl == 0) Rarity.LEGENDARY else Rarity.RARE
+                val title = if (lvl == 0) "تفعيل: ${w.nameAr}" else "${w.nameAr} (م${lvl + 1})"
+                pool.add(InRunUpgrade("weapon_${w.id}", title, w.descAr, rarity, "🛸", weapon = w))
             }
         }
 
@@ -729,16 +822,15 @@ class UpgradeSystem(context: Context) {
 
         val selected = mutableListOf<InRunUpgrade>()
         val candidates = pool.filter { !banishedIds.contains(it.id) }.toMutableList()
-        if (candidates.size < 3) {
-            candidates.clear()
+        if (candidates.isEmpty() && pool.isNotEmpty()) {
             candidates.addAll(pool)
         }
         while (selected.size < 3 && candidates.isNotEmpty()) {
             val weights = candidates.map {
                 when {
-                    it.evolution != null -> 120.0
+                    it.evolution != null -> 140.0
                     it.rarity == Rarity.COMMON -> 60.0
-                    it.rarity == Rarity.RARE -> 32.0
+                    it.rarity == Rarity.RARE -> 34.0
                     else -> legWeight
                 }
             }
@@ -754,12 +846,89 @@ class UpgradeSystem(context: Context) {
             }
             selected.add(candidates.removeAt(pickedIdx))
         }
+
+        val fallbacks = listOf(
+            InRunUpgrade("fallback_heal_dmg", "تعزيز طارئ", "شفاء +25% صحة • الضرر +5%", Rarity.RARE, "💖"),
+            InRunUpgrade("fallback_gold_rate", "فائض الطاقة", "+35 🪙 ذهب • سرعة الإطلاق +5%", Rarity.COMMON, "🪙"),
+            InRunUpgrade("fallback_crit_heal", "تركيز قاتل", "الحرجة +3% • شفاء +15% صحة", Rarity.COMMON, "🎯")
+        )
+        var fbIdx = 0
+        while (selected.size < 3) {
+            selected.add(fallbacks[fbIdx % fallbacks.size])
+            fbIdx++
+        }
         return selected
+    }
+
+    fun rollBossChestRewards(
+        activeWeaponLevels: Map<MysteryWeapon, Int>,
+        multishotCount: Int,
+        ownedPassiveLevels: Map<String, Int>,
+        evolvedWeapons: Set<WeaponEvolution>
+    ): List<InRunUpgrade> {
+        val rewards = mutableListOf<InRunUpgrade>()
+
+        // 1. Grant Weapon Evolution if eligible
+        for (evo in WeaponEvolution.entries) {
+            if (!evolvedWeapons.contains(evo)) {
+                val baseLvl = activeWeaponLevels[evo.baseWeapon] ?: 0
+                if (baseLvl >= 5 && ownedPassiveLevels.containsKey(evo.requiredPassiveId)) {
+                    rewards.add(
+                        InRunUpgrade(
+                            id = evo.id,
+                            titleAr = "تطور: ${evo.nameAr}",
+                            descAr = evo.descAr,
+                            rarity = Rarity.LEGENDARY,
+                            iconTag = "👑",
+                            evolution = evo
+                        )
+                    )
+                    break
+                }
+            }
+        }
+
+        // 2. Otherwise grant +2 levels to an owned weapon (or unlock a new one), plus a guaranteed Legendary upgrade
+        if (rewards.isEmpty()) {
+            val upgradableOwned = activeWeaponLevels.entries.filter { it.value < 5 }.map { it.key }
+            if (upgradableOwned.isNotEmpty()) {
+                val w = upgradableOwned.random()
+                val cur = activeWeaponLevels[w] ?: 1
+                val addLevels = minOf(2, 5 - cur)
+                repeat(addLevels) {
+                    rewards.add(
+                        InRunUpgrade(
+                            id = "weapon_${w.id}",
+                            titleAr = "${w.nameAr} (+1 م)",
+                            descAr = w.descAr,
+                            rarity = Rarity.LEGENDARY,
+                            iconTag = "🛸",
+                            weapon = w
+                        )
+                    )
+                }
+            } else if (activeWeaponLevels.size < MAX_ACTIVE_WEAPONS) {
+                val lockedOwned = MysteryWeapon.entries.filter { isWeaponUnlocked(it) && !activeWeaponLevels.containsKey(it) }
+                if (lockedOwned.isNotEmpty()) {
+                    val w = lockedOwned.random()
+                    rewards.add(InRunUpgrade("weapon_${w.id}", "تفعيل: ${w.nameAr}", w.descAr, Rarity.LEGENDARY, "🛸", weapon = w))
+                }
+            }
+        }
+
+        if (rewards.size < 2) {
+            val draft = rollDraftOptions(activeWeaponLevels, multishotCount, ownedPassiveLevels.keys, evolvedWeapons, emptySet(), ownedPassiveLevels)
+            val legOrBest = draft.firstOrNull { it.rarity == Rarity.LEGENDARY } ?: draft.firstOrNull()
+            if (legOrBest != null) rewards.add(legOrBest)
+        }
+        return rewards
     }
 
     private fun save() {
         val root = JSONObject()
         root.put("gold", gold)
+        root.put("voidShards", voidShards)
+        root.put("decryptHighScore", decryptHighScore)
         root.put("bestWave", bestWave)
         root.put("bestKills", bestKills)
         root.put("bestBossRush", bestBossRushKills)
@@ -799,6 +968,14 @@ class UpgradeSystem(context: Context) {
         for (a in unlockedAchievements) achArr.put(a)
         root.put("achievements", achArr)
 
+        val evoArr = JSONArray()
+        for (ev in discoveredEvolutions) evoArr.put(ev)
+        root.put("discoveredEvos", evoArr)
+
+        val loreArr = JSONArray()
+        for (l in unlockedLore) loreArr.put(l)
+        root.put("unlockedLore", loreArr)
+
         val bestiaryObj = JSONObject()
         for ((k, v) in bestiaryKills) bestiaryObj.put(k, v)
         root.put("bestiary", bestiaryObj)
@@ -823,6 +1000,8 @@ class UpgradeSystem(context: Context) {
         try {
             val root = JSONObject(raw)
             gold = root.optInt("gold", 0)
+            voidShards = root.optInt("voidShards", 0)
+            decryptHighScore = root.optInt("decryptHighScore", 0)
             bestWave = root.optInt("bestWave", 0)
             bestKills = root.optInt("bestKills", 0)
             bestBossRushKills = root.optInt("bestBossRush", 0)
@@ -881,6 +1060,16 @@ class UpgradeSystem(context: Context) {
             val achArr = root.optJSONArray("achievements")
             if (achArr != null) {
                 for (i in 0 until achArr.length()) unlockedAchievements.add(achArr.optString(i))
+            }
+
+            val evoArr = root.optJSONArray("discoveredEvos")
+            if (evoArr != null) {
+                for (i in 0 until evoArr.length()) discoveredEvolutions.add(evoArr.optString(i))
+            }
+
+            val loreArr = root.optJSONArray("unlockedLore")
+            if (loreArr != null) {
+                for (i in 0 until loreArr.length()) unlockedLore.add(loreArr.optString(i))
             }
 
             val bestiaryObj = root.optJSONObject("bestiary")

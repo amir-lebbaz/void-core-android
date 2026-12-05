@@ -7,18 +7,31 @@ import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Zero-internet Local Wi-Fi / Hotspot 2-Player Co-op using UDP sockets on port 45454.
+ * Uses separate receive thread and bounded send executor so outgoing packets never deadlock
+ * behind blocking socket.receive() calls.
  */
 class LocalCoopManager(private val context: Context) {
 
     companion object {
         const val PORT = 45454
+        const val DISCOVERY_PORT = 48912
     }
+
+    data class DiscoveredRoom(
+        val hostName: String,
+        val ip: String,
+        val port: Int,
+        val lastSeenMs: Long
+    )
 
     enum class Role { NONE, HOST, CLIENT }
 
@@ -30,21 +43,34 @@ class LocalCoopManager(private val context: Context) {
         private set
     @Volatile var hostIpDisplay: String = "192.168.43.1"
         private set
+    @Volatile var lastPacketReceivedMs: Long = 0L
+        private set
+
+    val isConnectionHealthy: Boolean
+        get() = isConnected && (System.currentTimeMillis() - lastPacketReceivedMs) < 2500L
 
     // Remote player input (read by Host)
     @Volatile var remoteInputX: Float = 0f
     @Volatile var remoteInputY: Float = 0f
-    @Volatile var remoteDashRequested: Boolean = false
+    val remoteDashRequested = AtomicBoolean(false)
 
     // Latest state snapshot (read by Client)
     @Volatile var latestStatePacket: String? = null
 
+    // Discovered LAN rooms (populated while browsing/joining)
+    val discoveredRooms = CopyOnWriteArrayList<DiscoveredRoom>()
+    private val discoveryRunning = AtomicBoolean(false)
+    private var discoverySocket: DatagramSocket? = null
+    private var discoveryThread: Thread? = null
+
     private var socket: DatagramSocket? = null
-    private var peerAddress: InetAddress? = null
-    private var peerPort: Int = PORT
+    @Volatile private var peerAddress: InetAddress? = null
+    @Volatile private var peerPort: Int = PORT
     private val running = AtomicBoolean(false)
-    private var ioExecutor: ExecutorService? = null
+    private var recvThread: Thread? = null
+    private var sendExecutor: ExecutorService? = null
     private var lastSendMs = 0L
+    private var lastHostStateSendMs = 0L
 
     @Suppress("DEPRECATION")
     fun getLocalIpAddress(): String {
@@ -83,6 +109,95 @@ class LocalCoopManager(private val context: Context) {
         return "192.168.43.1"
     }
 
+    private fun createSendExecutor(): ExecutorService {
+        return ThreadPoolExecutor(
+            1, 1, 0L, TimeUnit.MILLISECONDS,
+            ArrayBlockingQueue(8),
+            ThreadPoolExecutor.DiscardOldestPolicy()
+        )
+    }
+
+    fun startDiscoveryListener() {
+        stopDiscovery()
+        discoveredRooms.clear()
+        discoveryRunning.set(true)
+        val t = Thread({
+            try {
+                val ds = DatagramSocket(DISCOVERY_PORT).apply {
+                    broadcast = true
+                    soTimeout = 500
+                }
+                discoverySocket = ds
+                val buf = ByteArray(512)
+                while (discoveryRunning.get()) {
+                    try {
+                        val pkt = DatagramPacket(buf, buf.size)
+                        ds.receive(pkt)
+                        val msg = String(pkt.data, 0, pkt.length, Charsets.UTF_8)
+                        if (msg.startsWith("VC_DISCOVER|")) {
+                            val parts = msg.split("|")
+                            if (parts.size >= 4) {
+                                val hName = parts[1]
+                                val ip = parts[2].ifBlank { pkt.address.hostAddress ?: continue }
+                                val port = parts[3].toIntOrNull() ?: PORT
+                                val now = System.currentTimeMillis()
+                                discoveredRooms.removeAll { it.ip == ip || now - it.lastSeenMs > 4500L }
+                                discoveredRooms.add(DiscoveredRoom(hName, ip, port, now))
+                            }
+                        }
+                    } catch (_: java.net.SocketTimeoutException) {
+                        val now = System.currentTimeMillis()
+                        discoveredRooms.removeAll { now - it.lastSeenMs > 4500L }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }, "VoidCore-DiscoveryListener")
+        t.isDaemon = true
+        discoveryThread = t
+        t.start()
+    }
+
+    fun startHostDiscoveryBroadcast(hostName: String = android.os.Build.MODEL ?: "VOID-HOST") {
+        stopDiscovery()
+        discoveryRunning.set(true)
+        val ip = getLocalIpAddress()
+        val payload = "VC_DISCOVER|$hostName|$ip|$PORT".toByteArray(Charsets.UTF_8)
+        val t = Thread({
+            try {
+                val ds = DatagramSocket().apply { broadcast = true }
+                discoverySocket = ds
+                val bcastAddr = InetAddress.getByName("255.255.255.255")
+                while (discoveryRunning.get() && running.get()) {
+                    try {
+                        ds.send(DatagramPacket(payload, payload.size, bcastAddr, DISCOVERY_PORT))
+                    } catch (_: Exception) {
+                    }
+                    try {
+                        Thread.sleep(1000L)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }, "VoidCore-DiscoveryBroadcast")
+        t.isDaemon = true
+        discoveryThread = t
+        t.start()
+    }
+
+    fun stopDiscovery() {
+        discoveryRunning.set(false)
+        try {
+            discoverySocket?.close()
+        } catch (_: Exception) {
+        }
+        discoverySocket = null
+        discoveryThread?.interrupt()
+        discoveryThread = null
+    }
+
     fun startHost(onClientJoined: () -> Unit) {
         stop()
         role = Role.HOST
@@ -90,19 +205,20 @@ class LocalCoopManager(private val context: Context) {
         hostIpDisplay = getLocalIpAddress()
         statusText = "في انتظار اللاعب الثاني على $hostIpDisplay:$PORT"
         running.set(true)
+        sendExecutor = createSendExecutor()
+        startHostDiscoveryBroadcast()
 
-        val exec = Executors.newSingleThreadExecutor()
-        ioExecutor = exec
-        exec.execute {
+        val t = Thread({
             try {
                 val sock = DatagramSocket(PORT)
-                sock.soTimeout = 500
+                sock.soTimeout = 400
                 socket = sock
                 val buf = ByteArray(1024)
                 while (running.get()) {
                     try {
                         val pkt = DatagramPacket(buf, buf.size)
                         sock.receive(pkt)
+                        lastPacketReceivedMs = System.currentTimeMillis()
                         val msg = String(pkt.data, 0, pkt.length, Charsets.UTF_8)
                         peerAddress = pkt.address
                         peerPort = pkt.port
@@ -112,22 +228,31 @@ class LocalCoopManager(private val context: Context) {
                                 statusText = "متصل مع ${pkt.address.hostAddress}"
                                 sendRaw("WELCOME")
                                 onClientJoined()
+                            } else {
+                                sendRaw("WELCOME")
                             }
                         } else if (msg.startsWith("IN:")) {
                             val parts = msg.removePrefix("IN:").split(",")
                             if (parts.size >= 3) {
-                                remoteInputX = parts[0].toFloatOrNull() ?: 0f
-                                remoteInputY = parts[1].toFloatOrNull() ?: 0f
-                                if (parts[2] == "1") remoteDashRequested = true
+                                remoteInputX = (parts[0].toFloatOrNull() ?: 0f).coerceIn(-1f, 1f)
+                                remoteInputY = (parts[1].toFloatOrNull() ?: 0f).coerceIn(-1f, 1f)
+                                if (parts[2] == "1") remoteDashRequested.set(true)
                             }
                         }
                     } catch (_: java.net.SocketTimeoutException) {
+                        if (isConnected && System.currentTimeMillis() - lastPacketReceivedMs > 1200L) {
+                            remoteInputX = 0f
+                            remoteInputY = 0f
+                        }
                     }
                 }
             } catch (e: Exception) {
                 statusText = "خطأ في الشبكة: ${e.message}"
             }
-        }
+        }, "VoidCore-CoopHostRecv")
+        t.isDaemon = true
+        recvThread = t
+        t.start()
     }
 
     fun joinHost(targetIp: String, onConnected: () -> Unit) {
@@ -137,29 +262,29 @@ class LocalCoopManager(private val context: Context) {
         hostIpDisplay = targetIp.trim()
         statusText = "جاري الاتصال بـ $hostIpDisplay..."
         running.set(true)
+        sendExecutor = createSendExecutor()
 
-        val exec = Executors.newSingleThreadExecutor()
-        ioExecutor = exec
-        exec.execute {
+        val t = Thread({
             try {
                 val addr = InetAddress.getByName(hostIpDisplay)
                 peerAddress = addr
                 peerPort = PORT
                 val sock = DatagramSocket()
-                sock.soTimeout = 500
+                sock.soTimeout = 400
                 socket = sock
                 sendRaw("JOIN")
 
-                val buf = ByteArray(4096)
+                val buf = ByteArray(8192)
                 var lastJoinPing = System.currentTimeMillis()
                 while (running.get()) {
-                    if (!isConnected && System.currentTimeMillis() - lastJoinPing > 600L) {
+                    if (!isConnected && System.currentTimeMillis() - lastJoinPing > 500L) {
                         lastJoinPing = System.currentTimeMillis()
                         sendRaw("JOIN")
                     }
                     try {
                         val pkt = DatagramPacket(buf, buf.size)
                         sock.receive(pkt)
+                        lastPacketReceivedMs = System.currentTimeMillis()
                         val msg = String(pkt.data, 0, pkt.length, Charsets.UTF_8)
                         if (msg == "WELCOME" && !isConnected) {
                             isConnected = true
@@ -179,47 +304,63 @@ class LocalCoopManager(private val context: Context) {
             } catch (e: Exception) {
                 statusText = "تعذر الاتصال: ${e.message}"
             }
-        }
+        }, "VoidCore-CoopClientRecv")
+        t.isDaemon = true
+        recvThread = t
+        t.start()
     }
 
     fun sendClientInput(dx: Float, dy: Float, dash: Boolean) {
         if (role != Role.CLIENT || !running.get()) return
         val now = System.currentTimeMillis()
-        if (!dash && now - lastSendMs < 48L) return
+        if (!dash && now - lastSendMs < 33L) return // 30 Hz responsive input
         lastSendMs = now
-        val payload = "IN:%.2f,%.2f,%d".format(java.util.Locale.US, dx, dy, if (dash) 1 else 0)
-        ioExecutor?.execute { sendRaw(payload) }
+        val payload = "IN:%.3f,%.3f,%d".format(java.util.Locale.US, dx.coerceIn(-1f, 1f), dy.coerceIn(-1f, 1f), if (dash) 1 else 0)
+        sendExecutor?.execute { sendRaw(payload) }
     }
 
-    fun sendHostState(engine: GameEngine) {
+    fun sendHostState(engine: GameEngine, isPaused: Boolean = false) {
         if (role != Role.HOST || !isConnected || !running.get()) return
         val now = System.currentTimeMillis()
-        if (now - lastSendMs < 50L) return // 20 Hz sync
-        lastSendMs = now
+        if (now - lastHostStateSendMs < 40L) return // 25 Hz sync
+        lastHostStateSendMs = now
 
-        val sb = StringBuilder(512)
+        val sb = StringBuilder(768)
         sb.append("ST:")
         sb.append(engine.playerX.toInt()).append(',')
         sb.append(engine.playerY.toInt()).append(',')
         sb.append(engine.hp.toInt()).append(',')
         sb.append(engine.maxHp.toInt()).append(',')
+        sb.append(if (engine.p1Downed) 1 else 0).append(',')
+        sb.append("%.2f".format(java.util.Locale.US, engine.p1ReviveProgress)).append(',')
         sb.append(engine.p2X.toInt()).append(',')
         sb.append(engine.p2Y.toInt()).append(',')
         sb.append(engine.p2Hp.toInt()).append(',')
         sb.append(engine.p2MaxHp.toInt()).append(',')
         sb.append(if (engine.p2Downed) 1 else 0).append(',')
+        sb.append("%.2f".format(java.util.Locale.US, engine.p2ReviveProgress)).append(',')
         sb.append(engine.wave).append(',')
         sb.append(engine.kills).append(',')
-        sb.append(engine.runGold).append('|')
+        sb.append(engine.runGold).append(',')
+        sb.append(if (isPaused) 1 else 0).append(',')
+        sb.append("%.2f".format(java.util.Locale.US, engine.playerAngle)).append(',')
+        sb.append("%.2f".format(java.util.Locale.US, engine.p2Angle)).append('|')
 
-        val maxEnemies = engine.enemies.size.coerceAtMost(24)
+        val maxEnemies = engine.enemies.size.coerceAtMost(28)
         for (i in 0 until maxEnemies) {
             val e = engine.enemies[i]
             if (i > 0) sb.append(';')
             sb.append(e.type.ordinal).append(',').append(e.x.toInt()).append(',').append(e.y.toInt())
         }
+        sb.append('|')
+        val maxProj = engine.projectiles.size.coerceAtMost(24)
+        for (i in 0 until maxProj) {
+            val p = engine.projectiles[i]
+            if (i > 0) sb.append(';')
+            sb.append(p.x.toInt()).append(',').append(p.y.toInt()).append(',').append(p.color)
+        }
         val packetStr = sb.toString()
-        ioExecutor?.execute { sendRaw(packetStr) }
+        sendExecutor?.execute { sendRaw(packetStr) }
     }
 
     private fun sendRaw(msg: String) {
@@ -233,17 +374,23 @@ class LocalCoopManager(private val context: Context) {
     }
 
     fun stop() {
+        stopDiscovery()
         running.set(false)
         isConnected = false
         role = Role.NONE
         statusText = "غير متصل"
+        remoteInputX = 0f
+        remoteInputY = 0f
+        remoteDashRequested.set(false)
         try {
             socket?.close()
         } catch (_: Exception) {
         }
         socket = null
-        ioExecutor?.shutdownNow()
-        ioExecutor = null
+        recvThread?.interrupt()
+        recvThread = null
+        sendExecutor?.shutdownNow()
+        sendExecutor = null
         latestStatePacket = null
     }
 }

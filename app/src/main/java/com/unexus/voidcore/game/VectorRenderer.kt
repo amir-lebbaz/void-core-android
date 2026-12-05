@@ -736,7 +736,12 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             else -> 0xFFE2E8F0.toInt()
         }
         drawShadowedText(canvas, waveTitle, w * 0.5f, topY + 22f, 24f, waveTitleCol)
-        drawShadowedText(canvas, "🪙 ${engine.runGold}   💀 ${engine.kills}", w * 0.5f, topY + 54f, 22f, 0xFFF59E0B.toInt())
+        val milestoneStr = if (engine.isBossPhaseActive) {
+            "🪙 ${engine.runGold}   💀 ${engine.kills}"
+        } else {
+            "🪙 ${engine.runGold}   ☠️ ${engine.kills} / ${engine.nextBossKillMilestone}"
+        }
+        drawShadowedText(canvas, milestoneStr, w * 0.5f, topY + 54f, 22f, 0xFFF59E0B.toInt())
 
         // Chamfered Control Pills on top-left
         drawHudPill(canvas, 20f, topY, 54f, 46f, "⏸", 0xDD0F172A.toInt())
@@ -776,8 +781,45 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             strokePaint.strokeWidth = 2.5f
             canvas.drawPath(hudPath, strokePaint)
 
-            val bossLabel = if (boss.type == EnemyType.MEGA_BOSS) "الزعيم الأعظم" else "زعيم فرعي"
-            drawShadowedText(canvas, if (boss.enraged) "$bossLabel (غاضب!)" else bossLabel, w * 0.5f, by + 21f, 20f, Color.WHITE)
+            val bossLabel = boss.bossArchetype?.nameAr
+                ?: if (boss.type == EnemyType.MEGA_BOSS) "الزعيم الأعظم" else "زعيم فرعي"
+            val phaseLabel = if (boss.enraged) "$bossLabel • المرحلة 2 (غضب!)" else "$bossLabel • المرحلة 1"
+            drawShadowedText(canvas, phaseLabel, w * 0.5f, by + 21f, 20f, Color.WHITE)
+        }
+
+        // Co-op Connection Badge, Off-Screen Teammate Arrow & Host Pause Notice
+        if (engine.isCoopActive) {
+            val healthy = engine.coopManager?.isConnectionHealthy == true
+            val connText = if (healthy) "🟢 متصل" else "🔴 إعادة الاتصال..."
+            val connCol = if (healthy) 0xFF10B981.toInt() else 0xFFEF4444.toInt()
+            drawHudPill(canvas, w * 0.5f - 85f, topY + 66f, 170f, 30f, connText, 0xDD0F172A.toInt())
+            strokePaint.color = connCol
+            strokePaint.strokeWidth = 2f
+            tempRect.set(w * 0.5f - 85f, topY + 66f, w * 0.5f + 85f, topY + 96f)
+            canvas.drawRoundRect(tempRect, 8f, 8f, strokePaint)
+
+            // Off-screen teammate arrow indicator
+            val h = engine.viewHeight.coerceAtLeast(1f)
+            val mateX = if (engine.isCoopHost) engine.p2X else engine.playerX
+            val mateY = if (engine.isCoopHost) engine.p2Y else engine.playerY
+            val mateDowned = if (engine.isCoopHost) engine.p2Downed else engine.p1Downed
+            val mateLabel = if (engine.isCoopHost) "م2" else "م1"
+            val sx = w * 0.5f + (mateX - engine.camX)
+            val sy = h * 0.5f + (mateY - engine.camY)
+            val margin = 52f
+            if (sx < margin || sx > w - margin || sy < margin || sy > h - margin) {
+                val ax = sx.coerceIn(margin, w - margin)
+                val ay = sy.coerceIn(topY + 110f, h - margin)
+                val angle = kotlin.math.atan2(mateY - engine.camY, mateX - engine.camX)
+                val arrowCol = if (mateDowned) 0xFFEF4444.toInt() else if (engine.isCoopHost) 0xFF10B981.toInt() else 0xFF06B6D4.toInt()
+                fillPaint.color = arrowCol
+                drawPolygon(canvas, ax, ay, 18f, 3, angle, fillPaint)
+                drawShadowedText(canvas, if (mateDowned) "⚠️$mateLabel" else mateLabel, ax, ay + 30f, 17f, arrowCol)
+            }
+
+            if (!engine.isCoopHost && engine.coopPausedByHost) {
+                drawShadowedText(canvas, "⏳ المضيف يختار ترقية...", w * 0.5f, h * 0.24f, 26f, 0xFFFACC15.toInt())
+            }
         }
 
         // Chamfered Sci-Fi Banner Toast
