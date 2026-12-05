@@ -270,17 +270,6 @@ class ScorchDecal(
     val maxLife: Float = 4.2f
 )
 
-class FloatingText(
-    var x: Float,
-    var y: Float,
-    var vy: Float,
-    val text: String,
-    val color: Int,
-    var life: Float,
-    val maxLife: Float,
-    val isBig: Boolean = false
-)
-
 class LightningArc(
     val points: List<Pair<Float, Float>>,
     var life: Float = 0.22f,
@@ -302,8 +291,10 @@ class GameEngine(
     private val audio: ProceduralAudio
 ) {
     companion object {
-        const val MAX_PARTICLES = 220
+        const val MAX_PARTICLES = 180
         const val MAX_GIBS = 96
+        const val MAX_PROJECTILES = 140
+        const val MAX_PICKUPS = 160
         const val MAX_FLOATING_TEXTS = 48
         const val MAX_SCORCHES = 36
         const val MAX_BARRELS_PER_TICK = 3
@@ -501,7 +492,6 @@ class GameEngine(
     val afterimages = ArrayList<Afterimage>(16)
     val gridRipples = ArrayList<GridRipple>(12)
     val scorchDecals = ArrayList<ScorchDecal>(MAX_SCORCHES + 4)
-    val floatingTexts = ArrayList<FloatingText>(MAX_FLOATING_TEXTS + 4)
     val thrusterTrail = ArrayDeque<Pair<Float, Float>>(24)
     val lightningArcs = ArrayList<LightningArc>(16)
     val railBeams = ArrayList<RailBeam>(8)
@@ -710,7 +700,6 @@ class GameEngine(
         afterimages.clear()
         gridRipples.clear()
         scorchDecals.clear()
-        floatingTexts.clear()
         thrusterTrail.clear()
         lightningArcs.clear()
         railBeams.clear()
@@ -2454,6 +2443,9 @@ class GameEngine(
     }
 
     private fun updateProjectiles(dt: Float) {
+        while (projectiles.size > MAX_PROJECTILES) {
+            projectiles.removeAt(0)
+        }
         for (i in projectiles.indices.reversed()) {
             val p = projectiles[i]
             p.life -= dt
@@ -2510,7 +2502,6 @@ class GameEngine(
                         while (diff < -PI) diff += (2f * PI).toFloat()
                         if (kotlin.math.abs(diff) < 0.95f) {
                             spawnParticles(p.x, p.y, 0xFF38BDF8.toInt(), 5, 140f)
-                            addFloatingText(FloatingText(e.x, e.y - 25f, -45f, "صد!", 0xFF38BDF8.toInt(), 0.45f, 0.45f))
                             audio.playHit()
                             projectiles.removeAt(i)
                             removed = true
@@ -2592,20 +2583,6 @@ class GameEngine(
         val knockScale = if (e.type == EnemyType.TANK || e.isBoss) 0.25f else 1f
         e.x += knockX * knockScale * 0.06f
         e.y += knockY * knockScale * 0.06f
-
-        val txtColor = if (isCrit) 0xFFF59E0B.toInt() else 0xFFFFFFFF.toInt()
-        addFloatingText(
-            FloatingText(
-                e.x + Random.nextFloat() * 16f - 8f,
-                e.y - e.radius,
-                -60f,
-                amount.toInt().toString() + if (isCrit) "!" else "",
-                txtColor,
-                0.55f,
-                0.55f,
-                isBig = isCrit
-            )
-        )
 
         if (isCrit) audio.hapticCrit() else audio.playHit()
 
@@ -2720,7 +2697,7 @@ class GameEngine(
             }
         }
 
-        pickups.add(Pickup(e.x, e.y, isGold = false, value = e.type.xpValue))
+        addPickup(Pickup(e.x, e.y, isGold = false, value = e.type.xpValue))
         if (e.type == EnemyType.TREASURE_DRONE) {
             audio.playChest()
             for (c in 0 until 14) {
@@ -2774,12 +2751,7 @@ class GameEngine(
 
     private fun healPlayer(amount: Float) {
         if (amount <= 0f || hp >= maxHp) return
-        val before = hp
         hp = min(maxHp, hp + amount)
-        val gained = (hp - before).toInt()
-        if (gained > 0) {
-            addFloatingText(FloatingText(playerX, playerY - 34f, -55f, "+$gained 💚", 0xFF10B981.toInt(), 0.55f, 0.55f))
-        }
     }
 
     private fun damagePlayer(rawAmount: Float) {
@@ -2804,7 +2776,6 @@ class GameEngine(
             shieldCooldown = 12f
             invulnTimer = 0.55f
             spawnParticles(playerX, playerY, 0xFF38BDF8.toInt(), 12, 200f)
-            addFloatingText(FloatingText(playerX, playerY - 36f, -55f, "درع!", 0xFF38BDF8.toInt(), 0.7f, 0.7f, true))
             audio.playHit()
 
             // Relic: Chaos Shield (explodes when shield breaks)
@@ -2900,7 +2871,6 @@ class GameEngine(
                     runGold += gained
                     if (!isDemoMode) upgrades.addMissionProgress(0, 0, gained)
                     audio.playCoin()
-                    addFloatingText(FloatingText(playerX, playerY - 30f, -50f, "+$gained 🪙", 0xFFF59E0B.toInt(), 0.55f, 0.55f))
                 } else {
                     val gainedXp = max(1, (pk.value * xpMult).toInt())
                     xp += gainedXp
@@ -2965,12 +2935,6 @@ class GameEngine(
             scorchDecals[i].life -= dt
             if (scorchDecals[i].life <= 0f) scorchDecals.removeAt(i)
         }
-        for (i in floatingTexts.indices.reversed()) {
-            val ft = floatingTexts[i]
-            ft.life -= dt
-            ft.y += ft.vy * dt
-            if (ft.life <= 0f) floatingTexts.removeAt(i)
-        }
         for (i in lightningArcs.indices.reversed()) {
             lightningArcs[i].life -= dt
             if (lightningArcs[i].life <= 0f) lightningArcs.removeAt(i)
@@ -2996,9 +2960,18 @@ class GameEngine(
         scorchDecals.add(ScorchDecal(x, y, radius, color))
     }
 
-    private fun addFloatingText(ft: FloatingText) {
-        if (floatingTexts.size >= MAX_FLOATING_TEXTS) floatingTexts.removeAt(0)
-        floatingTexts.add(ft)
+    private fun addPickup(pk: Pickup) {
+        if (pickups.size >= MAX_PICKUPS) {
+            if (!pk.isGold) {
+                val existingXp = pickups.firstOrNull { !it.isGold }
+                if (existingXp != null) {
+                    existingXp.value += pk.value
+                    return
+                }
+            }
+            pickups.removeAt(0)
+        }
+        pickups.add(pk)
     }
 
     private fun spawnParticles(x: Float, y: Float, color: Int, count: Int, maxSpeed: Float) {

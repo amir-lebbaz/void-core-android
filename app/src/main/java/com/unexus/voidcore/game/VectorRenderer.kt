@@ -208,8 +208,14 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             models.drawBossChest(canvas, chest)
         }
 
-        // Pickups (Additive Neon Gold Coins & Emerald XP Crystals)
+        val cullL = engine.camX - w * 0.5f - 140f
+        val cullR = engine.camX + w * 0.5f + 140f
+        val cullT = engine.camY - h * 0.5f - 140f
+        val cullB = engine.camY + h * 0.5f + 140f
+
+        // Pickups (Additive Neon Gold Coins & Emerald XP Crystals, culled off-screen)
         for (pk in engine.pickups) {
+            if (pk.x < cullL || pk.x > cullR || pk.y < cullT || pk.y > cullB) continue
             if (pk.isGold) {
                 models.drawAdditiveBloom(canvas, pk.x, pk.y, 22f, 0xFFF59E0B.toInt(), 185)
                 fillPaint.color = 0xFFF59E0B.toInt()
@@ -262,8 +268,10 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             canvas.drawPath(polyPath, strokePaint)
         }
 
-        // Enemies (Multi-Part Shaded SpriteModels)
+        // Enemies (Multi-Part Shaded SpriteModels, culled off-screen)
         for (e in engine.enemies) {
+            val pad = e.radius + 140f
+            if (e.x < cullL - pad || e.x > cullR + pad || e.y < cullT - pad || e.y > cullB + pad) continue
             models.drawEnemy(canvas, e, timeSec)
         }
 
@@ -294,8 +302,9 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             }
         }
 
-        // Friendly Projectiles + Additive Bloom + Ribbon Trails
+        // Friendly Projectiles + Additive Bloom + Ribbon Trails (culled off-screen)
         for (p in engine.projectiles) {
+            if (p.x < cullL || p.x > cullR || p.y < cullT || p.y > cullB) continue
             if (p.trail.size > 1) {
                 var tidx = 0
                 val tTotal = p.trail.size
@@ -316,8 +325,9 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             canvas.drawCircle(p.x, p.y, p.radius * 0.52f, fillPaint)
         }
 
-        // Enemy Bullets (Additive Crimson Orbs)
+        // Enemy Bullets (Additive Crimson Orbs, culled off-screen)
         for (b in engine.enemyBullets) {
+            if (b.x < cullL || b.x > cullR || b.y < cullT || b.y > cullB) continue
             models.drawAdditiveBloom(canvas, b.x, b.y, b.radius * 2.8f, b.color, 205)
             fillPaint.color = b.color
             canvas.drawCircle(b.x, b.y, b.radius, fillPaint)
@@ -368,8 +378,9 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             }
         }
 
-        // Additive Particles & Expanding Shockwave Rings
+        // Additive Particles & Expanding Shockwave Rings (culled off-screen)
         for (pt in engine.particles) {
+            if (!pt.isRing && (pt.x < cullL || pt.x > cullR || pt.y < cullT || pt.y > cullB)) continue
             val frac = (pt.life / pt.maxLife).coerceIn(0f, 1f)
             val r = Color.red(pt.color)
             val g = Color.green(pt.color)
@@ -384,13 +395,6 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
                 fillPaint.color = Color.argb((frac * 245).toInt(), 255, 255, 255)
                 canvas.drawCircle(pt.x, pt.y, pt.size * frac * 0.65f, fillPaint)
             }
-        }
-
-        // Crisp Shadowed Floating Combat Numbers
-        for (ft in engine.floatingTexts) {
-            val frac = (ft.life / ft.maxLife).coerceIn(0f, 1f)
-            val sz = if (ft.isBig) 36f else 26f
-            drawShadowedText(canvas, ft.text, ft.x, ft.y, sz, ft.color, (frac * 255).toInt())
         }
 
         canvas.restore()
@@ -711,17 +715,8 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
 
         drawShadowedText(canvas, "${engine.hp.toInt()} / ${engine.maxHp.toInt()}", hpLeft + hpBarW * 0.5f, topY + 21f, 19f, Color.WHITE)
 
-        // Overdrive Meter right below HP bar
-        val odFrac = (engine.overdriveMeter / 100f).coerceIn(0f, 1f)
-        fillPaint.color = 0xBB0F172A.toInt()
-        tempRect.set(hpLeft, topY + 35f, hpLeft + hpBarW, topY + 47f)
-        canvas.drawRoundRect(tempRect, 6f, 6f, fillPaint)
-        fillPaint.color = if (engine.isOverdriveActive) 0xFFFEF08A.toInt() else 0xFFF59E0B.toInt()
-        tempRect.set(hpLeft, topY + 35f, hpLeft + hpBarW * odFrac, topY + 47f)
-        canvas.drawRoundRect(tempRect, 6f, 6f, fillPaint)
-
         if (engine.comboCount >= 2) {
-            drawShadowedText(canvas, "كومبو x${engine.comboCount}", hpLeft + hpBarW * 0.5f, topY + 75f, 23f, 0xFFFACC15.toInt())
+            drawShadowedText(canvas, "كومبو x${engine.comboCount}", hpLeft + hpBarW * 0.5f, topY + 52f, 21f, 0xFFFACC15.toInt())
         }
 
         // Wave & Level badge (center) with Boss Phase lock indicator
@@ -752,8 +747,8 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         // Interactive Mini-Radar
         renderMiniRadar(canvas, engine, 64f, topY + 106f, 42f)
 
-        // Chamfered Console-Style Boss Health Bar (instant drop + delayed white catch-up)
-        val boss = engine.enemies.firstOrNull { it.type == EnemyType.MEGA_BOSS || it.type == EnemyType.MINI_BOSS }
+        // Boss Health Bar (shown ONLY during BOSS_PHASE)
+        val boss = if (engine.isBossPhaseActive) engine.enemies.firstOrNull { it.isBoss } else null
         if (boss != null) {
             val bw = w * 0.72f
             val bx = (w - bw) * 0.5f
