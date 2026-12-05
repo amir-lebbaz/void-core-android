@@ -190,7 +190,7 @@ class Pickup(
     var x: Float,
     var y: Float,
     val isGold: Boolean,
-    val value: Int,
+    var value: Int,
     var magnetized: Boolean = false
 )
 
