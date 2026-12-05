@@ -69,7 +69,9 @@ enum class EnemyType(
 enum class BossArchetype(val nameAr: String, val color: Int) {
     JUGGERNAUT("المدمر الجبار", 0xFFEF4444.toInt()),
     VOID_WEAVER("ناسج الفراغ", 0xFFA855F7.toInt()),
-    OVERLORD("السيد الأعلى", 0xFFF59E0B.toInt())
+    OVERLORD("السيد الأعلى", 0xFFF59E0B.toInt()),
+    PHANTOM("الشبح المخادع", 0xFF22D3EE.toInt()),
+    SOLAR_TITAN("عملاق الشمس", 0xFFFB923C.toInt())
 }
 
 enum class PropType {
@@ -1360,6 +1362,8 @@ class GameEngine(
                 BossArchetype.JUGGERNAUT -> "المندفع العملاق — راقب خط الليزر الأحمر!"
                 BossArchetype.VOID_WEAVER -> "ناسج الفراغ — تفادَ الحلقات الحلزونية!"
                 BossArchetype.OVERLORD -> "السيد الأعلى — احذر مناطق الانفجار!"
+                BossArchetype.PHANTOM -> "الشبح المخادع — ينتقل خلفك مع نسخ مرايا!"
+                BossArchetype.SOLAR_TITAN -> "عملاق الشمس — شعاع ليزر كاسح ودرع مداري!"
             }
             showBanner("زعيم عملاق: ${archetype.nameAr}!", subText, archetype.color, 3.2f)
         }
@@ -2326,6 +2330,96 @@ class GameEngine(
                                 }
                             }
                         }
+                        BossArchetype.PHANTOM -> {
+                            when (e.actionState) {
+                                0 -> {
+                                    e.x += dirX * rageSpeed * dt
+                                    e.y += dirY * rageSpeed * dt
+                                    e.angle = atan2(dy, dx)
+                                    e.shootCooldown -= dt
+                                    if (e.shootCooldown <= 0f) {
+                                        e.actionState = 1
+                                        e.stateTimer = 1.0f // 1.0s warning flash before teleporting behind player
+                                        val behindAngle = playerAngle + PI.toFloat()
+                                        e.targetX = playerX + cos(behindAngle) * 185f
+                                        e.targetY = playerY + sin(behindAngle) * 185f
+                                    }
+                                }
+                                else -> {
+                                    e.stateTimer -= dt
+                                    if (e.stateTimer <= 0f) {
+                                        e.actionState = 0
+                                        e.shootCooldown = if (e.enraged) 2.2f else 3.1f
+                                        addRipple(e.x, e.y, 240f)
+                                        e.x = e.targetX
+                                        e.y = e.targetY
+                                        addParticle(Particle(e.x, e.y, 0f, 0f, 130f, 0xFF22D3EE.toInt(), 0.35f, 0.35f, isRing = true))
+                                        // Spawn up to 2 fragile mirror clones that fire cross-beams
+                                        val cloneCount = if (enemies.count { !it.isDead && !it.isBoss } < 4) 2 else 0
+                                        for (c in 0 until cloneCount) {
+                                            val ca = (if (c == 0) 1f else -1f) * 1.1f + playerAngle
+                                            val cx = playerX + cos(ca) * 240f
+                                            val cy = playerY + sin(ca) * 240f
+                                            val clone = Enemy(nextEnemyId++, EnemyType.SNIPER, cx, cy, 24f + wave * 4f, 24f + wave * 4f, 110f, 22f)
+                                            clone.shootCooldown = 0.35f
+                                            enemies.add(clone)
+                                        }
+                                        // Cross-beam burst from Phantom
+                                        for (b in 0 until 4) {
+                                            val ba = atan2(playerY - e.y, playerX - e.x) + b * (PI.toFloat() * 0.5f)
+                                            enemyBullets.add(EnemyBullet(e.x, e.y, cos(ba) * 320f, sin(ba) * 320f, 15f + wave, 11f, 0xFF22D3EE.toInt()))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        BossArchetype.SOLAR_TITAN -> {
+                            e.shieldAngle += 2.2f * dt
+                            when (e.actionState) {
+                                0 -> {
+                                    e.x += dirX * rageSpeed * 0.75f * dt
+                                    e.y += dirY * rageSpeed * 0.75f * dt
+                                    e.angle = atan2(dy, dx)
+                                    e.shootCooldown -= dt
+                                    if (e.shootCooldown <= 0f) {
+                                        e.actionState = 1
+                                        e.stateTimer = 1.0f // 1.0s thin red telegraph line
+                                        e.spiralPhase = atan2(dy, dx) - 0.55f
+                                    }
+                                }
+                                1 -> {
+                                    e.stateTimer -= dt
+                                    e.angle = e.spiralPhase
+                                    if (e.stateTimer <= 0f) {
+                                        e.actionState = 2
+                                        e.stateTimer = 1.4f // 1.4s slow sweeping giant laser beam
+                                        shakeIntensity = 8f
+                                    }
+                                }
+                                else -> {
+                                    e.stateTimer -= dt
+                                    val sweepSpeed = if (e.enraged) 1.15f else 0.85f
+                                    e.spiralPhase += sweepSpeed * dt
+                                    e.angle = e.spiralPhase
+                                    // Check beam hit against player along 750px ray
+                                    val bx = cos(e.spiralPhase)
+                                    val by = sin(e.spiralPhase)
+                                    val relX = playerX - e.x
+                                    val relY = playerY - e.y
+                                    val proj = relX * bx + relY * by
+                                    if (proj in 0f..760f) {
+                                        val perp = kotlin.math.abs(relX * -by + relY * bx)
+                                        if (perp <= playerRadius + 16f) {
+                                            damagePlayer(20f + wave * 1.1f)
+                                        }
+                                    }
+                                    if (e.stateTimer <= 0f) {
+                                        e.actionState = 0
+                                        e.shootCooldown = if (e.enraged) 1.9f else 2.8f
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 else -> {
@@ -2579,10 +2673,16 @@ class GameEngine(
         spawnGibs(e.x, e.y, e.type.color, if (e.type == EnemyType.MEGA_BOSS) 10 else 3)
 
         if (lifesteal && Random.nextFloat() < 0.25f) {
-            hp = min(maxHp, hp + 4f)
+            healPlayer(4f)
         }
         if (activeRelics.contains(SpaceRelic.VAMPIRE_FANG) && Random.nextFloat() < 0.30f) {
-            hp = min(maxHp, hp + 3f)
+            healPlayer(3f)
+        }
+
+        // Rare Arena Drops: XP Magnet or EMP Nova (1.2% on regular enemies)
+        if (!e.isBoss && arenaProps.size < 6 && Random.nextFloat() < 0.012f) {
+            val dropType = if (Random.nextBoolean()) PropType.GIANT_MAGNET else PropType.EMP_BOMB
+            arenaProps.add(ArenaProp(nextPropId++, dropType, e.x, e.y))
         }
 
         if (corpseExplosion) {
@@ -2669,6 +2769,16 @@ class GameEngine(
                 damageCoopP2(b.damage)
                 enemyBullets.removeAt(i)
             }
+        }
+    }
+
+    private fun healPlayer(amount: Float) {
+        if (amount <= 0f || hp >= maxHp) return
+        val before = hp
+        hp = min(maxHp, hp + amount)
+        val gained = (hp - before).toInt()
+        if (gained > 0) {
+            addFloatingText(FloatingText(playerX, playerY - 34f, -55f, "+$gained 💚", 0xFF10B981.toInt(), 0.55f, 0.55f))
         }
     }
 

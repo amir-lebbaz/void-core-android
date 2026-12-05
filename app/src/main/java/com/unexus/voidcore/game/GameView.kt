@@ -76,14 +76,17 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         private const val ACT_DECRYPT_RESTART = 34
         private const val ACT_BUY_HERO_SHARDS = 35
         private const val ACT_JOIN_DISCOVERED_ROOM = 36
+        private const val ACT_UPGRADE_DECRYPT = 37
     }
+
+    private enum class DecryptOrbKind { SHARD, GLITCH, JACKPOT, SHIELD, MAGNET, SLOW }
 
     private class DecryptOrb(
         var x: Float,
         var y: Float,
         var speed: Float,
-        val isGlitch: Boolean,
-        val radius: Float = if (isGlitch) 22f else 18f
+        val kind: DecryptOrbKind,
+        val radius: Float = if (kind == DecryptOrbKind.GLITCH) 21f else if (kind == DecryptOrbKind.JACKPOT) 16f else 18f
     )
 
     private val audio = ProceduralAudio(context)
@@ -145,7 +148,14 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private var decryptGameOver = false
     private var decryptSpawnTimer = 0.5f
     private var decryptElapsed = 0f
-    private val decryptOrbs = ArrayList<DecryptOrb>(24)
+    private var decryptFeverTimer = 0f
+    private var decryptShieldActive = false
+    private var decryptMagnetTimer = 0f
+    private var decryptSlowTimer = 0f
+    private var decryptFirewallTimer = 0f
+    private var decryptBannerText: String? = null
+    private var decryptBannerTimer = 0f
+    private val decryptOrbs = ArrayList<DecryptOrb>(36)
     private var armoryTab = 0 // 0=Upgrades, 1=Weapons, 2=Relics, 3=Skins
     private var modalScrollY = 0f
     private var modalMaxScroll = 0f
@@ -278,6 +288,13 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         decryptGameOver = false
         decryptSpawnTimer = 0.35f
         decryptElapsed = 0f
+        decryptFeverTimer = 0f
+        decryptShieldActive = false
+        decryptMagnetTimer = 0f
+        decryptSlowTimer = 0f
+        decryptFirewallTimer = 0f
+        decryptBannerText = null
+        decryptBannerTimer = 0f
         decryptOrbs.clear()
     }
 
@@ -285,46 +302,129 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         val w = width.toFloat().coerceAtLeast(360f)
         val h = height.toFloat().coerceAtLeast(640f)
         val arenaTop = safeTop + 165f
-        val arenaBottom = h - 46f
-        val playerY = arenaBottom - 46f
+        val arenaBottom = h - 124f
+        val playerY = arenaBottom - 40f
+        val collectorHalfW = 38f + upgrades.decryptWidthLevel * 9f
         val playerPx = (decryptPlayerX * w).coerceIn(48f, w - 48f)
 
         decryptElapsed += dt
+        if (decryptFeverTimer > 0f) decryptFeverTimer -= dt
+        if (decryptMagnetTimer > 0f) decryptMagnetTimer -= dt
+        if (decryptSlowTimer > 0f) decryptSlowTimer -= dt
+        if (decryptBannerTimer > 0f) decryptBannerTimer -= dt
+
+        // 4. Glitch Boss Wave ("Firewall Surge") every 30s
+        decryptFirewallTimer += dt
+        if (decryptFirewallTimer >= 30f) {
+            decryptFirewallTimer = 0f
+            decryptBannerText = "🔥 موجة جدار الحماية! اعبر الفجوة الآمنة (+25 🔮)"
+            decryptBannerTimer = 2.6f
+            val gapCol = kotlin.random.Random.nextInt(1, 6)
+            val cols = 7
+            val colW = (w - 80f) / cols
+            for (c in 0 until cols) {
+                if (c == gapCol) continue
+                decryptOrbs.add(DecryptOrb(40f + c * colW + colW * 0.5f, arenaTop + 14f, 250f + decryptElapsed * 3f, DecryptOrbKind.GLITCH))
+            }
+            decryptShardsEarned += 25
+        }
+
         decryptSpawnTimer -= dt
         if (decryptSpawnTimer <= 0f) {
-            val interval = max(0.24f, 0.72f - decryptElapsed * 0.008f)
+            val feverBoost = if (decryptFeverTimer > 0f) 0.50f else 1f
+            val interval = max(0.18f, (0.68f - decryptElapsed * 0.007f) * feverBoost)
             decryptSpawnTimer = interval
-            val isGlitch = kotlin.random.Random.nextFloat() < (0.28f + min(0.20f, decryptElapsed * 0.003f))
-            val spd = (240f + decryptElapsed * 6.5f) * (if (isGlitch) 1.12f else 1.0f)
+
+            val roll = kotlin.random.Random.nextFloat()
+            val kind = when {
+                decryptFeverTimer <= 0f && roll < (0.27f + min(0.18f, decryptElapsed * 0.003f)) -> DecryptOrbKind.GLITCH
+                roll < 0.31f -> DecryptOrbKind.JACKPOT
+                roll < 0.335f -> DecryptOrbKind.SHIELD
+                roll < 0.36f -> DecryptOrbKind.MAGNET
+                roll < 0.385f -> DecryptOrbKind.SLOW
+                else -> DecryptOrbKind.SHARD
+            }
+            val baseSpd = (235f + decryptElapsed * 6.0f)
+            val spd = when (kind) {
+                DecryptOrbKind.JACKPOT -> baseSpd * 1.45f
+                DecryptOrbKind.GLITCH -> baseSpd * 1.10f
+                else -> baseSpd
+            }
             val ox = 44f + kotlin.random.Random.nextFloat() * (w - 88f)
-            decryptOrbs.add(DecryptOrb(ox, arenaTop + 14f, spd, isGlitch))
+            decryptOrbs.add(DecryptOrb(ox, arenaTop + 14f, spd, kind))
         }
+
+        val slowMult = if (decryptSlowTimer > 0f) 0.48f else 1.0f
+        val magnetRange = (if (decryptMagnetTimer > 0f) 240f else 0f) + upgrades.decryptMagnetLevel * 28f
 
         for (i in decryptOrbs.indices.reversed()) {
             val orb = decryptOrbs[i]
-            orb.y += orb.speed * dt
-            if (hypot(orb.x - playerPx, orb.y - playerY) <= orb.radius + 34f) {
+            orb.y += orb.speed * slowMult * dt
+            if (magnetRange > 0f && orb.kind != DecryptOrbKind.GLITCH) {
+                val dx = playerPx - orb.x
+                val dy = playerY - orb.y
+                val d = hypot(dx, dy)
+                if (d in 1f..magnetRange) {
+                    orb.x += (dx / d) * 340f * dt
+                }
+            }
+            if (kotlin.math.abs(orb.x - playerPx) <= collectorHalfW + orb.radius * 0.7f &&
+                kotlin.math.abs(orb.y - playerY) <= 18f + orb.radius
+            ) {
                 decryptOrbs.removeAt(i)
-                if (orb.isGlitch) {
-                    decryptLives--
-                    decryptCombo = 1
-                    audio.playHurt()
-                    if (decryptLives <= 0) {
-                        decryptGameOver = true
-                        upgrades.recordDecryptScore(decryptScore, decryptShardsEarned)
+                when (orb.kind) {
+                    DecryptOrbKind.GLITCH -> {
+                        if (decryptShieldActive) {
+                            decryptShieldActive = false
+                            audio.playHit()
+                        } else {
+                            decryptLives--
+                            decryptCombo = 1
+                            decryptFeverTimer = 0f
+                            audio.playHurt()
+                            if (decryptLives <= 0) {
+                                decryptGameOver = true
+                                upgrades.recordDecryptScore(decryptScore, decryptShardsEarned)
+                            }
+                        }
                     }
-                } else {
-                    val pts = 10 * decryptCombo
-                    decryptScore += pts
-                    decryptCombo = (decryptCombo + 1).coerceAtMost(8)
-                    val shardGain = if (decryptCombo >= 5) 2 else 1
-                    decryptShardsEarned += shardGain
-                    audio.playCoin()
+                    DecryptOrbKind.SHIELD -> {
+                        decryptShieldActive = true
+                        audio.playUnlock()
+                    }
+                    DecryptOrbKind.MAGNET -> {
+                        decryptMagnetTimer = 6.0f
+                        audio.playUnlock()
+                    }
+                    DecryptOrbKind.SLOW -> {
+                        decryptSlowTimer = 4.0f
+                        audio.playUnlock()
+                    }
+                    DecryptOrbKind.JACKPOT -> {
+                        val mult = if (decryptFeverTimer > 0f) 2 else 1
+                        decryptScore += 120 * decryptCombo
+                        decryptShardsEarned += 15 * mult
+                        audio.playChest()
+                    }
+                    DecryptOrbKind.SHARD -> {
+                        decryptScore += 10 * decryptCombo
+                        decryptCombo = (decryptCombo + 1).coerceAtMost(15)
+                        if (decryptCombo == 10 && decryptFeverTimer <= 0f) {
+                            decryptFeverTimer = 6.0f
+                            decryptBannerText = "⚡ وضع الحمى الذهبي (2x شظايا)!"
+                            decryptBannerTimer = 2.5f
+                            audio.playLevelUp()
+                        }
+                        val mult = if (decryptFeverTimer > 0f) 2 else 1
+                        val shardGain = (if (decryptCombo >= 5) 2 else 1) * mult
+                        decryptShardsEarned += shardGain
+                        audio.playCoin()
+                    }
                 }
                 continue
             }
             if (orb.y > arenaBottom + 20f) {
-                if (!orb.isGlitch) decryptCombo = 1
+                if (orb.kind == DecryptOrbKind.SHARD) decryptCombo = 1
                 decryptOrbs.removeAt(i)
             }
         }
@@ -999,43 +1099,80 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     }
 
     private fun drawDecryptMiniGame(canvas: Canvas, w: Float, h: Float, topY: Float) {
-        val arenaBottom = h - 46f
+        val arenaBottom = h - 124f
+        val isFever = decryptFeverTimer > 0f
         renderer.buildChamferedRect(panelPath, 24f, topY, w - 24f, arenaBottom, 18f)
-        uiFill.color = 0xEE070C18.toInt()
+        uiFill.color = if (isFever) 0xEE1A1205.toInt() else 0xEE070C18.toInt()
         canvas.drawPath(panelPath, uiFill)
-        uiStroke.color = 0xFF06B6D4.toInt()
-        uiStroke.strokeWidth = 2.5f
+        uiStroke.color = if (isFever) 0xFFF59E0B.toInt() else 0xFF06B6D4.toInt()
+        uiStroke.strokeWidth = if (isFever) 3.5f else 2.5f
         canvas.drawPath(panelPath, uiStroke)
 
         val hearts = "❤️".repeat(decryptLives.coerceAtLeast(0))
+        val feverTag = if (isFever) " 🔥FEVER" else ""
         renderer.drawShadowedText(
             canvas,
-            "النقاط: $decryptScore (x$decryptCombo) • شظايا: +$decryptShardsEarned 🔮 • $hearts",
-            w * 0.5f, topY + 34f, 19f, Color.WHITE
+            "النقاط: $decryptScore (x$decryptCombo$feverTag) • +$decryptShardsEarned 🔮 • $hearts",
+            w * 0.5f, topY + 34f, 18f, if (isFever) 0xFFFACC15.toInt() else Color.WHITE
         )
 
         for (orb in decryptOrbs) {
-            val col = if (orb.isGlitch) 0xFFEF4444.toInt() else 0xFF22D3EE.toInt()
+            val col = when (orb.kind) {
+                DecryptOrbKind.GLITCH -> 0xFFEF4444.toInt()
+                DecryptOrbKind.JACKPOT -> 0xFFFACC15.toInt()
+                DecryptOrbKind.SHIELD -> 0xFF38BDF8.toInt()
+                DecryptOrbKind.MAGNET -> 0xFFA855F7.toInt()
+                DecryptOrbKind.SLOW -> 0xFF10B981.toInt()
+                DecryptOrbKind.SHARD -> 0xFF22D3EE.toInt()
+            }
             renderer.models.drawAdditiveBloom(canvas, orb.x, orb.y, orb.radius * 1.6f, col, 210)
             uiFill.color = col
             canvas.drawCircle(orb.x, orb.y, orb.radius, uiFill)
         }
 
-        val playerY = arenaBottom - 46f
+        val playerY = arenaBottom - 40f
+        val collectorHalfW = 38f + upgrades.decryptWidthLevel * 9f
         val playerPx = (decryptPlayerX * w).coerceIn(48f, w - 48f)
-        renderer.models.drawAdditiveBloom(canvas, playerPx, playerY, 54f, 0xFF06B6D4.toInt(), 210)
-        uiFill.color = 0xFF06B6D4.toInt()
-        canvas.drawRoundRect(playerPx - 38f, playerY - 14f, playerPx + 38f, playerY + 14f, 10f, 10f, uiFill)
+        val pCol = if (isFever) 0xFFF59E0B.toInt() else 0xFF06B6D4.toInt()
+        renderer.models.drawAdditiveBloom(canvas, playerPx, playerY, 54f, pCol, 210)
+        uiFill.color = pCol
+        canvas.drawRoundRect(playerPx - collectorHalfW, playerY - 14f, playerPx + collectorHalfW, playerY + 14f, 10f, 10f, uiFill)
+        if (decryptShieldActive) {
+            uiStroke.color = 0xFF38BDF8.toInt()
+            uiStroke.strokeWidth = 3f
+            canvas.drawRoundRect(playerPx - collectorHalfW - 6f, playerY - 20f, playerPx + collectorHalfW + 6f, playerY + 20f, 12f, 12f, uiStroke)
+        }
+
+        if (decryptBannerTimer > 0f && decryptBannerText != null) {
+            renderer.drawShadowedText(canvas, decryptBannerText!!, w * 0.5f, topY + 74f, 20f, 0xFFFACC15.toInt())
+        }
 
         if (decryptGameOver) {
             uiFill.color = 0xCC050811.toInt()
             canvas.drawRect(24f, topY, w - 24f, arenaBottom, uiFill)
-            renderer.drawShadowedText(canvas, "انتهى فك التشفير!", w * 0.5f, h * 0.48f, 34f, 0xFFEF4444.toInt())
-            renderer.drawShadowedText(canvas, "النتيجة: $decryptScore  •  الأعلى: ${upgrades.decryptHighScore}", w * 0.5f, h * 0.54f, 22f, Color.WHITE)
-            renderer.drawShadowedText(canvas, "تمت إضافة +$decryptShardsEarned 🔮 لرصيدك!", w * 0.5f, h * 0.59f, 22f, 0xFFA855F7.toInt())
-            drawChamferedButton(canvas, w * 0.5f - 140f, h * 0.65f, 280f, 68f, "إعادة اللعب 🔄", 0xFF06B6D4.toInt(), Color.WHITE, ACT_DECRYPT_RESTART, textSize = 24f, textColor = 0xFF050811.toInt())
-        } else {
-            renderer.drawShadowedText(canvas, "اسحب يميناً ويساراً لجمع الشظايا وتجنب الفيروسات الحمراء", w * 0.5f, arenaBottom - 12f, 16f, 0xFF94A3B8.toInt())
+            renderer.drawShadowedText(canvas, "انتهى فك التشفير!", w * 0.5f, topY + 120f, 32f, 0xFFEF4444.toInt())
+            renderer.drawShadowedText(canvas, "النتيجة: $decryptScore  •  الأعلى: ${upgrades.decryptHighScore}", w * 0.5f, topY + 166f, 21f, Color.WHITE)
+            renderer.drawShadowedText(canvas, "تمت إضافة +$decryptShardsEarned 🔮 لرصيدك!", w * 0.5f, topY + 206f, 21f, 0xFFA855F7.toInt())
+            drawChamferedButton(canvas, w * 0.5f - 140f, topY + 240f, 280f, 64f, "إعادة اللعب 🔄", 0xFF06B6D4.toInt(), Color.WHITE, ACT_DECRYPT_RESTART, textSize = 23f, textColor = 0xFF050811.toInt())
+        }
+
+        // 5. Mini-Game Permanent Upgrades Row below arena
+        val upY = arenaBottom + 16f
+        val upW = (w - 64f) / 3f
+        val upNames = arrayOf("عرض", "سرعة", "مغناطيس")
+        val upLvls = intArrayOf(upgrades.decryptWidthLevel, upgrades.decryptSpeedLevel, upgrades.decryptMagnetLevel)
+        for (u in 0 until 3) {
+            val ux = w - 24f - (u + 1) * upW - u * 8f
+            val lvl = upLvls[u]
+            val cost = upgrades.decryptUpgradeCost(lvl)
+            val lbl = if (lvl >= 5) "${upNames[u]} (م5)" else "${upNames[u]} 🔮$cost"
+            val canBuy = lvl < 5 && upgrades.voidShards >= cost
+            drawChamferedButton(
+                canvas, ux, upY, upW, 66f, lbl,
+                if (lvl >= 5) 0xFF10B981.toInt() else if (canBuy) 0xFFA855F7.toInt() else 0xFF1E293B.toInt(),
+                0xFFA855F7.toInt(), ACT_UPGRADE_DECRYPT, u, 16f,
+                if (lvl >= 5 || canBuy) Color.WHITE else 0xFF64748B.toInt()
+            )
         }
     }
 
@@ -1337,8 +1474,16 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         val mins = (engine.elapsedRunTime / 60f).toInt()
         val secs = (engine.elapsedRunTime % 60f).toInt()
-        renderer.drawShadowedText(canvas, "الموجة: $lastWave  •  القتلى: $lastKills  •  الوقت: %02d:%02d".format(mins, secs), w * 0.5f, top + 116f, 24f, Color.WHITE)
-        renderer.drawShadowedText(canvas, "أقصى كومبو: x${engine.maxCombo}  •  الذهب: +$lastGold 🪙", w * 0.5f, top + 154f, 24f, 0xFFF59E0B.toInt())
+        val estShards = (lastKills / 5) + lastWave * 4 + engine.bossesSlainThisRun * 18
+        val topWep = engine.weaponDamageMap.maxByOrNull { it.value }?.key ?: "المدفع الأساسي"
+        renderer.drawShadowedText(canvas, "الموجة: $lastWave  •  القتلى: $lastKills  •  الزعماء: ${engine.bossesSlainThisRun}  •  %02d:%02d".format(mins, secs), w * 0.5f, top + 114f, 21f, Color.WHITE)
+        renderer.drawShadowedText(canvas, "الذهب: +$lastGold 🪙  •  الشظايا: +$estShards 🔮  •  الأقوى: $topWep", w * 0.5f, top + 150f, 19f, 0xFFF59E0B.toInt())
+
+        if (engine.isCoopActive) {
+            val p2Dmg = (engine.weaponDamageMap["الشريك"] ?: 0f).toInt()
+            val p1Dmg = engine.weaponDamageMap.filterKeys { it != "الشريك" }.values.sum().toInt()
+            renderer.drawShadowedText(canvas, "مقارنة Co-op: المضيف (م1) ${p1Dmg} ضرر  |  الشريك (م2) ${p2Dmg} ضرر", w * 0.5f, top + 418f, 18f, 0xFF10B981.toInt())
+        }
 
         var maxDmg = 1f
         for ((_, d) in engine.weaponDamageMap) {
@@ -1560,6 +1705,11 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             ACT_DECRYPT_RESTART -> {
                 audio.hapticTick()
                 resetDecryptMiniGame()
+            }
+            ACT_UPGRADE_DECRYPT -> {
+                if (upgrades.upgradeDecryptStat(argIndex)) {
+                    audio.playUnlock()
+                }
             }
             ACT_JOIN_DISCOVERED_ROOM -> {
                 val rm = coop.discoveredRooms.getOrNull(argIndex) ?: return

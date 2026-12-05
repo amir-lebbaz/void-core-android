@@ -248,6 +248,28 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
             canvas.drawCircle(e.bossAoeX, e.bossAoeY, e.bossAoeRadius * prog, telegraphFill)
             telegraphStroke.color = 0xFFEF4444.toInt()
             canvas.drawCircle(e.bossAoeX, e.bossAoeY, e.bossAoeRadius, telegraphStroke)
+        } else if (e.isBoss && e.bossArchetype == BossArchetype.PHANTOM && e.actionState == 1) {
+            val prog = (1f - (e.stateTimer / 1.0f)).coerceIn(0f, 1f)
+            telegraphFill.color = Color.argb((35 + prog * 115).toInt(), 239, 68, 68)
+            canvas.drawCircle(e.targetX, e.targetY, e.radius * prog, telegraphFill)
+            telegraphStroke.color = 0xFFEF4444.toInt()
+            canvas.drawCircle(e.targetX, e.targetY, e.radius, telegraphStroke)
+        } else if (e.isBoss && e.bossArchetype == BossArchetype.SOLAR_TITAN && (e.actionState == 1 || e.actionState == 2)) {
+            val bx = e.x + cos(e.spiralPhase) * 760f
+            val by = e.y + sin(e.spiralPhase) * 760f
+            if (e.actionState == 1) {
+                telegraphStroke.color = 0xFFEF4444.toInt()
+                telegraphStroke.strokeWidth = 3f
+                canvas.drawLine(e.x, e.y, bx, by, telegraphStroke)
+            } else {
+                telegraphStroke.color = 0xFFFACC15.toInt()
+                telegraphStroke.strokeWidth = 28f
+                canvas.drawLine(e.x, e.y, bx, by, telegraphStroke)
+                telegraphStroke.color = Color.WHITE
+                telegraphStroke.strokeWidth = 10f
+                canvas.drawLine(e.x, e.y, bx, by, telegraphStroke)
+                telegraphStroke.strokeWidth = 3f
+            }
         }
 
         // Warp-In Spawn Portal Ring & Scale-In Choreography

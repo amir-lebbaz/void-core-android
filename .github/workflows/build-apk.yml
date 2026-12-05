@@ -48,21 +48,21 @@ jobs:
 
       - name: Rename APK output
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v6.2.apk
-          ls -lh VOID-CORE-v6.2.apk
+          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v6.3.apk
+          ls -lh VOID-CORE-v6.3.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VOID-CORE-v6.2
-          path: VOID-CORE-v6.2.apk
+          name: VOID-CORE-v6.3
+          path: VOID-CORE-v6.3.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v6.2-${{ github.run_number }}
-          name: VOID CORE v6.2 (Build #${{ github.run_number }})
+          tag_name: v6.3-${{ github.run_number }}
+          name: VOID CORE v6.3 (Build #${{ github.run_number }})
           body: |
-            Automated native Android APK build for **VOID CORE v6.2** (`com.unexus.voidcore`) — Root-Cause BGM Audio Fix (`MediaPlayer` single-track lifecycle + `AudioAttributes` + `STREAM_MUSIC`).
-            Download `VOID-CORE-v6.2.apk` and install directly on any Android 7.0+ device.
-          files: VOID-CORE-v6.2.apk
+            Automated native Android APK build for **VOID CORE v6.3** (`com.unexus.voidcore`) — Native MP3 BGM (`bgm_rest/combat/boss.mp3`), 5 Giant Bosses (Phantom & Solar Titan), Upgraded VOID DECRYPT (Fever, Powerups, Jackpots, Firewall Surge, Upgrades), Rare Drops & Co-op Summary.
+            Download `VOID-CORE-v6.3.apk` and install directly on any Android 7.0+ device.
+          files: VOID-CORE-v6.3.apk

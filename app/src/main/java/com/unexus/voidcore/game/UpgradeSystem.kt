@@ -344,6 +344,12 @@ class UpgradeSystem(context: Context) {
         private set
     var decryptHighScore: Int = 0
         private set
+    var decryptWidthLevel: Int = 0
+        private set
+    var decryptSpeedLevel: Int = 0
+        private set
+    var decryptMagnetLevel: Int = 0
+        private set
     var bestWave: Int = 0
         private set
     var bestKills: Int = 0
@@ -441,6 +447,26 @@ class UpgradeSystem(context: Context) {
         val actual = addVoidShards(shardsEarned)
         if (shardsEarned <= 0) save()
         return actual
+    }
+
+    fun decryptUpgradeCost(level: Int): Int = 40 * (level + 1)
+
+    fun upgradeDecryptStat(statIdx: Int): Boolean {
+        val cur = when (statIdx) {
+            0 -> decryptWidthLevel
+            1 -> decryptSpeedLevel
+            else -> decryptMagnetLevel
+        }
+        if (cur >= 5) return false
+        val cost = decryptUpgradeCost(cur)
+        if (!spendVoidShards(cost)) return false
+        when (statIdx) {
+            0 -> decryptWidthLevel++
+            1 -> decryptSpeedLevel++
+            else -> decryptMagnetLevel++
+        }
+        save()
+        return true
     }
 
     fun isLoreUnlocked(key: String): Boolean = unlockedLore.contains(key)
@@ -929,6 +955,9 @@ class UpgradeSystem(context: Context) {
         root.put("gold", gold)
         root.put("voidShards", voidShards)
         root.put("decryptHighScore", decryptHighScore)
+        root.put("decW", decryptWidthLevel)
+        root.put("decS", decryptSpeedLevel)
+        root.put("decM", decryptMagnetLevel)
         root.put("bestWave", bestWave)
         root.put("bestKills", bestKills)
         root.put("bestBossRush", bestBossRushKills)
@@ -1002,6 +1031,9 @@ class UpgradeSystem(context: Context) {
             gold = root.optInt("gold", 0)
             voidShards = root.optInt("voidShards", 0)
             decryptHighScore = root.optInt("decryptHighScore", 0)
+            decryptWidthLevel = root.optInt("decW", 0)
+            decryptSpeedLevel = root.optInt("decS", 0)
+            decryptMagnetLevel = root.optInt("decM", 0)
             bestWave = root.optInt("bestWave", 0)
             bestKills = root.optInt("bestKills", 0)
             bestBossRushKills = root.optInt("bestBossRush", 0)

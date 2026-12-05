@@ -42,7 +42,87 @@ class ProceduralAudio(context: Context) {
         private const val KEY_MUTED = "audio_muted"
         private const val KEY_HAPTICS = "haptics_enabled"
         private const val KEY_MUSIC = "music_enabled"
-        private const val BASE_BGM_VOL = 0.65f
+        private const val BASE_BGM_VOL = 0.75f
+    }
+
+    private class BgmPlayer(private val appContext: Context) {
+        var player: MediaPlayer? = null
+            private set
+        var currentResId: Int = 0
+            private set
+
+        fun play(resId: Int, volume: Float) {
+            val existing = player
+            if (existing != null && currentResId == resId) {
+                try {
+                    existing.setVolume(volume, volume)
+                    if (!existing.isPlaying) existing.start()
+                    return
+                } catch (e: Exception) {
+                    Log.e(TAG, "BgmPlayer resume failed for resId=$resId", e)
+                    release()
+                }
+            }
+            release()
+            try {
+                val mp = MediaPlayer.create(appContext, resId)
+                if (mp == null) {
+                    Log.e(TAG, "MediaPlayer.create returned null for resId=$resId")
+                    return
+                }
+                mp.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                mp.setOnErrorListener { _, what, extra ->
+                    Log.e(TAG, "BgmPlayer error what=$what extra=$extra resId=$resId")
+                    release()
+                    false
+                }
+                mp.isLooping = true
+                mp.setVolume(volume, volume)
+                mp.start()
+                player = mp
+                currentResId = resId
+            } catch (e: Exception) {
+                Log.e(TAG, "BgmPlayer failed to start resId=$resId", e)
+                release()
+            }
+        }
+
+        fun setVolume(volume: Float) {
+            try {
+                player?.setVolume(volume, volume)
+            } catch (e: Exception) {
+                Log.e(TAG, "BgmPlayer setVolume failed", e)
+            }
+        }
+
+        fun pause() {
+            try {
+                if (player?.isPlaying == true) player?.pause()
+            } catch (e: Exception) {
+                Log.e(TAG, "BgmPlayer pause failed", e)
+            }
+        }
+
+        fun release() {
+            val mp = player ?: return
+            player = null
+            currentResId = 0
+            try {
+                if (mp.isPlaying) mp.stop()
+            } catch (e: Exception) {
+                Log.e(TAG, "BgmPlayer stop failed", e)
+            }
+            try {
+                mp.release()
+            } catch (e: Exception) {
+                Log.e(TAG, "BgmPlayer release failed", e)
+            }
+        }
     }
 
     private val appContext: Context = context.applicationContext ?: context
@@ -70,9 +150,8 @@ class ProceduralAudio(context: Context) {
     private var sfxDash = 0
     private var sfxChest = 0
 
-    // Single rock-solid active OGG MediaPlayer (switches cleanly on state change)
-    private var activeBgmPlayer: MediaPlayer? = null
-    private var activeBgmResId: Int = 0
+    // Single rock-solid active MP3 BgmPlayer (switches cleanly on state change)
+    private val bgmPlayer = BgmPlayer(appContext)
 
     private var isMusicPlaying = false
     private var isDucked = false
@@ -121,19 +200,7 @@ class ProceduralAudio(context: Context) {
     }
 
     private fun releaseActiveBgm() {
-        val mp = activeBgmPlayer ?: return
-        activeBgmPlayer = null
-        activeBgmResId = 0
-        try {
-            if (mp.isPlaying) mp.stop()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error stopping MediaPlayer", e)
-        }
-        try {
-            mp.release()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error releasing MediaPlayer", e)
-        }
+        bgmPlayer.release()
     }
 
     private fun ensureTrackPlaying() {
@@ -142,47 +209,7 @@ class ProceduralAudio(context: Context) {
         }
         val targetResId = resIdForState(currentBgmState)
         val vol = if (isDucked) BASE_BGM_VOL * 0.60f else BASE_BGM_VOL
-
-        val existing = activeBgmPlayer
-        if (existing != null && activeBgmResId == targetResId) {
-            try {
-                existing.setVolume(vol, vol)
-                if (!existing.isPlaying) {
-                    existing.start()
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to resume/setVolume on active MediaPlayer, recreating", e)
-                releaseActiveBgm()
-            }
-            if (activeBgmPlayer != null) return
-        }
-
-        releaseActiveBgm()
-        try {
-            val mp = MediaPlayer.create(appContext, targetResId)
-            if (mp == null) {
-                Log.e(TAG, "MediaPlayer.create returned null for resId=$targetResId")
-                return
-            }
-            val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_GAME)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build()
-            mp.setAudioAttributes(attrs)
-            mp.setOnErrorListener { _, what, extra ->
-                Log.e(TAG, "MediaPlayer error what=$what extra=$extra resId=$targetResId")
-                releaseActiveBgm()
-                false
-            }
-            mp.isLooping = true
-            mp.setVolume(vol, vol)
-            mp.start()
-            activeBgmPlayer = mp
-            activeBgmResId = targetResId
-        } catch (e: Exception) {
-            Log.e(TAG, "Exception starting BGM resId=$targetResId", e)
-            releaseActiveBgm()
-        }
+        bgmPlayer.play(targetResId, vol)
     }
 
     fun toggleMute(): Boolean {
@@ -219,11 +246,7 @@ class ProceduralAudio(context: Context) {
             isDucked = ducked
             if (isMusicPlaying && !isMuted && isMusicEnabled) {
                 val vol = if (isDucked) BASE_BGM_VOL * 0.60f else BASE_BGM_VOL
-                try {
-                    activeBgmPlayer?.setVolume(vol, vol)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error ducking BGM volume", e)
-                }
+                bgmPlayer.setVolume(vol)
             }
         }
     }
@@ -244,24 +267,12 @@ class ProceduralAudio(context: Context) {
 
     fun pauseMusic() {
         isMusicPlaying = false
-        try {
-            if (activeBgmPlayer?.isPlaying == true) {
-                activeBgmPlayer?.pause()
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error pausing BGM", e)
-        }
+        bgmPlayer.pause()
     }
 
     private fun applyImmediateSilence() {
-        try {
-            activeBgmPlayer?.setVolume(0f, 0f)
-            if (activeBgmPlayer?.isPlaying == true) {
-                activeBgmPlayer?.pause()
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error silencing BGM", e)
-        }
+        bgmPlayer.setVolume(0f)
+        bgmPlayer.pause()
     }
 
     fun setBossMusicMode(bossActive: Boolean) {
@@ -288,7 +299,7 @@ class ProceduralAudio(context: Context) {
     }
 
     fun updateMusic(@Suppress("UNUSED_PARAMETER") dt: Float) {
-        if (isMusicPlaying && !isMuted && isMusicEnabled && activeBgmPlayer == null) {
+        if (isMusicPlaying && !isMuted && isMusicEnabled && bgmPlayer.player == null) {
             ensureTrackPlaying()
         }
     }
