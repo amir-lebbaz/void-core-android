@@ -144,7 +144,7 @@ class ExplosionSafetyTest {
         val fullWeapons = mapOf(
             MysteryWeapon.ORBITING_BLADES to 5,
             MysteryWeapon.CHAIN_LIGHTNING to 5,
-            MysteryWeapon.PLASMA_NOVA to 5
+            MysteryWeapon.PIERCING_RAILGUN to 5
         )
         val fullPassives = mapOf(
             "dmg_up" to 5,
@@ -170,7 +170,7 @@ class ExplosionSafetyTest {
         val partialFullWeapons = mapOf(
             MysteryWeapon.ORBITING_BLADES to 1,
             MysteryWeapon.CHAIN_LIGHTNING to 1,
-            MysteryWeapon.PLASMA_NOVA to 1
+            MysteryWeapon.PIERCING_RAILGUN to 1
         )
         val partialFullPassives = mapOf(
             "dmg_up" to 1,
