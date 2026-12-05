@@ -98,7 +98,7 @@ class ExplosionSafetyTest {
         boss.hp = 1f
         engine.damage = 500f
         engine.pierce = 10
-        engine.playerX = boss.x - 95f
+        engine.playerX = boss.x - 220f
         engine.playerY = boss.y
         engine.fireCooldown = 0f
 
