@@ -138,7 +138,8 @@ class LocalCoopManager(private val context: Context) {
                             val parts = msg.split("|")
                             if (parts.size >= 4) {
                                 val hName = parts[1]
-                                val ip = parts[2].ifBlank { pkt.address.hostAddress ?: continue }
+                                val ip = parts[2].ifBlank { pkt.address.hostAddress ?: "" }
+                                if (ip.isEmpty()) continue
                                 val port = parts[3].toIntOrNull() ?: PORT
                                 val now = System.currentTimeMillis()
                                 discoveredRooms.removeAll { it.ip == ip || now - it.lastSeenMs > 4500L }

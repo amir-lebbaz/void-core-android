@@ -851,6 +851,16 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
                 fill.color = 0xFFF59E0B.toInt()
                 canvas.drawCircle(cx, cy, r * 0.22f, fill)
             }
+            ArmoryUpgrade.SHARD_MULT -> {
+                fill.color = 0xFFA855F7.toInt()
+                pathA.reset()
+                pathA.moveTo(cx, cy - r * 0.65f)
+                pathA.lineTo(cx + r * 0.45f, cy)
+                pathA.lineTo(cx, cy + r * 0.65f)
+                pathA.lineTo(cx - r * 0.45f, cy)
+                pathA.close()
+                canvas.drawPath(pathA, fill)
+            }
         }
     }
 

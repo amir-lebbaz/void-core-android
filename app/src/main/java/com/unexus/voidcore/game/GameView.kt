@@ -827,7 +827,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                     uiSubText.color = 0xFFCBD5E1.toInt()
                     uiSubText.textSize = 18f
                     uiSubText.textAlign = Paint.Align.RIGHT
-                    canvas.drawText(hc.perkAr, cardLeft + cardW - 28f, cy + 88f, uiSubText)
+                    canvas.drawText(hc.descAr, cardLeft + cardW - 28f, cy + 88f, uiSubText)
                     uiSubText.textAlign = Paint.Align.CENTER
 
                     val lbl = when {
