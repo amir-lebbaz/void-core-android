@@ -34,7 +34,7 @@ jobs:
           fi
           chmod +x ./gradlew
 
-      - name: Generate Showcase Screenshots
+      - name: Run Unit & Stress Tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
       - name: Upload Showcase Screenshots
@@ -48,21 +48,21 @@ jobs:
 
       - name: Rename APK output
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v3.0.apk
-          ls -lh VOID-CORE-v3.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v5.1.apk
+          ls -lh VOID-CORE-v5.1.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VOID-CORE-v3.0
-          path: VOID-CORE-v3.0.apk
+          name: VOID-CORE-v5.1
+          path: VOID-CORE-v5.1.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0-${{ github.run_number }}
-          name: VOID CORE v3.0 (Build #${{ github.run_number }})
+          tag_name: v5.1-${{ github.run_number }}
+          name: VOID CORE v5.1 (Build #${{ github.run_number }})
           body: |
-            Automated native Android APK build for **VOID CORE v3.0** (`com.unexus.voidcore`).
-            Download `VOID-CORE-v3.0.apk` and install directly on any Android 7.0+ device.
-          files: VOID-CORE-v3.0.apk
+            Automated native Android APK build for **VOID CORE v5.1** (`com.unexus.voidcore`) — Isolated Boss Phase State Machine + AAA Visual Overhaul.
+            Download `VOID-CORE-v5.1.apk` and install directly on any Android 7.0+ device.
+          files: VOID-CORE-v5.1.apk

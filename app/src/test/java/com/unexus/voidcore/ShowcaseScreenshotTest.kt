@@ -17,6 +17,7 @@ import com.unexus.voidcore.game.ProceduralAudio
 import com.unexus.voidcore.game.Projectile
 import com.unexus.voidcore.game.PropType
 import com.unexus.voidcore.game.RailBeam
+import com.unexus.voidcore.game.ScorchDecal
 import com.unexus.voidcore.game.UpgradeSystem
 import com.unexus.voidcore.game.VectorRenderer
 import com.unexus.voidcore.game.WeaponEvolution
@@ -80,8 +81,14 @@ class ShowcaseScreenshotTest {
             engine.enemies.add(Enemy(3, EnemyType.DASHER, 220f, -220f, 60f, 60f, 125f, 24f).apply {
                 actionState = 1; stateTimer = 0.25f; targetX = 10f; targetY = -10f; angle = 2.4f
             })
-            engine.enemies.add(Enemy(4, EnemyType.TANK, -240f, 180f, 110f, 220f, 75f, 34f).apply { angle = -0.6f })
-            engine.enemies.add(Enemy(5, EnemyType.SPLITTER, 210f, 210f, 75f, 90f, 110f, 28f))
+            engine.enemies.add(Enemy(4, EnemyType.TANK, -240f, 180f, 90f, 220f, 75f, 38f).apply {
+                angle = -0.6f
+                isElite = true
+            })
+            engine.enemies.add(Enemy(5, EnemyType.SPLITTER, 210f, 210f, 75f, 90f, 110f, 28f).apply {
+                spawnAnim = 0.22f
+            })
+            engine.scorchDecals.add(ScorchDecal(-120f, -180f, 54f, 0xFFFB923C.toInt(), 3.2f, 4.2f))
             engine.enemies.add(Enemy(6, EnemyType.SHIELDBEARER, 40f, -390f, 90f, 110f, 95f, 27f).apply { shieldAngle = 1.57f })
             engine.enemies.add(Enemy(7, EnemyType.SNIPER, -310f, -90f, 50f, 60f, 95f, 23f).apply { shootCooldown = 0.25f })
 

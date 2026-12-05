@@ -3,6 +3,7 @@ package com.unexus.voidcore
 import android.app.Activity
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -15,6 +16,15 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        val prevHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            Log.e("VoidCoreCrash", "Uncaught exception on thread ${thread.name}", throwable)
+            if (thread.name != "main") {
+                return@setDefaultUncaughtExceptionHandler
+            }
+            prevHandler?.uncaughtException(thread, throwable)
+        }
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL

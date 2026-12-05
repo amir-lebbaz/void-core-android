@@ -15,18 +15,55 @@ enum class EnemyType(
     val baseSpeed: Float,
     val radius: Float,
     val xpValue: Int,
-    val goldChance: Float
+    val goldChance: Float,
+    val nameAr: String,
+    val threatAr: String,
+    val tipAr: String
 ) {
-    SWARMER(0xFFEF4444.toInt(), 20f, 165f, 20f, 3, 0.25f),
-    DASHER(0xFFF59E0B.toInt(), 36f, 125f, 24f, 5, 0.35f),
-    TANK(0xFFA855F7.toInt(), 115f, 75f, 34f, 10, 0.85f),
-    SPLITTER(0xFF06B6D4.toInt(), 48f, 110f, 28f, 6, 0.45f),
-    MINI_SHARD(0xFF22D3EE.toInt(), 14f, 205f, 13f, 2, 0.15f),
-    SNIPER(0xFFFB923C.toInt(), 32f, 95f, 23f, 6, 0.40f),
-    SHIELDBEARER(0xFF38BDF8.toInt(), 65f, 95f, 27f, 8, 0.55f),
-    BOMBER(0xFFF43F5E.toInt(), 42f, 135f, 24f, 7, 0.45f),
-    MINI_BOSS(0xFFA855F7.toInt(), 680f, 82f, 54f, 45, 1.0f),
-    MEGA_BOSS(0xFFF59E0B.toInt(), 1650f, 72f, 72f, 100, 1.0f)
+    SWARMER(
+        0xFFEF4444.toInt(), 20f, 165f, 20f, 3, 0.25f,
+        "المهاجم السريع", "★☆☆☆☆", "يتحرك في أسراب سريعة — استخدم الأسلحة المدارية لصدّه"
+    ),
+    DASHER(
+        0xFFF59E0B.toInt(), 36f, 125f, 24f, 5, 0.35f,
+        "دبور البلازما", "★★☆☆☆", "يرسم خط ليزر أحمر قبل الانقضاض — تحرك جانبياً فوراً"
+    ),
+    TANK(
+        0xFFA855F7.toInt(), 115f, 75f, 34f, 10, 0.85f,
+        "المدرّع الثقيل", "★★★☆☆", "درع سميك وبطيء يسقط كميات كبيرة من الذهب عند تدميره"
+    ),
+    SPLITTER(
+        0xFF06B6D4.toInt(), 48f, 110f, 28f, 6, 0.45f,
+        "الخلية المنقسمة", "★★☆☆☆", "ينشطر إلى 3 شظايا سريعة عند الموت — ابقَ على مسافة آمنة"
+    ),
+    MINI_SHARD(
+        0xFF22D3EE.toInt(), 14f, 205f, 13f, 2, 0.15f,
+        "شظية البلازما", "★☆☆☆☆", "شظايا سريعة جداً لكن صحتها منخفضة للغاية"
+    ),
+    SNIPER(
+        0xFFFB923C.toInt(), 32f, 95f, 23f, 6, 0.40f,
+        "قناص الليزر", "★★★☆☆", "يبقي مسافة بعيدة ويشحن شعاع تصويب قبل إطلاق كرات قاتلة"
+    ),
+    SHIELDBEARER(
+        0xFF38BDF8.toInt(), 65f, 95f, 27f, 8, 0.55f,
+        "حارس الدرع", "★★★☆☆", "يصد الطلقات الأمامية بدرعه السداسي — التف حوله أو استخدم الصواعق"
+    ),
+    BOMBER(
+        0xFFF43F5E.toInt(), 42f, 135f, 24f, 7, 0.45f,
+        "اللغم العنكبوتي", "★★★★☆", "ينفجر في دائرة واسعة عند الاقتراب — استخدم الاندفاع للخروج"
+    ),
+    MINI_BOSS(
+        0xFFA855F7.toInt(), 680f, 82f, 54f, 45, 1.0f,
+        "الزعيم الفرعي", "★★★★☆", "يطلق حلقات حلزونية من البلازما ويسقط صندوق غنائم مؤكد"
+    ),
+    MEGA_BOSS(
+        0xFFF59E0B.toInt(), 1650f, 72f, 72f, 100, 1.0f,
+        "الزعيم الأعظم", "★★★★★", "يدخل مرحلة الغضب تحت 50% صحة — راقب الفجوات بين مقذوفاته"
+    ),
+    TREASURE_DRONE(
+        0xFFFACC15.toInt(), 160f, 175f, 26f, 25, 1.0f,
+        "درون الكنز", "★★☆☆☆", "يهرب عبر الساحة حاملاً ثروة ضخمة — طارده بالاندفاع فوراً"
+    )
 }
 
 enum class PropType {
@@ -41,7 +78,33 @@ class ArenaProp(
     var x: Float,
     var y: Float,
     var hp: Float = 24f,
-    var pulsePhase: Float = Random.nextFloat() * 6.28f
+    var pulsePhase: Float = Random.nextFloat() * 6.28f,
+    var hasExploded: Boolean = false
+)
+
+class OverchargeZone(
+    val x: Float,
+    val y: Float,
+    val radius: Float = 145f,
+    var life: Float = 10.0f,
+    val maxLife: Float = 10.0f
+)
+
+class HazardMeteor(
+    val x: Float,
+    val y: Float,
+    val radius: Float = 96f,
+    var timer: Float = 1.15f,
+    val maxTimer: Float = 1.15f
+)
+
+class FireTrailPatch(
+    val x: Float,
+    val y: Float,
+    val radius: Float = 46f,
+    var life: Float = 2.4f,
+    val maxLife: Float = 2.4f,
+    var tickTimer: Float = 0.25f
 )
 
 class Enemy(
@@ -60,7 +123,13 @@ class Enemy(
     var hitFlash = 0f
     var slowTimer = 0f
     var stunTimer = 0f
+    var spawnAnim = 0f
     var animPhase = Random.nextFloat() * 6.28f
+
+    var isDead = false
+    var isElite = false
+    var eliteMod = ""
+    val isBoss: Boolean get() = type == EnemyType.MINI_BOSS || type == EnemyType.MEGA_BOSS
 
     var stateTimer = 0f
     var actionState = 0
@@ -85,8 +154,10 @@ class Projectile(
     var ricochetLeft: Int,
     var isCrit: Boolean,
     var isHoming: Boolean = false,
+    var isSplash: Boolean = false,
     var life: Float = 2.4f,
     var color: Int = 0xFF06B6D4.toInt(),
+    val weaponTag: String = "المدفع الأساسي",
     val hitIds: MutableSet<Int> = HashSet(),
     val trail: ArrayDeque<Pair<Float, Float>> = ArrayDeque(8)
 )
@@ -114,6 +185,26 @@ class BossChest(
     var x: Float,
     var y: Float,
     var pulsePhase: Float = 0f
+)
+
+class SingularityZone(
+    var x: Float,
+    var y: Float,
+    val radius: Float,
+    var life: Float,
+    val maxLife: Float,
+    val isSupernova: Boolean,
+    var tickTimer: Float = 0.2f
+)
+
+class MeteorStrike(
+    val x: Float,
+    val y: Float,
+    var timer: Float,
+    val maxTimer: Float,
+    val radius: Float,
+    val damage: Float,
+    val isArmageddon: Boolean
 )
 
 class Particle(
@@ -157,6 +248,15 @@ class GridRipple(
     val maxLife: Float = 0.42f
 )
 
+class ScorchDecal(
+    val x: Float,
+    val y: Float,
+    val radius: Float,
+    val color: Int,
+    var life: Float = 4.2f,
+    val maxLife: Float = 4.2f
+)
+
 class FloatingText(
     var x: Float,
     var y: Float,
@@ -188,17 +288,30 @@ class GameEngine(
     val upgrades: UpgradeSystem,
     private val audio: ProceduralAudio
 ) {
+    companion object {
+        const val MAX_PARTICLES = 220
+        const val MAX_GIBS = 96
+        const val MAX_FLOATING_TEXTS = 48
+        const val MAX_SCORCHES = 36
+        const val MAX_BARRELS_PER_TICK = 3
+    }
+
     var viewWidth = 1080f
     var viewHeight = 1920f
+    var isDemoMode = false
 
     // Camera & Juice
     var camX = 0f
     var camY = 0f
+    var camKickX = 0f
+    var camKickY = 0f
     var shakeIntensity = 0f
     var hitStopTimer = 0f
+    var damageVignetteTimer = 0f
 
-    // Player state
+    // Player 1 state
     var playerClass: HeroClass = HeroClass.VANGUARD
+    var playerSkin: ShipSkin = ShipSkin.CYAN_PLASMA
     var playerX = 0f
     var playerY = 0f
     var playerVx = 0f
@@ -214,6 +327,7 @@ class GameEngine(
 
     var hp = 100f
     var maxHp = 100f
+    var playerDisplayHp = 100f
     var armor = 0f
     var invulnTimer = 0f
     var playerHitFlash = 0f
@@ -223,6 +337,32 @@ class GameEngine(
     var shieldCooldown = 0f
     var reviveAvailable = false
 
+    // Co-op P2 state
+    var coopManager: LocalCoopManager? = null
+    var isCoopActive = false
+    var isCoopHost = false
+    var p2X = 90f
+    var p2Y = 0f
+    var p2Vx = 0f
+    var p2Vy = 0f
+    var p2Angle = -PI.toFloat() / 2f
+    var p2Hp = 100f
+    var p2MaxHp = 100f
+    var p2Downed = false
+    var p2ReviveProgress = 0f
+    private var p2FireCooldown = 0f
+
+    // Companion Drones (up to 2 when Valkyrie or upgraded)
+    var droneLevel = 0
+    var droneX = 0f
+    var droneY = 0f
+    var drone2X = 0f
+    var drone2Y = 0f
+    var hasSecondDrone = false
+    var droneAngle = 0f
+    private var droneFireTimer = 0f
+    private var valkyrieHealTimer = 1.0f
+
     // Active Tactical Dash
     var dashMaxCooldown = 4.0f
     var dashCooldown = 0f
@@ -230,9 +370,11 @@ class GameEngine(
     private var dashDirX = 0f
     private var dashDirY = -1f
     private var afterimageSpawnTimer = 0f
+    private var fireTrailSpawnTimer = 0f
 
     // Combo & Golden Overdrive
     var comboCount = 0
+    var maxCombo = 0
     var comboTimer = 0f
     var overdriveMeter = 0f
     var overdriveTimer = 0f
@@ -256,6 +398,30 @@ class GameEngine(
     var lifesteal = false
     var corpseExplosion = false
 
+    // Modes: Daily Challenge & Boss Rush
+    var isDailyChallengeRun = false
+    var isBossRushRun = false
+    var bossesSlainThisRun = 0
+    private var dailyModIndex = -1
+    private var dailyRewardClaimedThisRun = false
+
+    // Equipped Space Relics & Draft Reroll/Banish
+    val activeRelics = LinkedHashSet<SpaceRelic>(4)
+    private var quantumMagnetTimer = 6.0f
+    var freeRerollsLeft = 1
+    var rerollGoldCost = 30
+    var banishesLeft = 1
+    val banishedUpgradeIds = HashSet<String>()
+
+    // Arena Weather & Tactical Zones
+    var overchargeZone: OverchargeZone? = null
+    var isPlayerOvercharged = false
+    var ionStormTimer = 0f
+    private var ionStrikeTick = 0f
+    val hazardMeteors = ArrayList<HazardMeteor>(8)
+    val fireTrailPatches = ArrayList<FireTrailPatch>(24)
+    private var lastWeatherWave = 1
+
     // Progression in run
     var level = 1
     var xp = 0
@@ -271,6 +437,10 @@ class GameEngine(
     private var nextEnemyId = 1
     private var nextPropId = 1
     private var bossSpawnedThisWave = false
+    private var treasureSpawnedThisWave = false
+    var isBossPhaseActive = false
+    var bossVictoryRestTimer = 0f
+    private var tookDamageDuringBossPhase = false
 
     val biomeIndex: Int get() = ((wave - 1) / 5).coerceIn(0, 2)
 
@@ -288,7 +458,13 @@ class GameEngine(
     private var railgunTimer = 2.5f
     private var missileTimer = 2.2f
     private var auraTickTimer = 0.35f
+    private var singularityTimer = 3.5f
+    private var meteorTimer = 2.4f
+    private var bastionHealTimer = 2.0f
     var auraRadius = 155f
+
+    // DPS stats per weapon
+    val weaponDamageMap = LinkedHashMap<String, Float>()
 
     // World entities
     val enemies = ArrayList<Enemy>(128)
@@ -297,49 +473,105 @@ class GameEngine(
     val enemyBullets = ArrayList<EnemyBullet>(64)
     val pickups = ArrayList<Pickup>(128)
     val bossChests = ArrayList<BossChest>(4)
-    val particles = ArrayList<Particle>(256)
-    val debrisGibs = ArrayList<DebrisGib>(128)
+    val singularities = ArrayList<SingularityZone>(4)
+    val meteors = ArrayList<MeteorStrike>(12)
+    val particles = ArrayList<Particle>(MAX_PARTICLES + 8)
+    val debrisGibs = ArrayList<DebrisGib>(MAX_GIBS + 4)
     val afterimages = ArrayList<Afterimage>(16)
     val gridRipples = ArrayList<GridRipple>(12)
-    val floatingTexts = ArrayList<FloatingText>(64)
+    val scorchDecals = ArrayList<ScorchDecal>(MAX_SCORCHES + 4)
+    val floatingTexts = ArrayList<FloatingText>(MAX_FLOATING_TEXTS + 4)
     val thrusterTrail = ArrayDeque<Pair<Float, Float>>(24)
     val lightningArcs = ArrayList<LightningArc>(16)
     val railBeams = ArrayList<RailBeam>(8)
 
-    // Banner notifications
+    // Deferred removal queues
+    private val pendingEnemyKills = ArrayList<Enemy>(32)
+    private val pendingKillCrit = ArrayList<Boolean>(32)
+    private val pendingPropRemovals = ArrayList<ArenaProp>(8)
+    private var barrelsDetonatedThisTick = 0
+
+    // Banner & Achievement Toast notifications
     var bannerText: String? = null
     var bannerSubText: String? = null
     var bannerColor: Int = 0xFF06B6D4.toInt()
     var bannerTimer: Float = 0f
 
+    var achToastTitle: String? = null
+    var achToastTimer: Float = 0f
+
     // Callbacks to GameView
     var onLevelUpNeeded: ((List<InRunUpgrade>) -> Unit)? = null
-    var onBossChestOpened: ((List<InRunUpgrade>, Int) -> Unit)? = null
+    var onBossChestOpened: ((List<InRunUpgrade>, Int, SpaceRelic?) -> Unit)? = null
     var onGameOver: ((wave: Int, kills: Int, gold: Int, newlyUnlocked: List<MysteryWeapon>) -> Unit)? = null
 
     private var pendingStartLevels = 0
 
-    fun startNewRun() {
+    fun startNewRun(
+        dailyChallenge: Boolean = false,
+        coopHost: Boolean = false,
+        coopClient: Boolean = false,
+        bossRush: Boolean = false
+    ) {
         playerClass = upgrades.selectedClass
+        playerSkin = upgrades.selectedSkin
+        isDailyChallengeRun = dailyChallenge
+        isBossRushRun = bossRush
+        bossesSlainThisRun = 0
+        dailyRewardClaimedThisRun = false
+        dailyModIndex = if (dailyChallenge) upgrades.getDailyChallenge().modifierIndex else -1
+
+        isCoopActive = coopHost || coopClient
+        isCoopHost = coopHost
+
+        activeRelics.clear()
+        if (!isDemoMode) {
+            activeRelics.addAll(upgrades.equippedRelics)
+        }
+        quantumMagnetTimer = 6.0f
+        freeRerollsLeft = 1
+        rerollGoldCost = 30
+        banishesLeft = 1
+        banishedUpgradeIds.clear()
+
+        overchargeZone = null
+        isPlayerOvercharged = false
+        ionStormTimer = 0f
+        hazardMeteors.clear()
+        fireTrailPatches.clear()
+        lastWeatherWave = 1
+
         playerX = 0f
         playerY = 0f
         playerVx = 0f
         playerVy = 0f
         camX = 0f
         camY = 0f
+        camKickX = 0f
+        camKickY = 0f
         shakeIntensity = 0f
         hitStopTimer = 0f
+        damageVignetteTimer = 0f
         squashX = 1f
         squashY = 1f
         cannonRecoil = 0f
         muzzleFlashTimer = 0f
         bankAmount = 0f
 
-        maxHp = 100f + upgrades.bonusMaxHp()
+        p2X = 85f
+        p2Y = 0f
+        p2Vx = 0f
+        p2Vy = 0f
+        p2Downed = false
+        p2ReviveProgress = 0f
+
+        maxHp = (100f + upgrades.bonusMaxHp()) * upgrades.globalAchievementBonus()
         armor = upgrades.armorReduction()
         moveSpeed = 315f * upgrades.moveSpeedMultiplier()
         critChance = 0.08f + upgrades.bonusCritChance()
         dashMaxCooldown = 4.0f
+        droneLevel = upgrades.droneLevel()
+        hasSecondDrone = false
 
         when (playerClass) {
             HeroClass.VANGUARD -> {}
@@ -349,15 +581,32 @@ class GameEngine(
                 dashMaxCooldown = 2.0f
                 maxHp *= 0.75f
             }
+            HeroClass.VALKYRIE -> {
+                droneLevel = max(droneLevel, 2)
+                hasSecondDrone = true
+                moveSpeed *= 1.08f
+            }
             HeroClass.TITAN -> {
                 maxHp *= 1.60f
                 armor += 3.5f
             }
+            HeroClass.NOVA -> {
+                critChance += 0.06f
+            }
         }
         hp = maxHp
+        playerDisplayHp = maxHp
+        p2MaxHp = maxHp
+        p2Hp = maxHp
+
+        droneX = playerX + 68f
+        droneY = playerY
+        drone2X = playerX - 68f
+        drone2Y = playerY
 
         invulnTimer = 0.5f
         playerHitFlash = 0f
+        achToastTimer = 0f
 
         hasRegenShield = false
         shieldActive = false
@@ -367,11 +616,13 @@ class GameEngine(
         dashCooldown = 0f
         dashActiveTimer = 0f
         comboCount = 0
+        maxCombo = 0
         comboTimer = 0f
         overdriveMeter = 0f
         overdriveTimer = 0f
 
         damage = 20f * upgrades.damageMultiplier()
+        if (playerClass == HeroClass.NOVA) damage *= 1.12f
         fireRate = 2.5f * upgrades.fireRateMultiplier()
         fireCooldown = 0.25f
         projSpeed = 760f
@@ -381,14 +632,22 @@ class GameEngine(
         critMultiplier = 1.75f + upgrades.bonusCritMultiplier()
         magnetRange = 150f * upgrades.magnetMultiplier()
         xpMult = upgrades.xpMultiplier()
-        goldMult = upgrades.goldMultiplier()
+        goldMult = upgrades.goldMultiplier() * (if (bossRush) 1.8f else 1.0f)
         frostSlow = false
         lifesteal = false
         corpseExplosion = false
 
-        level = 1
+        if (isDailyChallengeRun) {
+            when (dailyModIndex) {
+                0 -> fireRate *= 2.0f
+                1 -> goldMult *= 2.0f
+                2 -> critChance = (critChance + 0.25f).coerceAtMost(0.90f)
+            }
+        }
+
+        level = if (bossRush) 10 else 1
         xp = 0
-        xpToNext = 18
+        xpToNext = 18 + level * 11 + level * level * 2
         runGold = 0
         kills = 0
         wave = 1
@@ -397,42 +656,102 @@ class GameEngine(
         spawnTimer = 1.2f
         propSpawnTimer = 6.0f
         bossSpawnedThisWave = false
+        treasureSpawnedThisWave = false
+        isBossPhaseActive = false
+        bossVictoryRestTimer = 0f
+        tookDamageDuringBossPhase = false
 
         activeWeapons.clear()
         ownedPassives.clear()
         evolvedWeapons.clear()
+        weaponDamageMap.clear()
         enemies.clear()
         arenaProps.clear()
         projectiles.clear()
         enemyBullets.clear()
         pickups.clear()
         bossChests.clear()
+        singularities.clear()
+        meteors.clear()
         particles.clear()
         debrisGibs.clear()
         afterimages.clear()
         gridRipples.clear()
+        scorchDecals.clear()
         floatingTexts.clear()
         thrusterTrail.clear()
         lightningArcs.clear()
         railBeams.clear()
+        pendingEnemyKills.clear()
+        pendingKillCrit.clear()
+        pendingPropRemovals.clear()
 
-        audio.setBossMusicMode(false)
-        showBanner("الموجة 1", "${playerClass.nameAr} • استعد للمعركة!", playerClass.accentColor, 2.2f)
+        if (!isDemoMode) {
+            audio.notifyMenuOrRestState(false)
+        }
+        val title = when {
+            bossRush -> "وضع تحدي الزعماء!"
+            isDailyChallengeRun -> "تحدي اليوم!"
+            else -> "الموجة 1"
+        }
+        val bannerSub = when {
+            bossRush -> "اختر 5 ترقيات وواجه الزعماء متتالين!"
+            isDailyChallengeRun -> upgrades.getDailyChallenge().titleAr
+            else -> "${playerClass.nameAr} • ${upgrades.selectedDifficulty.nameAr}"
+        }
+        showBanner(title, bannerSub, playerSkin.primaryColor, 2.4f)
 
-        pendingStartLevels = upgrades.startingBonusLevels()
-        if (pendingStartLevels > 0) {
-            pendingStartLevels--
-            triggerLevelUpDraft()
+        if (!coopClient && !isDemoMode) {
+            pendingStartLevels = upgrades.startingBonusLevels() + (if (bossRush) 5 else 0)
+            if (pendingStartLevels > 0) {
+                pendingStartLevels--
+                triggerLevelUpDraft()
+            }
         }
     }
 
+    fun canRerollDraft(): Boolean = freeRerollsLeft > 0 || upgrades.gold >= rerollGoldCost
+
+    fun rerollDraftCards(): List<InRunUpgrade>? {
+        if (freeRerollsLeft > 0) {
+            freeRerollsLeft--
+        } else if (upgrades.spendGold(rerollGoldCost)) {
+            rerollGoldCost += 15
+        } else {
+            return null
+        }
+        audio.playCoin()
+        return upgrades.rollDraftOptions(activeWeapons, multishot, ownedPassives, evolvedWeapons, banishedUpgradeIds)
+    }
+
+    fun banishDraftCard(card: InRunUpgrade): List<InRunUpgrade>? {
+        if (banishesLeft <= 0) return null
+        banishesLeft--
+        banishedUpgradeIds.add(card.id)
+        audio.hapticTick()
+        return upgrades.rollDraftOptions(activeWeapons, multishot, ownedPassives, evolvedWeapons, banishedUpgradeIds)
+    }
+
+    fun effectiveDpsEstimate(): Int {
+        val berserk = if (activeRelics.contains(SpaceRelic.BERSERK_CHIP) && hp < maxHp * 0.4f) 1.4f else 1f
+        val ocDmg = if (isPlayerOvercharged) 1.3f else 1f
+        val ocRate = if (isPlayerOvercharged) 1.6f else 1f
+        val avgCrit = 1f + critChance * (critMultiplier - 1f)
+        return (damage * berserk * ocDmg * multishot * fireRate * ocRate * avgCrit).toInt()
+    }
+
     fun triggerDash(): Boolean {
+        if (isCoopActive && !isCoopHost) {
+            coopManager?.sendClientInput(inputX, inputY, true)
+            return true
+        }
         if (dashCooldown > 0f || dashActiveTimer > 0f) return false
         dashCooldown = dashMaxCooldown
         dashActiveTimer = 0.18f
         invulnTimer = max(invulnTimer, 0.32f)
         afterimageSpawnTimer = 0f
-        upgrades.addMissionProgress(0, 1, 0)
+        fireTrailSpawnTimer = 0f
+        if (!isDemoMode) upgrades.addMissionProgress(0, 1, 0)
 
         val mag = hypot(inputX, inputY)
         if (mag > 0.1f) {
@@ -443,8 +762,8 @@ class GameEngine(
             dashDirY = sin(playerAngle)
         }
 
-        gridRipples.add(GridRipple(playerX, playerY, 220f))
-        particles.add(Particle(playerX, playerY, 0f, 0f, 130f, playerClass.accentColor, 0.25f, 0.25f, isRing = true))
+        addRipple(playerX, playerY, 220f)
+        addParticle(Particle(playerX, playerY, 0f, 0f, 130f, playerSkin.primaryColor, 0.25f, 0.25f, isRing = true))
         for (e in enemies) {
             val dx = e.x - playerX
             val dy = e.y - playerY
@@ -462,6 +781,9 @@ class GameEngine(
         if (up.evolution != null) {
             evolvedWeapons.add(up.evolution)
             showBanner("تطور أسطوري!", up.evolution.nameAr, 0xFFF59E0B.toInt(), 2.6f)
+            if (!isDemoMode) {
+                upgrades.tryUnlockAchievement(Achievement.FIRST_EVO)?.let { showAchievementToast(it) }
+            }
         } else if (up.weapon != null) {
             val cur = activeWeapons[up.weapon] ?: 0
             activeWeapons[up.weapon] = (cur + 1).coerceAtMost(5)
@@ -509,21 +831,47 @@ class GameEngine(
         }
     }
 
+    private fun showAchievementToast(ach: Achievement) {
+        achToastTitle = "🏆 إنجاز: ${ach.titleAr} (+${ach.rewardGold}🪙)"
+        achToastTimer = 3.2f
+        audio.playUnlock()
+    }
+
     fun update(dt: Float) {
+        if (isCoopActive && !isCoopHost) {
+            coopManager?.sendClientInput(inputX, inputY, false)
+            applyCoopClientSnapshot(dt)
+            return
+        }
+
         if (hitStopTimer > 0f) {
             hitStopTimer -= dt
             return
         }
 
+        barrelsDetonatedThisTick = 0
         elapsedRunTime += dt
-        waveTimer += dt
         if (bannerTimer > 0f) bannerTimer -= dt
+        if (achToastTimer > 0f) achToastTimer -= dt
         if (invulnTimer > 0f) invulnTimer -= dt
         if (playerHitFlash > 0f) playerHitFlash -= dt
         if (cannonRecoil > 0f) cannonRecoil = max(0f, cannonRecoil - dt * 6.5f)
         if (muzzleFlashTimer > 0f) muzzleFlashTimer = max(0f, muzzleFlashTimer - dt)
         if (shakeIntensity > 0f) shakeIntensity = max(0f, shakeIntensity - dt * 36f)
-        if (dashCooldown > 0f) dashCooldown = max(0f, dashCooldown - dt)
+        if (damageVignetteTimer > 0f) damageVignetteTimer = max(0f, damageVignetteTimer - dt)
+
+        val dashRecoveryMult = if (ionStormTimer > 0f) 2.5f else 1.0f
+        if (dashCooldown > 0f) dashCooldown = max(0f, dashCooldown - dt * dashRecoveryMult)
+
+        if (playerDisplayHp > hp) {
+            playerDisplayHp = max(hp, playerDisplayHp - maxHp * 0.65f * dt)
+        } else {
+            playerDisplayHp = hp
+        }
+
+        val kickDecay = 1f - min(1f, 14f * dt)
+        camKickX *= kickDecay
+        camKickY *= kickDecay
 
         if (comboTimer > 0f) {
             comboTimer -= dt
@@ -543,60 +891,453 @@ class GameEngine(
             }
         }
 
+        // Valkyrie passive HP regeneration (+3 HP/sec)
+        if (playerClass == HeroClass.VALKYRIE && hp > 0f && hp < maxHp) {
+            valkyrieHealTimer -= dt
+            if (valkyrieHealTimer <= 0f) {
+                valkyrieHealTimer = 1.0f
+                hp = min(maxHp, hp + 3f)
+            }
+        }
+
+        // Relic: Quantum Magnet (global gold pull every 6s)
+        if (activeRelics.contains(SpaceRelic.QUANTUM_MAGNET)) {
+            quantumMagnetTimer -= dt
+            if (quantumMagnetTimer <= 0f) {
+                quantumMagnetTimer = 6.0f
+                for (pk in pickups) {
+                    if (pk.isGold) pk.magnetized = true
+                }
+            }
+        }
+
+        // Relic: Chrono Dilator (slow nearby enemies when HP < 35%)
+        if (activeRelics.contains(SpaceRelic.CHRONO_DILATOR) && hp < maxHp * 0.35f) {
+            for (e in enemies) {
+                if (!e.isDead && hypot(e.x - playerX, e.y - playerY) <= 340f) {
+                    e.slowTimer = max(e.slowTimer, 0.4f)
+                }
+            }
+        }
+
         updateWaveDirector(dt)
+        updateWeatherAndZones(dt)
         updateProps(dt)
         updatePlayer(dt)
+        if (isCoopActive && isCoopHost) updateCoopP2(dt)
+        updateDrone(dt)
         updateWeapons(dt)
         updateEnemies(dt)
         updateProjectiles(dt)
         updateEnemyBullets(dt)
         updatePickups(dt)
+        flushPendingRemovals()
         updateEffects(dt)
-
-        val hasBoss = enemies.any { it.type == EnemyType.MINI_BOSS || it.type == EnemyType.MEGA_BOSS }
-        audio.setBossMusicMode(hasBoss)
 
         val camLerp = 1f - kotlin.math.exp(-10f * dt)
         camX += (playerX - camX) * camLerp
         camY += (playerY - camY) * camLerp
+
+        if (isCoopActive && isCoopHost) {
+            coopManager?.sendHostState(this)
+        }
     }
 
-    private fun updateWaveDirector(dt: Float) {
-        if (waveTimer >= waveDuration) {
-            waveTimer -= waveDuration
-            val prevBiome = biomeIndex
-            wave++
-            bossSpawnedThisWave = false
+    private fun updateWeatherAndZones(dt: Float) {
+        // Trigger Arena Weather every 2 waves starting at Wave 2
+        if (wave >= 2 && wave != lastWeatherWave && wave % 2 == 0) {
+            lastWeatherWave = wave
+            when ((wave / 2) % 3) {
+                1 -> {
+                    val a = Random.nextFloat() * 2f * PI.toFloat()
+                    overchargeZone = OverchargeZone(playerX + cos(a) * 180f, playerY + sin(a) * 180f)
+                    showBanner("منطقة الشحن الفائق!", "قف داخل الدائرة الزرقاء لمضاعفة قوتك!", 0xFF06B6D4.toInt(), 2.4f)
+                }
+                2 -> {
+                    for (i in 0 until 5) {
+                        val a = Random.nextFloat() * 2f * PI.toFloat()
+                        val d = 90f + Random.nextFloat() * 280f
+                        hazardMeteors.add(HazardMeteor(playerX + cos(a) * d, playerY + sin(a) * d))
+                    }
+                    showBanner("عاصفة النيازك!", "احذر الدوائر الحمراء على الأرض!", 0xFFFB923C.toInt(), 2.4f)
+                }
+                else -> {
+                    ionStormTimer = 8.0f
+                    ionStrikeTick = 0.2f
+                    dashCooldown = 0f
+                    showBanner("عاصفة أيونية!", "صواعق مساندة وشحن اندفاع فوري!", 0xFF38BDF8.toInt(), 2.4f)
+                }
+            }
+        }
 
-            val unlocked = upgrades.checkWaveUnlock(wave)
-            if (unlocked.isNotEmpty()) {
-                audio.playUnlock()
-                showBanner(
-                    "سلاح سري جديد!",
-                    unlocked.joinToString(" • ") { it.nameAr },
-                    0xFFF59E0B.toInt(),
-                    3.2f
+        // Overcharge Zone check
+        val oz = overchargeZone
+        if (oz != null) {
+            oz.life -= dt
+            isPlayerOvercharged = hypot(playerX - oz.x, playerY - oz.y) <= oz.radius
+            if (oz.life <= 0f) {
+                overchargeZone = null
+                isPlayerOvercharged = false
+            }
+        } else {
+            isPlayerOvercharged = false
+        }
+
+        // Ion Storm strikes
+        if (ionStormTimer > 0f) {
+            ionStormTimer -= dt
+            ionStrikeTick -= dt
+            if (ionStrikeTick <= 0f && enemies.isNotEmpty()) {
+                ionStrikeTick = 1.05f
+                val target = enemies[Random.nextInt(enemies.size)]
+                if (!target.isDead) {
+                    lightningArcs.add(LightningArc(listOf((target.x + 30f) to (target.y - 420f), target.x to target.y), color = 0xFF38BDF8.toInt()))
+                    target.stunTimer = max(target.stunTimer, 0.8f)
+                    damageEnemy(target, damage * 2.2f, true, 0f, 0f, "العاصفة الأيونية")
+                    audio.playRailgun()
+                }
+            }
+        }
+
+        // Hazard Meteors
+        for (i in hazardMeteors.indices.reversed()) {
+            val hm = hazardMeteors[i]
+            hm.timer -= dt
+            if (hm.timer <= 0f) {
+                addScorch(hm.x, hm.y, hm.radius * 0.85f, 0xFFFB923C.toInt())
+                addParticle(Particle(hm.x, hm.y, 0f, 0f, hm.radius, 0xFFFB923C.toInt(), 0.34f, 0.34f, isRing = true))
+                addRipple(hm.x, hm.y, hm.radius * 1.35f)
+                spawnParticles(hm.x, hm.y, 0xFFEF4444.toInt(), 12, 240f)
+                audio.playNova()
+                for (e in enemies) {
+                    if (!e.isDead && hypot(e.x - hm.x, e.y - hm.y) <= hm.radius + e.radius) {
+                        damageEnemy(e, damage * 3.5f, true, 0f, 0f, "عاصفة النيازك")
+                    }
+                }
+                if (hypot(playerX - hm.x, playerY - hm.y) <= hm.radius + playerRadius * 0.6f) {
+                    damagePlayer(18f)
+                }
+                hazardMeteors.removeAt(i)
+            }
+        }
+
+        // Nova Ship Fire Trail Patches
+        for (i in fireTrailPatches.indices.reversed()) {
+            val fp = fireTrailPatches[i]
+            fp.life -= dt
+            fp.tickTimer -= dt
+            if (fp.tickTimer <= 0f) {
+                fp.tickTimer = 0.30f
+                for (e in enemies) {
+                    if (!e.isDead && hypot(e.x - fp.x, e.y - fp.y) <= fp.radius + e.radius) {
+                        damageEnemy(e, damage * 0.65f, false, 0f, 0f, "مسار نوفا")
+                    }
+                }
+            }
+            if (fp.life <= 0f) fireTrailPatches.removeAt(i)
+        }
+    }
+
+    private fun updateCoopP2(dt: Float) {
+        val cm = coopManager ?: return
+        if (p2Downed) {
+            if (hypot(playerX - p2X, playerY - p2Y) <= 75f) {
+                p2ReviveProgress += dt
+                if (p2ReviveProgress >= 2.0f) {
+                    p2Downed = false
+                    p2Hp = p2MaxHp * 0.6f
+                    p2ReviveProgress = 0f
+                    audio.playLevelUp()
+                    showBanner("تم إنعاش الشريك!", "عودة للقتال!", 0xFF10B981.toInt(), 1.8f)
+                }
+            } else {
+                p2ReviveProgress = max(0f, p2ReviveProgress - dt * 0.5f)
+            }
+            return
+        }
+
+        if (cm.remoteDashRequested) {
+            cm.remoteDashRequested = false
+            val mag = max(0.01f, hypot(cm.remoteInputX, cm.remoteInputY))
+            p2X += (cm.remoteInputX / mag) * 140f
+            p2Y += (cm.remoteInputY / mag) * 140f
+        }
+
+        p2Vx = cm.remoteInputX * moveSpeed
+        p2Vy = cm.remoteInputY * moveSpeed
+        p2X += p2Vx * dt
+        p2Y += p2Vy * dt
+        if (hypot(p2Vx, p2Vy) > 15f) {
+            p2Angle = atan2(p2Vy, p2Vx)
+        }
+
+        p2FireCooldown -= dt
+        if (p2FireCooldown <= 0f && enemies.isNotEmpty()) {
+            var nearest: Enemy? = null
+            var bestD = 750f
+            for (e in enemies) {
+                val d = hypot(e.x - p2X, e.y - p2Y)
+                if (d < bestD) {
+                    bestD = d
+                    nearest = e
+                }
+            }
+            if (nearest != null) {
+                p2FireCooldown = 1f / fireRate
+                val a = atan2(nearest.y - p2Y, nearest.x - p2X)
+                projectiles.add(
+                    Projectile(
+                        x = p2X + cos(a) * 20f,
+                        y = p2Y + sin(a) * 20f,
+                        vx = cos(a) * projSpeed,
+                        vy = sin(a) * projSpeed,
+                        damage = damage * 0.85f,
+                        radius = 7f,
+                        pierceLeft = pierce,
+                        ricochetLeft = 0,
+                        isCrit = false,
+                        color = 0xFF38BDF8.toInt(),
+                        weaponTag = "الشريك"
+                    )
                 )
-            } else if (biomeIndex != prevBiome) {
+            }
+        }
+    }
+
+    private fun applyCoopClientSnapshot(dt: Float) {
+        val raw = coopManager?.latestStatePacket ?: return
+        try {
+            val sections = raw.removePrefix("ST:").split("|")
+            val header = sections[0].split(",")
+            if (header.size >= 12) {
+                p2X = header[0].toFloat()
+                p2Y = header[1].toFloat()
+                p2Hp = header[2].toFloat()
+                p2MaxHp = header[3].toFloat()
+                playerX = header[4].toFloat()
+                playerY = header[5].toFloat()
+                hp = header[6].toFloat()
+                maxHp = header[7].toFloat()
+                p2Downed = header[8] == "1"
+                wave = header[9].toInt()
+                kills = header[10].toInt()
+                runGold = header[11].toInt()
+            }
+            enemies.clear()
+            if (sections.size > 1 && sections[1].isNotEmpty()) {
+                val eTokens = sections[1].split(";")
+                var idx = 1
+                for (tok in eTokens) {
+                    val f = tok.split(",")
+                    if (f.size >= 3) {
+                        val t = EnemyType.entries.getOrElse(f[0].toInt()) { EnemyType.SWARMER }
+                        enemies.add(Enemy(idx++, t, f[1].toFloat(), f[2].toFloat(), t.baseHp, t.baseHp, t.baseSpeed, t.radius))
+                    }
+                }
+            }
+            val camLerp = 1f - kotlin.math.exp(-10f * dt)
+            camX += (playerX - camX) * camLerp
+            camY += (playerY - camY) * camLerp
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun updateDrone(dt: Float) {
+        if (droneLevel <= 0) return
+        droneAngle += (2.4f + droneLevel * 0.4f) * dt
+        droneX = playerX + cos(droneAngle) * 72f
+        droneY = playerY + sin(droneAngle) * 72f
+        drone2X = playerX + cos(droneAngle + PI.toFloat()) * 72f
+        drone2Y = playerY + sin(droneAngle + PI.toFloat()) * 72f
+
+        val pullR = 175f + droneLevel * 45f
+        for (pk in pickups) {
+            if (!pk.magnetized) {
+                val d1 = hypot(pk.x - droneX, pk.y - droneY)
+                val d2 = if (hasSecondDrone) hypot(pk.x - drone2X, pk.y - drone2Y) else Float.MAX_VALUE
+                if (min(d1, d2) <= pullR) pk.magnetized = true
+            }
+        }
+
+        droneFireTimer -= dt
+        if (droneFireTimer <= 0f && enemies.isNotEmpty()) {
+            val target = findBestTarget(600f)
+            if (target != null) {
+                droneFireTimer = max(0.32f, 1.05f - droneLevel * 0.20f)
+                val a1 = atan2(target.y - droneY, target.x - droneX)
+                projectiles.add(
+                    Projectile(
+                        x = droneX,
+                        y = droneY,
+                        vx = cos(a1) * 680f,
+                        vy = sin(a1) * 680f,
+                        damage = damage * (0.55f + droneLevel * 0.20f),
+                        radius = 5.5f,
+                        pierceLeft = 0,
+                        ricochetLeft = 0,
+                        isCrit = false,
+                        color = 0xFF38BDF8.toInt(),
+                        weaponTag = "الدرون"
+                    )
+                )
+                if (hasSecondDrone) {
+                    val a2 = atan2(target.y - drone2Y, target.x - drone2X)
+                    projectiles.add(
+                        Projectile(
+                            x = drone2X,
+                            y = drone2Y,
+                            vx = cos(a2) * 680f,
+                            vy = sin(a2) * 680f,
+                            damage = damage * 0.65f,
+                            radius = 5.5f,
+                            pierceLeft = 0,
+                            ricochetLeft = 0,
+                            isCrit = false,
+                            color = 0xFF10B981.toInt(),
+                            weaponTag = "الدرون"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun enterBossPhase() {
+        val anyBossAlive = enemies.any { !it.isDead && it.isBoss }
+        bossSpawnedThisWave = true
+        isBossPhaseActive = true
+        tookDamageDuringBossPhase = false
+        waveTimer = 0f
+        spawnTimer = 2.6f
+        if (!anyBossAlive) {
+            val isMega = if (isBossRushRun) (wave % 2 == 0) else (wave % 5 == 0)
+            if (isMega) {
+                spawnEnemy(EnemyType.MEGA_BOSS, allowElite = false)
+                audio.playBossSiren()
+                shakeIntensity = 14f
+                showBanner("الزعيم الأعظم!", "الموجة $wave — مرحلة الزعيم!", 0xFFF59E0B.toInt(), 3.0f)
+            } else {
+                spawnEnemy(EnemyType.MINI_BOSS, allowElite = false)
+                audio.playBossSiren()
+                shakeIntensity = 10f
+                showBanner("زعيم فرعي!", "الموجة $wave — مرحلة الزعيم!", 0xFFA855F7.toInt(), 2.6f)
+            }
+        }
+        if (!isDemoMode) {
+            audio.notifyBossPhaseStart()
+        }
+    }
+
+    private fun resolveBossPhase() {
+        if (!isBossPhaseActive) return
+        isBossPhaseActive = false
+        bossVictoryRestTimer = 2.5f
+        waveTimer = 0f
+        bossesSlainThisRun++
+        if (!isDemoMode) {
+            if (!tookDamageDuringBossPhase) {
+                upgrades.tryUnlockAchievement(Achievement.FLAWLESS_BOSS)?.let { showAchievementToast(it) }
+            }
+            if (isBossRushRun && bossesSlainThisRun >= 3) {
+                upgrades.tryUnlockAchievement(Achievement.BOSS_RUSH_3)?.let { showAchievementToast(it) }
+            }
+            audio.notifyBossPhaseEnd()
+            audio.notifyMenuOrRestState(true)
+        }
+        showBanner("تم القضاء على الزعيم!", "استرح قليلاً قبل الموجة التالية...", 0xFF10B981.toInt(), 2.5f)
+    }
+
+    private fun advanceToNextWave() {
+        waveTimer = 0f
+        val prevBiome = biomeIndex
+        wave++
+        bossSpawnedThisWave = false
+        treasureSpawnedThisWave = false
+
+        if (isDailyChallengeRun && wave >= 10 && !dailyRewardClaimedThisRun) {
+            dailyRewardClaimedThisRun = true
+            val bonus = upgrades.completeDailyChallenge()
+            if (bonus > 0) {
+                runGold += bonus
+                audio.playChest()
+                showBanner("تم إنجاز تحدي اليوم!", "+$bonus 🪙 مكافأة يومية!", 0xFFF59E0B.toInt(), 3.2f)
+            }
+        }
+
+        val unlocked = if (isDemoMode) emptyList() else upgrades.checkWaveUnlock(wave)
+        if (unlocked.isNotEmpty()) {
+            audio.playUnlock()
+            showBanner(
+                "سلاح سري جديد!",
+                unlocked.joinToString(" • ") { it.nameAr },
+                0xFFF59E0B.toInt(),
+                3.2f
+            )
+        }
+
+        if (isBossRushRun || wave % 5 == 0 || wave % 3 == 0) {
+            enterBossPhase()
+        } else if (unlocked.isEmpty()) {
+            if (biomeIndex != prevBiome) {
                 val bName = if (biomeIndex == 1) "منطقة الحمم القرمزية" else "أعماق الفراغ الكوني"
                 showBanner("بيئة جديدة!", bName, 0xFFA855F7.toInt(), 2.8f)
             } else {
                 showBanner("الموجة $wave", "تشتد المعركة!", 0xFF06B6D4.toInt(), 2.0f)
             }
         }
+    }
 
-        if (!bossSpawnedThisWave && wave % 5 == 0) {
+    private fun updateWaveDirector(dt: Float) {
+        val hasAliveBoss = enemies.any { !it.isDead && it.isBoss } || pendingEnemyKills.any { it.isBoss }
+
+        if (hasAliveBoss && !isBossPhaseActive) {
+            isBossPhaseActive = true
             bossSpawnedThisWave = true
-            spawnEnemy(EnemyType.MEGA_BOSS)
-            audio.playBossSiren()
-            shakeIntensity = 14f
-            showBanner("الزعيم الأعظم!", "الموجة $wave — احذر الهجمات!", 0xFFF59E0B.toInt(), 3.0f)
-        } else if (!bossSpawnedThisWave && wave % 3 == 0) {
-            bossSpawnedThisWave = true
-            spawnEnemy(EnemyType.MINI_BOSS)
-            audio.playBossSiren()
-            shakeIntensity = 10f
-            showBanner("زعيم فرعي!", "الموجة $wave", 0xFFA855F7.toInt(), 2.6f)
+            if (!isDemoMode) audio.notifyBossPhaseStart()
+        } else if (isBossPhaseActive && !hasAliveBoss) {
+            resolveBossPhase()
+        }
+
+        // 1. Dedicated BOSS_PHASE: freeze wave timer, block all extra bosses, cap support swarmers at 6
+        if (isBossPhaseActive) {
+            val activeMinions = enemies.count { !it.isDead && !it.isBoss }
+            if (activeMinions < 6) {
+                spawnTimer -= dt
+                if (spawnTimer <= 0f) {
+                    spawnTimer = 3.2f
+                    spawnEnemy(EnemyType.SWARMER, allowElite = false)
+                }
+            }
+            return
+        }
+
+        // 2. Post-Boss 2.5s victory breather before advancing to next wave
+        if (bossVictoryRestTimer > 0f) {
+            bossVictoryRestTimer -= dt
+            if (bossVictoryRestTimer <= 0f) {
+                bossVictoryRestTimer = 0f
+                if (!isDemoMode) audio.notifyMenuOrRestState(false)
+                advanceToNextWave()
+            }
+            return
+        }
+
+        // 3. Boss Rush or Scheduled Boss Wave entry
+        if (!bossSpawnedThisWave && (isBossRushRun || wave % 5 == 0 || wave % 3 == 0)) {
+            enterBossPhase()
+            return
+        }
+
+        waveTimer += dt
+        if (waveTimer >= waveDuration) {
+            advanceToNextWave()
+            if (isBossPhaseActive) return
+        }
+
+        if (!treasureSpawnedThisWave && wave % 4 == 0) {
+            treasureSpawnedThisWave = true
+            spawnEnemy(EnemyType.TREASURE_DRONE)
+            showBanner("درون الكنز!", "دمّره قبل هروبه!", 0xFFFACC15.toInt(), 2.5f)
         }
 
         val spawnInterval = when {
@@ -628,18 +1369,20 @@ class GameEngine(
             arenaProps.add(ArenaProp(nextPropId++, type, playerX + cos(a) * dist, playerY + sin(a) * dist))
         }
 
-        for (i in arenaProps.indices.reversed()) {
+        for (i in arenaProps.indices) {
             val prop = arenaProps[i]
+            if (prop.hasExploded) continue
             prop.pulsePhase += dt * 4f
             if (prop.type != PropType.PLASMA_BARREL && hypot(playerX - prop.x, playerY - prop.y) <= playerRadius + 28f) {
-                arenaProps.removeAt(i)
+                prop.hasExploded = true
+                pendingPropRemovals.add(prop)
                 if (prop.type == PropType.GIANT_MAGNET) {
                     for (pk in pickups) pk.magnetized = true
                     audio.playUnlock()
                     showBanner("مغناطيس عملاق!", "جذب جميع الجواهر والذهب!", 0xFF06B6D4.toInt(), 1.6f)
                 } else if (prop.type == PropType.EMP_BOMB) {
-                    gridRipples.add(GridRipple(prop.x, prop.y, 480f))
-                    particles.add(Particle(prop.x, prop.y, 0f, 0f, 380f, 0xFF38BDF8.toInt(), 0.45f, 0.45f, isRing = true))
+                    addRipple(prop.x, prop.y, 480f)
+                    addParticle(Particle(prop.x, prop.y, 0f, 0f, 380f, 0xFF38BDF8.toInt(), 0.45f, 0.45f, isRing = true))
                     for (e in enemies) {
                         e.stunTimer = 4.0f
                         e.slowTimer = 4.0f
@@ -651,26 +1394,42 @@ class GameEngine(
         }
     }
 
-    private fun detonateBarrel(prop: ArenaProp) {
-        if (!arenaProps.remove(prop)) return
+    fun detonateBarrel(prop: ArenaProp) {
+        if (prop.hasExploded || barrelsDetonatedThisTick >= MAX_BARRELS_PER_TICK) return
+        prop.hasExploded = true
+        barrelsDetonatedThisTick++
+        pendingPropRemovals.add(prop)
+
+        if (!isDemoMode) {
+            upgrades.recordBarrelExplosion()?.let { showAchievementToast(it) }
+        }
+
         val blastR = 230f
-        particles.add(Particle(prop.x, prop.y, 0f, 0f, blastR, 0xFFFB923C.toInt(), 0.36f, 0.36f, isRing = true))
-        gridRipples.add(GridRipple(prop.x, prop.y, blastR * 1.4f))
-        spawnParticles(prop.x, prop.y, 0xFFF59E0B.toInt(), 20, 300f)
+        addScorch(prop.x, prop.y, 78f, 0xFFFB923C.toInt())
+        addParticle(Particle(prop.x, prop.y, 0f, 0f, blastR, 0xFFFB923C.toInt(), 0.36f, 0.36f, isRing = true))
+        addRipple(prop.x, prop.y, blastR * 1.4f)
+        spawnParticles(prop.x, prop.y, 0xFFF59E0B.toInt(), 16, 280f)
         shakeIntensity = max(shakeIntensity, 12f)
         audio.playNova()
-        for (j in enemies.indices.reversed()) {
-            val e = enemies[j]
+
+        for (e in enemies) {
+            if (e.isDead) continue
             val dx = e.x - prop.x
             val dy = e.y - prop.y
             val d = hypot(dx, dy)
             if (d <= blastR + e.radius && d > 0.1f) {
-                damageEnemy(e, damage * 4.5f, true, (dx / d) * 340f, (dy / d) * 340f)
+                damageEnemy(e, damage * 4.5f, true, (dx / d) * 340f, (dy / d) * 340f, "برميل بلازما")
             }
         }
     }
 
     private fun pickEnemyTypeForWave(): EnemyType {
+        if (isDailyChallengeRun && dailyModIndex == 0 && Random.nextFloat() < 0.45f) {
+            return EnemyType.BOMBER
+        }
+        if (isDailyChallengeRun && dailyModIndex == 2 && Random.nextFloat() < 0.45f) {
+            return EnemyType.DASHER
+        }
         val r = Random.nextFloat()
         return when {
             wave == 1 -> EnemyType.SWARMER
@@ -713,25 +1472,39 @@ class GameEngine(
         }
     }
 
-    private fun spawnEnemy(type: EnemyType) {
+    private fun spawnEnemy(type: EnemyType, allowElite: Boolean = true) {
+        if ((type == EnemyType.MINI_BOSS || type == EnemyType.MEGA_BOSS) && enemies.any { !it.isDead && it.isBoss }) {
+            return
+        }
         val angle = Random.nextFloat() * (2f * PI.toFloat())
         val dist = max(viewWidth, viewHeight) * 0.62f + 80f
         val ex = playerX + cos(angle) * dist
         val ey = playerY + sin(angle) * dist
-        val hpScale = 1f + (wave - 1) * 0.22f
-        val hp = type.baseHp * hpScale
-        enemies.add(
-            Enemy(
-                id = nextEnemyId++,
-                type = type,
-                x = ex,
-                y = ey,
-                hp = hp,
-                maxHp = hp,
-                speed = type.baseSpeed * (1f + min(0.45f, (wave - 1) * 0.025f)),
-                radius = type.radius
-            )
+        val rushScale = if (isBossRushRun) (1.35f + wave * 0.35f) else (1f + (wave - 1) * 0.22f)
+        val hpScale = rushScale * upgrades.selectedDifficulty.enemyHpMult
+        val isNormalMob = allowElite && type != EnemyType.MINI_BOSS && type != EnemyType.MEGA_BOSS && type != EnemyType.TREASURE_DRONE
+        val eliteChance = 0.04f + upgrades.selectedDifficulty.eliteChanceBonus
+        val makeElite = isNormalMob && wave >= 2 && Random.nextFloat() < eliteChance
+
+        val hp = type.baseHp * hpScale * (if (makeElite) 2.8f else 1f)
+        val e = Enemy(
+            id = nextEnemyId++,
+            type = type,
+            x = ex,
+            y = ey,
+            hp = hp,
+            maxHp = hp,
+            speed = type.baseSpeed * (1f + min(0.45f, (wave - 1) * 0.025f)),
+            radius = type.radius * (if (makeElite) 1.25f else 1f)
         )
+        e.spawnAnim = 0.35f
+        if (makeElite) {
+            e.isElite = true
+            val mods = arrayOf("سريع", "مغناطيسي", "منقسم")
+            e.eliteMod = mods[Random.nextInt(mods.size)]
+            if (e.eliteMod == "سريع") e.speed *= 1.35f
+        }
+        enemies.add(e)
     }
 
     private fun updatePlayer(dt: Float) {
@@ -746,6 +1519,14 @@ class GameEngine(
             if (afterimageSpawnTimer <= 0f) {
                 afterimageSpawnTimer = 0.032f
                 afterimages.add(Afterimage(playerX, playerY, playerAngle))
+            }
+            if (playerClass == HeroClass.NOVA) {
+                fireTrailSpawnTimer -= dt
+                if (fireTrailSpawnTimer <= 0f) {
+                    fireTrailSpawnTimer = 0.045f
+                    if (fireTrailPatches.size >= 20) fireTrailPatches.removeAt(0)
+                    fireTrailPatches.add(FireTrailPatch(playerX, playerY))
+                }
             }
             squashX = 1.24f
             squashY = 0.78f
@@ -785,7 +1566,9 @@ class GameEngine(
         val target = findBestTarget(900f)
         cannonAngle = if (target != null) atan2(target.y - playerY, target.x - playerX) else playerAngle
 
-        val effRate = if (isOverdriveActive) fireRate * 2.0f else fireRate
+        var effRate = fireRate
+        if (isOverdriveActive) effRate *= 2.0f
+        if (isPlayerOvercharged) effRate *= 1.6f
         fireCooldown -= dt
         if (fireCooldown <= 0f && target != null) {
             firePrimaryWeapon(target)
@@ -797,9 +1580,10 @@ class GameEngine(
         var best: Enemy? = null
         var bestScore = Float.MAX_VALUE
         for (e in enemies) {
+            if (e.isDead) continue
             val d = hypot(e.x - playerX, e.y - playerY)
             if (d > maxRange) continue
-            val threatBonus = if (e.type == EnemyType.MINI_BOSS || e.type == EnemyType.MEGA_BOSS) 0.85f else 1f
+            val threatBonus = if (e.isBoss) 0.85f else 1f
             val score = d * threatBonus
             if (score < bestScore) {
                 bestScore = score
@@ -814,39 +1598,59 @@ class GameEngine(
         cannonAngle = baseAngle
         cannonRecoil = 1.0f
         muzzleFlashTimer = 0.055f
+        camKickX -= cos(baseAngle) * 3.5f
+        camKickY -= sin(baseAngle) * 3.5f
+
+        var outDmg = damage
+        if (activeRelics.contains(SpaceRelic.BERSERK_CHIP) && hp < maxHp * 0.40f) outDmg *= 1.40f
+        if (isPlayerOvercharged) outDmg *= 1.30f
+
+        val isEcho = activeRelics.contains(SpaceRelic.ECHO_CORE) && Random.nextFloat() < 0.20f
+        val volleyPasses = if (isEcho) 2 else 1
+        val isNovaSplash = playerClass == HeroClass.NOVA
 
         val spread = 0.14f
         val startOffset = -(multishot - 1) * spread * 0.5f
 
-        for (i in 0 until multishot) {
-            val a = baseAngle + startOffset + i * spread
-            val isCrit = Random.nextFloat() < critChance
-            val dmg = if (isCrit) damage * critMultiplier else damage
-            val color = when {
-                isOverdriveActive -> 0xFFF59E0B.toInt()
-                isCrit -> 0xFFF59E0B.toInt()
-                else -> playerClass.accentColor
-            }
-            projectiles.add(
-                Projectile(
-                    x = playerX + cos(a) * 24f,
-                    y = playerY + sin(a) * 24f,
-                    vx = cos(a) * projSpeed,
-                    vy = sin(a) * projSpeed,
-                    damage = dmg,
-                    radius = if (isCrit) 9f else 7f,
-                    pierceLeft = pierce,
-                    ricochetLeft = ricochet,
-                    isCrit = isCrit,
-                    color = color
+        for (v in 0 until volleyPasses) {
+            val jitter = if (v == 1) 0.06f else 0f
+            for (i in 0 until multishot) {
+                val a = baseAngle + startOffset + i * spread + jitter
+                val isCrit = Random.nextFloat() < critChance
+                val dmg = if (isCrit) outDmg * critMultiplier else outDmg
+                val color = when {
+                    isOverdriveActive -> 0xFFF59E0B.toInt()
+                    isNovaSplash -> 0xFFFB923C.toInt()
+                    isCrit -> 0xFFF59E0B.toInt()
+                    else -> playerSkin.primaryColor
+                }
+                projectiles.add(
+                    Projectile(
+                        x = playerX + cos(a) * 24f,
+                        y = playerY + sin(a) * 24f,
+                        vx = cos(a) * projSpeed,
+                        vy = sin(a) * projSpeed,
+                        damage = dmg,
+                        radius = if (isNovaSplash) 9.5f else if (isCrit) 9f else 7f,
+                        pierceLeft = pierce,
+                        ricochetLeft = ricochet,
+                        isCrit = isCrit,
+                        isSplash = isNovaSplash,
+                        color = color,
+                        weaponTag = "المدفع الأساسي"
+                    )
                 )
-            )
+            }
         }
         audio.playShoot()
     }
 
     private fun updateWeapons(dt: Float) {
-        // 1. Orbiting Blades / Sawstorm Evolution
+        val dmgBoost = (if (activeRelics.contains(SpaceRelic.BERSERK_CHIP) && hp < maxHp * 0.40f) 1.40f else 1f) *
+            (if (isPlayerOvercharged) 1.30f else 1f)
+        val effDmg = damage * dmgBoost
+
+        // 1. Orbiting Blades / Sawstorm
         val isSawstorm = evolvedWeapons.contains(WeaponEvolution.SAWSTORM)
         val bladesLvl = activeWeapons[MysteryWeapon.ORBITING_BLADES] ?: 0
         if (bladesLvl > 0 || isSawstorm) {
@@ -854,21 +1658,20 @@ class GameEngine(
             bladeAngle += rotSpeed * dt
             val count = if (isSawstorm) 8 else (1 + bladesLvl)
             val orbitR = if (isSawstorm) 128f else 108f
-            val hitDmg = if (isSawstorm) damage * 2.6f else damage * (0.75f + bladesLvl * 0.25f)
+            val hitDmg = if (isSawstorm) effDmg * 2.6f else effDmg * (0.75f + bladesLvl * 0.25f)
             for (i in 0 until count) {
                 val a = bladeAngle + (2f * PI.toFloat() / count) * i
                 val bx = playerX + cos(a) * orbitR
                 val by = playerY + sin(a) * orbitR
-                for (j in enemies.indices.reversed()) {
-                    val e = enemies[j]
-                    if (hypot(e.x - bx, e.y - by) < e.radius + (if (isSawstorm) 20f else 16f) && e.hitFlash <= 0f) {
-                        damageEnemy(e, hitDmg, isSawstorm, cos(a) * 200f, sin(a) * 200f)
+                for (e in enemies) {
+                    if (!e.isDead && hypot(e.x - bx, e.y - by) < e.radius + (if (isSawstorm) 20f else 16f) && e.hitFlash <= 0f) {
+                        damageEnemy(e, hitDmg, isSawstorm, cos(a) * 200f, sin(a) * 200f, "الشفرات")
                     }
                 }
             }
         }
 
-        // 2. Chain Lightning / Tesla Storm Evolution
+        // 2. Chain Lightning / Tesla Storm
         val isTesla = evolvedWeapons.contains(WeaponEvolution.TESLA_STORM)
         val lightLvl = activeWeapons[MysteryWeapon.CHAIN_LIGHTNING] ?: 0
         if (lightLvl > 0 || isTesla) {
@@ -882,17 +1685,17 @@ class GameEngine(
                     var curr: Enemy? = first
                     val jumps = if (isTesla) 10 else (2 + lightLvl)
                     val maxJump = if (isTesla) 460f else 260f
-                    val arcDmg = if (isTesla) damage * 2.6f else damage * (1.1f + lightLvl * 0.25f)
+                    val arcDmg = if (isTesla) effDmg * 2.6f else effDmg * (1.1f + lightLvl * 0.25f)
                     for (k in 0 until jumps) {
                         val target = curr ?: break
                         pts.add(target.x to target.y)
                         hitSet.add(target.id)
                         if (isTesla) target.stunTimer = max(target.stunTimer, 0.65f)
-                        damageEnemy(target, arcDmg, isTesla, 0f, 0f)
+                        damageEnemy(target, arcDmg, isTesla, 0f, 0f, "البرق")
                         var next: Enemy? = null
                         var bestD = maxJump
                         for (cand in enemies) {
-                            if (hitSet.contains(cand.id)) continue
+                            if (cand.isDead || hitSet.contains(cand.id)) continue
                             val d = hypot(cand.x - target.x, cand.y - target.y)
                             if (d < bestD) {
                                 bestD = d
@@ -914,22 +1717,22 @@ class GameEngine(
             if (novaTimer <= 0f) {
                 novaTimer = max(1.8f, 3.8f - novaLvl * 0.35f)
                 val novaR = 210f + novaLvl * 28f
-                particles.add(Particle(playerX, playerY, 0f, 0f, novaR, 0xFFA855F7.toInt(), 0.35f, 0.35f, isRing = true))
-                gridRipples.add(GridRipple(playerX, playerY, novaR * 1.25f))
-                for (j in enemies.indices.reversed()) {
-                    val e = enemies[j]
+                addParticle(Particle(playerX, playerY, 0f, 0f, novaR, 0xFFA855F7.toInt(), 0.35f, 0.35f, isRing = true))
+                addRipple(playerX, playerY, novaR * 1.25f)
+                for (e in enemies) {
+                    if (e.isDead) continue
                     val dx = e.x - playerX
                     val dy = e.y - playerY
                     val d = hypot(dx, dy)
                     if (d <= novaR + e.radius && d > 0.1f) {
-                        damageEnemy(e, damage * (1.4f + novaLvl * 0.35f), false, (dx / d) * 320f, (dy / d) * 320f)
+                        damageEnemy(e, effDmg * (1.4f + novaLvl * 0.35f), false, (dx / d) * 320f, (dy / d) * 320f, "الموجة")
                     }
                 }
                 audio.playNova()
             }
         }
 
-        // 4. Piercing Railgun / Void Laser Evolution
+        // 4. Piercing Railgun / Void Laser
         val isVoidLaser = evolvedWeapons.contains(WeaponEvolution.VOID_LASER)
         val railLvl = activeWeapons[MysteryWeapon.PIERCING_RAILGUN] ?: 0
         if (railLvl > 0 || isVoidLaser) {
@@ -943,15 +1746,15 @@ class GameEngine(
                     val dirY = sin(a)
                     val len = if (isVoidLaser) 1050f else 900f
                     val halfWidth = if (isVoidLaser) 40f else 18f
-                    val beamDmg = if (isVoidLaser) damage * 4.2f else damage * (2.2f + railLvl * 0.5f)
+                    val beamDmg = if (isVoidLaser) effDmg * 4.2f else effDmg * (2.2f + railLvl * 0.5f)
                     railBeams.add(RailBeam(playerX, playerY, playerX + dirX * len, playerY + dirY * len, isVoidLaser = isVoidLaser))
-                    for (j in enemies.indices.reversed()) {
-                        val e = enemies[j]
+                    for (e in enemies) {
+                        if (e.isDead) continue
                         val proj = (e.x - playerX) * dirX + (e.y - playerY) * dirY
                         if (proj in 0f..len) {
                             val perp = kotlin.math.abs((e.x - playerX) * dirY - (e.y - playerY) * dirX)
                             if (perp <= e.radius + halfWidth) {
-                                damageEnemy(e, beamDmg, true, dirX * 160f, dirY * 160f)
+                                damageEnemy(e, beamDmg, true, dirX * 160f, dirY * 160f, "المدفع المخترق")
                             }
                         }
                     }
@@ -976,14 +1779,15 @@ class GameEngine(
                             y = playerY,
                             vx = cos(a) * 440f,
                             vy = sin(a) * 440f,
-                            damage = damage * (1.6f + missileLvl * 0.35f),
+                            damage = effDmg * (1.6f + missileLvl * 0.35f),
                             radius = 11f,
                             pierceLeft = 0,
                             ricochetLeft = 0,
                             isCrit = false,
                             isHoming = true,
                             life = 3.2f,
-                            color = 0xFFEF4444.toInt()
+                            color = 0xFFEF4444.toInt(),
+                            weaponTag = "الصواريخ"
                         )
                     )
                 }
@@ -998,21 +1802,132 @@ class GameEngine(
             auraTickTimer -= dt
             if (auraTickTimer <= 0f) {
                 auraTickTimer = 0.35f
-                for (j in enemies.indices.reversed()) {
-                    val e = enemies[j]
-                    if (hypot(e.x - playerX, e.y - playerY) <= auraRadius + e.radius) {
-                        damageEnemy(e, damage * (0.45f + auraLvl * 0.18f), false, 0f, 0f)
+                for (e in enemies) {
+                    if (!e.isDead && hypot(e.x - playerX, e.y - playerY) <= auraRadius + e.radius) {
+                        damageEnemy(e, effDmg * (0.45f + auraLvl * 0.18f), false, 0f, 0f, "البلازما")
                     }
+                }
+            }
+        }
+
+        // 7. Gravity Singularity / Supernova
+        val isSupernova = evolvedWeapons.contains(WeaponEvolution.SUPERNOVA)
+        val singLvl = activeWeapons[MysteryWeapon.GRAVITY_SINGULARITY] ?: 0
+        if (singLvl > 0 || isSupernova) {
+            singularityTimer -= dt
+            if (singularityTimer <= 0f && enemies.isNotEmpty()) {
+                val target = findBestTarget(540f)
+                if (target != null) {
+                    singularityTimer = if (isSupernova) 2.8f else max(2.2f, 4.4f - singLvl * 0.35f)
+                    singularities.add(SingularityZone(target.x, target.y, if (isSupernova) 240f else 170f, 3.0f, 3.0f, isSupernova))
+                }
+            }
+            for (i in singularities.indices.reversed()) {
+                val s = singularities[i]
+                s.life -= dt
+                s.tickTimer -= dt
+                for (e in enemies) {
+                    if (e.isDead) continue
+                    val dx = s.x - e.x
+                    val dy = s.y - e.y
+                    val d = hypot(dx, dy)
+                    if (d in 1f..s.radius) {
+                        e.x += (dx / d) * 140f * dt
+                        e.y += (dy / d) * 140f * dt
+                        if (s.tickTimer <= 0f) {
+                            damageEnemy(e, effDmg * (0.6f + singLvl * 0.2f), false, 0f, 0f, "الثقب الأسود")
+                        }
+                    }
+                }
+                if (s.tickTimer <= 0f) s.tickTimer = 0.35f
+                if (s.life <= 0f) {
+                    if (s.isSupernova) {
+                        addParticle(Particle(s.x, s.y, 0f, 0f, s.radius * 1.2f, 0xFFC084FC.toInt(), 0.4f, 0.4f, isRing = true))
+                        addRipple(s.x, s.y, s.radius * 1.4f)
+                        for (e in enemies) {
+                            if (!e.isDead && hypot(e.x - s.x, e.y - s.y) <= s.radius * 1.2f) {
+                                damageEnemy(e, effDmg * 3.5f, true, 0f, 0f, "الثقب الأسود")
+                            }
+                        }
+                        audio.playNova()
+                    }
+                    singularities.removeAt(i)
+                }
+            }
+        }
+
+        // 8. Meteor Barrage / Armageddon
+        val isArmageddon = evolvedWeapons.contains(WeaponEvolution.ARMAGEDDON)
+        val meteorLvl = activeWeapons[MysteryWeapon.METEOR_BARRAGE] ?: 0
+        if (meteorLvl > 0 || isArmageddon) {
+            meteorTimer -= dt
+            if (meteorTimer <= 0f && enemies.isNotEmpty()) {
+                meteorTimer = if (isArmageddon) 0.55f else max(0.9f, 2.2f - meteorLvl * 0.25f)
+                val target = enemies[Random.nextInt(enemies.size)]
+                meteors.add(MeteorStrike(target.x, target.y, 0.55f, 0.55f, if (isArmageddon) 150f else 110f, effDmg * (2.2f + meteorLvl * 0.4f), isArmageddon))
+            }
+            for (i in meteors.indices.reversed()) {
+                val m = meteors[i]
+                m.timer -= dt
+                if (m.timer <= 0f) {
+                    addParticle(Particle(m.x, m.y, 0f, 0f, m.radius, 0xFFFB923C.toInt(), 0.32f, 0.32f, isRing = true))
+                    addRipple(m.x, m.y, m.radius * 1.3f)
+                    spawnParticles(m.x, m.y, 0xFFFB923C.toInt(), 10, 220f)
+                    for (e in enemies) {
+                        if (!e.isDead && hypot(e.x - m.x, e.y - m.y) <= m.radius + e.radius) {
+                            damageEnemy(e, m.damage, true, 0f, 0f, "النيازك")
+                        }
+                    }
+                    audio.playNova()
+                    meteors.removeAt(i)
+                }
+            }
+        }
+
+        // 9. Reflector Aegis / Immortal Bastion
+        val isBastion = evolvedWeapons.contains(WeaponEvolution.IMMORTAL_BASTION)
+        val refLvl = activeWeapons[MysteryWeapon.REFLECTOR_AEGIS] ?: 0
+        if (refLvl > 0 || isBastion) {
+            val refRadius = if (isBastion) 98f else 68f + refLvl * 5f
+            for (i in enemyBullets.indices.reversed()) {
+                val b = enemyBullets[i]
+                if (hypot(b.x - playerX, b.y - playerY) <= refRadius) {
+                    enemyBullets.removeAt(i)
+                    projectiles.add(
+                        Projectile(
+                            x = b.x,
+                            y = b.y,
+                            vx = -b.vx * 1.8f,
+                            vy = -b.vy * 1.8f,
+                            damage = effDmg * 3.0f,
+                            radius = 10f,
+                            pierceLeft = 1,
+                            ricochetLeft = 0,
+                            isCrit = true,
+                            color = 0xFF38BDF8.toInt(),
+                            weaponTag = "الدرع العاكس"
+                        )
+                    )
+                    audio.playHit()
+                }
+            }
+            if (isBastion) {
+                bastionHealTimer -= dt
+                if (bastionHealTimer <= 0f) {
+                    bastionHealTimer = 1.5f
+                    hp = min(maxHp, hp + 4f)
                 }
             }
         }
     }
 
     private fun updateEnemies(dt: Float) {
-        for (i in enemies.indices.reversed()) {
+        for (i in enemies.indices) {
             val e = enemies[i]
+            if (e.isDead) continue
             if (e.hitFlash > 0f) e.hitFlash -= dt
             if (e.slowTimer > 0f) e.slowTimer -= dt
+            if (e.spawnAnim > 0f) e.spawnAnim = max(0f, e.spawnAnim - dt)
             if (e.cannonRecoil > 0f) e.cannonRecoil = max(0f, e.cannonRecoil - dt * 5f)
             if (e.stunTimer > 0f) {
                 e.stunTimer -= dt
@@ -1028,6 +1943,16 @@ class GameEngine(
             val effSpeed = e.speed * (if (e.slowTimer > 0f) 0.65f else 1f)
 
             when (e.type) {
+                EnemyType.TREASURE_DRONE -> {
+                    e.x -= dirX * effSpeed * dt
+                    e.y -= dirY * effSpeed * dt
+                    e.angle = atan2(-dy, -dx)
+                    if (dist > 1400f) {
+                        e.isDead = true
+                        pendingEnemyKills.add(e)
+                        pendingKillCrit.add(false)
+                    }
+                }
                 EnemyType.DASHER -> {
                     when (e.actionState) {
                         0 -> {
@@ -1094,14 +2019,16 @@ class GameEngine(
                     } else {
                         e.stateTimer -= dt
                         if (e.stateTimer <= 0f) {
-                            particles.add(Particle(e.x, e.y, 0f, 0f, 155f, 0xFFF43F5E.toInt(), 0.30f, 0.30f, isRing = true))
-                            gridRipples.add(GridRipple(e.x, e.y, 240f))
-                            spawnParticles(e.x, e.y, 0xFFF43F5E.toInt(), 16, 260f)
+                            addParticle(Particle(e.x, e.y, 0f, 0f, 155f, 0xFFF43F5E.toInt(), 0.30f, 0.30f, isRing = true))
+                            addRipple(e.x, e.y, 240f)
+                            spawnParticles(e.x, e.y, 0xFFF43F5E.toInt(), 12, 240f)
                             if (hypot(playerX - e.x, playerY - e.y) <= 155f + playerRadius) {
                                 damagePlayer(22f + wave * 1.5f)
                             }
                             audio.playShatter()
-                            enemies.removeAt(i)
+                            e.isDead = true
+                            pendingEnemyKills.add(e)
+                            pendingKillCrit.add(false)
                             continue
                         }
                     }
@@ -1116,8 +2043,8 @@ class GameEngine(
                         e.enraged = true
                         hitStopTimer = 0.025f
                         shakeIntensity = 12f
-                        gridRipples.add(GridRipple(e.x, e.y, 380f))
-                        particles.add(Particle(e.x, e.y, 0f, 0f, 220f, 0xFFEF4444.toInt(), 0.40f, 0.40f, isRing = true))
+                        addRipple(e.x, e.y, 380f)
+                        addParticle(Particle(e.x, e.y, 0f, 0f, 220f, 0xFFEF4444.toInt(), 0.40f, 0.40f, isRing = true))
                         showBanner("غضب الزعيم!", "المرحلة الثانية!", 0xFFEF4444.toInt(), 1.8f)
                     }
 
@@ -1169,8 +2096,8 @@ class GameEngine(
                 }
             }
 
-            if (hypot(playerX - e.x, playerY - e.y) < playerRadius + e.radius * 0.85f) {
-                val dmg = if (e.type == EnemyType.MEGA_BOSS || e.type == EnemyType.MINI_BOSS) 24f else 14f
+            if (e.type != EnemyType.TREASURE_DRONE && hypot(playerX - e.x, playerY - e.y) < playerRadius + e.radius * 0.85f) {
+                val dmg = if (e.isBoss) 24f else 14f
                 damagePlayer(dmg + wave * 0.9f)
             }
         }
@@ -1206,11 +2133,10 @@ class GameEngine(
             p.x += p.vx * dt
             p.y += p.vy * dt
 
-            // Check Plasma Barrel hits
             var hitBarrel = false
-            for (bIdx in arenaProps.indices.reversed()) {
+            for (bIdx in arenaProps.indices) {
                 val prop = arenaProps[bIdx]
-                if (prop.type == PropType.PLASMA_BARREL && hypot(p.x - prop.x, p.y - prop.y) <= 26f + p.radius) {
+                if (!prop.hasExploded && prop.type == PropType.PLASMA_BARREL && hypot(p.x - prop.x, p.y - prop.y) <= 26f + p.radius) {
                     prop.hp -= p.damage
                     if (prop.hp <= 0f) detonateBarrel(prop)
                     projectiles.removeAt(i)
@@ -1221,9 +2147,9 @@ class GameEngine(
             if (hitBarrel) continue
 
             var removed = false
-            for (j in enemies.indices.reversed()) {
+            for (j in enemies.indices) {
                 val e = enemies[j]
-                if (p.hitIds.contains(e.id)) continue
+                if (e.isDead || p.hitIds.contains(e.id)) continue
                 if (hypot(p.x - e.x, p.y - e.y) <= e.radius + p.radius) {
                     p.hitIds.add(e.id)
 
@@ -1234,7 +2160,7 @@ class GameEngine(
                         while (diff < -PI) diff += (2f * PI).toFloat()
                         if (kotlin.math.abs(diff) < 0.95f) {
                             spawnParticles(p.x, p.y, 0xFF38BDF8.toInt(), 5, 140f)
-                            floatingTexts.add(FloatingText(e.x, e.y - 25f, -45f, "صد!", 0xFF38BDF8.toInt(), 0.45f, 0.45f))
+                            addFloatingText(FloatingText(e.x, e.y - 25f, -45f, "صد!", 0xFF38BDF8.toInt(), 0.45f, 0.45f))
                             audio.playHit()
                             projectiles.removeAt(i)
                             removed = true
@@ -1243,11 +2169,20 @@ class GameEngine(
                     }
 
                     val spd = max(1f, hypot(p.vx, p.vy))
-                    damageEnemy(e, p.damage, p.isCrit, (p.vx / spd) * 110f, (p.vy / spd) * 110f)
+                    damageEnemy(e, p.damage, p.isCrit, (p.vx / spd) * 110f, (p.vy / spd) * 110f, p.weaponTag)
+
+                    if (p.isSplash) {
+                        addParticle(Particle(p.x, p.y, 0f, 0f, 70f, 0xFFFB923C.toInt(), 0.20f, 0.20f, isRing = true))
+                        for (other in enemies) {
+                            if (!other.isDead && other.id != e.id && hypot(other.x - p.x, other.y - p.y) <= 70f + other.radius) {
+                                damageEnemy(other, p.damage * 0.45f, false, 0f, 0f, "نوفا بلازما")
+                            }
+                        }
+                    }
 
                     if (p.isHoming) {
-                        particles.add(Particle(p.x, p.y, 0f, 0f, 75f, 0xFFEF4444.toInt(), 0.22f, 0.22f, isRing = true))
-                        gridRipples.add(GridRipple(p.x, p.y, 130f))
+                        addParticle(Particle(p.x, p.y, 0f, 0f, 75f, 0xFFEF4444.toInt(), 0.22f, 0.22f, isRing = true))
+                        addRipple(p.x, p.y, 130f)
                     }
 
                     if (p.ricochetLeft > 0) {
@@ -1278,7 +2213,7 @@ class GameEngine(
         var best: Enemy? = null
         var bestD = 420f
         for (e in enemies) {
-            if (exclude.contains(e.id)) continue
+            if (e.isDead || exclude.contains(e.id)) continue
             val d = hypot(e.x - x, e.y - y)
             if (d < bestD) {
                 bestD = d
@@ -1288,17 +2223,26 @@ class GameEngine(
         return best
     }
 
-    private fun damageEnemy(e: Enemy, amount: Float, isCrit: Boolean, knockX: Float, knockY: Float) {
+    private fun damageEnemy(
+        e: Enemy,
+        amount: Float,
+        isCrit: Boolean,
+        knockX: Float,
+        knockY: Float,
+        weaponTag: String = "المدفع الأساسي"
+    ) {
+        if (e.isDead) return
         e.hp -= amount
         e.hitFlash = 0.06f
         if (frostSlow) e.slowTimer = 2.0f
+        weaponDamageMap[weaponTag] = (weaponDamageMap[weaponTag] ?: 0f) + amount
 
-        val knockScale = if (e.type == EnemyType.TANK || e.type == EnemyType.MINI_BOSS || e.type == EnemyType.MEGA_BOSS) 0.25f else 1f
+        val knockScale = if (e.type == EnemyType.TANK || e.isBoss) 0.25f else 1f
         e.x += knockX * knockScale * 0.06f
         e.y += knockY * knockScale * 0.06f
 
         val txtColor = if (isCrit) 0xFFF59E0B.toInt() else 0xFFFFFFFF.toInt()
-        floatingTexts.add(
+        addFloatingText(
             FloatingText(
                 e.x + Random.nextFloat() * 16f - 8f,
                 e.y - e.radius,
@@ -1314,53 +2258,92 @@ class GameEngine(
         if (isCrit) audio.hapticCrit() else audio.playHit()
 
         if (e.hp <= 0f) {
-            killEnemy(e, isCrit)
+            e.isDead = true
+            pendingEnemyKills.add(e)
+            pendingKillCrit.add(isCrit)
         }
     }
 
-    private fun killEnemy(e: Enemy, wasCrit: Boolean = false) {
+    private fun flushPendingRemovals() {
+        if (pendingPropRemovals.isNotEmpty()) {
+            arenaProps.removeAll(pendingPropRemovals.toSet())
+            pendingPropRemovals.clear()
+        }
+
+        var idx = 0
+        while (idx < pendingEnemyKills.size) {
+            val e = pendingEnemyKills[idx]
+            val wasCrit = pendingKillCrit[idx]
+            idx++
+            processEnemyDeath(e, wasCrit)
+        }
+        pendingEnemyKills.clear()
+        pendingKillCrit.clear()
+    }
+
+    private fun processEnemyDeath(e: Enemy, wasCrit: Boolean) {
         if (!enemies.remove(e)) return
+        if (e.type == EnemyType.TREASURE_DRONE && e.hp > 0f) return
+
         kills++
-        upgrades.addMissionProgress(1, 0, 0)
+        if (!isDemoMode) {
+            upgrades.addMissionProgress(1, 0, 0)
+            for (ach in upgrades.recordEnemyKill(e.type)) {
+                showAchievementToast(ach)
+            }
+        }
+        addScorch(e.x, e.y, e.radius * 1.15f, e.type.color)
 
         comboCount++
-        comboTimer = 2.6f
+        if (comboCount > maxCombo) maxCombo = comboCount
+        if (!isDemoMode) {
+            if (comboCount >= 25) upgrades.tryUnlockAchievement(Achievement.COMBO_25)?.let { showAchievementToast(it) }
+            if (comboCount >= 50) upgrades.tryUnlockAchievement(Achievement.COMBO_50)?.let { showAchievementToast(it) }
+        }
+        comboTimer = if (activeRelics.contains(SpaceRelic.COMBO_ENGINE)) 5.2f else 2.6f
+
         if (!isOverdriveActive) {
             overdriveMeter = (overdriveMeter + 4.5f).coerceAtMost(100f)
             if (overdriveMeter >= 100f) {
                 overdriveTimer = 5.0f
                 audio.playLevelUp()
-                gridRipples.add(GridRipple(playerX, playerY, 320f))
+                addRipple(playerX, playerY, 320f)
                 showBanner("وضع الحمّى الذهبي!", "سرعة إطلاق 2x وذهب مضاعف!", 0xFFF59E0B.toInt(), 2.2f)
             }
         }
 
-        if (wasCrit || e.type == EnemyType.MINI_BOSS || e.type == EnemyType.MEGA_BOSS) {
+        if (wasCrit || e.isBoss) {
             hitStopTimer = 0.025f
         }
 
         audio.playShatter()
-        spawnParticles(e.x, e.y, e.type.color, if (e.type == EnemyType.MEGA_BOSS) 36 else 12, 240f)
-        spawnGibs(e.x, e.y, e.type.color, if (e.type == EnemyType.MEGA_BOSS) 14 else 4)
+        spawnParticles(e.x, e.y, e.type.color, if (e.type == EnemyType.MEGA_BOSS) 28 else 10, 220f)
+        spawnGibs(e.x, e.y, e.type.color, if (e.type == EnemyType.MEGA_BOSS) 10 else 3)
 
         if (lifesteal && Random.nextFloat() < 0.25f) {
             hp = min(maxHp, hp + 4f)
         }
+        if (activeRelics.contains(SpaceRelic.VAMPIRE_FANG) && Random.nextFloat() < 0.30f) {
+            hp = min(maxHp, hp + 3f)
+        }
 
         if (corpseExplosion) {
-            particles.add(Particle(e.x, e.y, 0f, 0f, 110f, 0xFFF59E0B.toInt(), 0.25f, 0.25f, isRing = true))
-            gridRipples.add(GridRipple(e.x, e.y, 160f))
-            for (j in enemies.indices.reversed()) {
-                val other = enemies[j]
-                if (hypot(other.x - e.x, other.y - e.y) <= 110f + other.radius) {
+            addParticle(Particle(e.x, e.y, 0f, 0f, 110f, 0xFFF59E0B.toInt(), 0.25f, 0.25f, isRing = true))
+            addRipple(e.x, e.y, 160f)
+            for (other in enemies) {
+                if (!other.isDead && hypot(other.x - e.x, other.y - e.y) <= 110f + other.radius) {
                     other.hp -= damage * 0.85f
                     other.hitFlash = 0.06f
-                    if (other.hp <= 0f) killEnemy(other, false)
+                    if (other.hp <= 0f) {
+                        other.isDead = true
+                        pendingEnemyKills.add(other)
+                        pendingKillCrit.add(false)
+                    }
                 }
             }
         }
 
-        if (e.type == EnemyType.SPLITTER) {
+        if (e.type == EnemyType.SPLITTER || (e.isElite && e.eliteMod == "منقسم")) {
             for (k in 0 until 3) {
                 val a = (2f * PI.toFloat() / 3f) * k + Random.nextFloat() * 0.5f
                 val shardHp = EnemyType.MINI_SHARD.baseHp * (1f + (wave - 1) * 0.18f)
@@ -1380,9 +2363,18 @@ class GameEngine(
         }
 
         pickups.add(Pickup(e.x, e.y, isGold = false, value = e.type.xpValue))
-        if (e.type == EnemyType.MINI_BOSS || e.type == EnemyType.MEGA_BOSS) {
+        if (e.type == EnemyType.TREASURE_DRONE) {
+            audio.playChest()
+            for (c in 0 until 14) {
+                val ca = Random.nextFloat() * 2f * PI.toFloat()
+                val cr = 20f + Random.nextFloat() * 60f
+                pickups.add(Pickup(e.x + cos(ca) * cr, e.y + sin(ca) * cr, isGold = true, value = 12, magnetized = true))
+            }
+        } else if (e.isElite) {
+            bossChests.add(BossChest(e.x, e.y))
+        } else if (e.isBoss) {
             shakeIntensity = 18f
-            gridRipples.add(GridRipple(e.x, e.y, 420f))
+            addRipple(e.x, e.y, 420f)
             bossChests.add(BossChest(e.x, e.y))
             val coinBurst = if (e.type == EnemyType.MEGA_BOSS) 16 else 9
             for (c in 0 until coinBurst) {
@@ -1391,6 +2383,9 @@ class GameEngine(
                 pickups.add(Pickup(e.x + cos(ca) * cr, e.y + sin(ca) * cr, isGold = true, value = 10))
             }
             hp = min(maxHp, hp + maxHp * 0.25f)
+            if (enemies.none { !it.isDead && it.isBoss } && pendingEnemyKills.none { it.isBoss }) {
+                resolveBossPhase()
+            }
         } else if (Random.nextFloat() < e.type.goldChance) {
             val gVal = if (e.type == EnemyType.TANK) 8 else 3
             pickups.add(Pickup(e.x + 10f, e.y + 8f, isGold = true, value = gVal))
@@ -1417,17 +2412,16 @@ class GameEngine(
     private fun damagePlayer(rawAmount: Float) {
         if (invulnTimer > 0f) return
 
-        // Titan automatic shockwave when hit
         if (playerClass == HeroClass.TITAN) {
-            particles.add(Particle(playerX, playerY, 0f, 0f, 190f, 0xFFA855F7.toInt(), 0.30f, 0.30f, isRing = true))
-            gridRipples.add(GridRipple(playerX, playerY, 220f))
-            for (j in enemies.indices.reversed()) {
-                val e = enemies[j]
+            addParticle(Particle(playerX, playerY, 0f, 0f, 190f, 0xFFA855F7.toInt(), 0.30f, 0.30f, isRing = true))
+            addRipple(playerX, playerY, 220f)
+            for (e in enemies) {
+                if (e.isDead) continue
                 val dx = e.x - playerX
                 val dy = e.y - playerY
                 val d = hypot(dx, dy)
                 if (d in 0.1f..190f) {
-                    damageEnemy(e, damage * 0.9f, false, (dx / d) * 320f, (dy / d) * 320f)
+                    damageEnemy(e, damage * 0.9f, false, (dx / d) * 320f, (dy / d) * 320f, "صدمة العملاق")
                 }
             }
         }
@@ -1436,32 +2430,53 @@ class GameEngine(
             shieldActive = false
             shieldCooldown = 12f
             invulnTimer = 0.55f
-            spawnParticles(playerX, playerY, 0xFF38BDF8.toInt(), 16, 220f)
-            floatingTexts.add(FloatingText(playerX, playerY - 36f, -55f, "درع!", 0xFF38BDF8.toInt(), 0.7f, 0.7f, true))
+            spawnParticles(playerX, playerY, 0xFF38BDF8.toInt(), 12, 200f)
+            addFloatingText(FloatingText(playerX, playerY - 36f, -55f, "درع!", 0xFF38BDF8.toInt(), 0.7f, 0.7f, true))
             audio.playHit()
+
+            // Relic: Chaos Shield (explodes when shield breaks)
+            if (activeRelics.contains(SpaceRelic.CHAOS_SHIELD)) {
+                addParticle(Particle(playerX, playerY, 0f, 0f, 240f, 0xFFC084FC.toInt(), 0.35f, 0.35f, isRing = true))
+                addRipple(playerX, playerY, 260f)
+                for (e in enemies) {
+                    if (!e.isDead && hypot(e.x - playerX, e.y - playerY) <= 240f) {
+                        e.stunTimer = max(e.stunTimer, 1.2f)
+                        damageEnemy(e, damage * 2.5f, true, 0f, 0f, "درع الفوضى")
+                    }
+                }
+            }
             return
         }
 
+        if (isBossPhaseActive) tookDamageDuringBossPhase = true
         val mitigated = max(2f, rawAmount - armor)
         hp -= mitigated
         invulnTimer = 0.45f
         playerHitFlash = 0.10f
+        damageVignetteTimer = 0.38f
         shakeIntensity = max(shakeIntensity, 9f)
         audio.playHurt()
 
         if (hp <= 0f) {
+            if (isDemoMode) {
+                hp = maxHp
+                playerDisplayHp = maxHp
+                invulnTimer = 1.0f
+                return
+            }
             if (reviveAvailable) {
                 reviveAvailable = false
                 hp = maxHp * 0.65f
                 invulnTimer = 2.0f
-                particles.add(Particle(playerX, playerY, 0f, 0f, 260f, 0xFFF59E0B.toInt(), 0.45f, 0.45f, isRing = true))
-                gridRipples.add(GridRipple(playerX, playerY, 340f))
+                addParticle(Particle(playerX, playerY, 0f, 0f, 260f, 0xFFF59E0B.toInt(), 0.45f, 0.45f, isRing = true))
+                addRipple(playerX, playerY, 340f)
                 showBanner("فرصة ثانية!", "تم إنعاش النواة!", 0xFFF59E0B.toInt(), 2.2f)
                 audio.playLevelUp()
             } else {
                 hp = 0f
-                audio.setBossMusicMode(false)
-                val unlocked = upgrades.recordRunEnd(runGold, wave, kills)
+                isBossPhaseActive = false
+                audio.notifyMenuOrRestState(true)
+                val unlocked = upgrades.recordRunEnd(runGold, wave, kills, isBossRushRun, bossesSlainThisRun)
                 onGameOver?.invoke(wave, kills, runGold, unlocked)
             }
         }
@@ -1476,12 +2491,17 @@ class GameEngine(
                 audio.playChest()
                 val jackpot = 75 + wave * 15
                 runGold += jackpot
-                upgrades.addMissionProgress(0, 0, jackpot)
-                val rolled1 = upgrades.rollDraftOptions(activeWeapons, multishot, ownedPassives, evolvedWeapons).firstOrNull()
+                if (!isDemoMode) upgrades.addMissionProgress(0, 0, jackpot)
+                val droppedRelic = if (!isDemoMode && Random.nextFloat() < 0.35f) {
+                    val rel = upgrades.tryDropRandomRelic()
+                    if (rel != null) activeRelics.add(rel)
+                    rel
+                } else null
+                val rolled1 = upgrades.rollDraftOptions(activeWeapons, multishot, ownedPassives, evolvedWeapons, banishedUpgradeIds).firstOrNull()
                 if (rolled1 != null) applyInRunUpgrade(rolled1)
-                val rolled2 = upgrades.rollDraftOptions(activeWeapons, multishot, ownedPassives, evolvedWeapons).firstOrNull()
+                val rolled2 = upgrades.rollDraftOptions(activeWeapons, multishot, ownedPassives, evolvedWeapons, banishedUpgradeIds).firstOrNull()
                 if (rolled2 != null) applyInRunUpgrade(rolled2)
-                onBossChestOpened?.invoke(listOfNotNull(rolled1, rolled2), jackpot)
+                if (!isDemoMode) onBossChestOpened?.invoke(listOfNotNull(rolled1, rolled2), jackpot, droppedRelic)
                 return
             }
         }
@@ -1502,11 +2522,9 @@ class GameEngine(
                     val odBonus = if (isOverdriveActive) 2f else 1f
                     val gained = max(1, (pk.value * goldMult * odBonus).toInt())
                     runGold += gained
-                    upgrades.addMissionProgress(0, 0, gained)
+                    if (!isDemoMode) upgrades.addMissionProgress(0, 0, gained)
                     audio.playCoin()
-                    floatingTexts.add(
-                        FloatingText(playerX, playerY - 30f, -50f, "+$gained 🪙", 0xFFF59E0B.toInt(), 0.55f, 0.55f)
-                    )
+                    addFloatingText(FloatingText(playerX, playerY - 30f, -50f, "+$gained 🪙", 0xFFF59E0B.toInt(), 0.55f, 0.55f))
                 } else {
                     val gainedXp = max(1, (pk.value * xpMult).toInt())
                     xp += gainedXp
@@ -1524,8 +2542,12 @@ class GameEngine(
     }
 
     private fun triggerLevelUpDraft() {
+        val cards = upgrades.rollDraftOptions(activeWeapons, multishot, ownedPassives, evolvedWeapons, banishedUpgradeIds)
+        if (isDemoMode) {
+            cards.firstOrNull()?.let { applyInRunUpgrade(it) }
+            return
+        }
         audio.playLevelUp()
-        val cards = upgrades.rollDraftOptions(activeWeapons, multishot, ownedPassives, evolvedWeapons)
         onLevelUpNeeded?.invoke(cards)
     }
 
@@ -1563,6 +2585,10 @@ class GameEngine(
             gridRipples[i].life -= dt
             if (gridRipples[i].life <= 0f) gridRipples.removeAt(i)
         }
+        for (i in scorchDecals.indices.reversed()) {
+            scorchDecals[i].life -= dt
+            if (scorchDecals[i].life <= 0f) scorchDecals.removeAt(i)
+        }
         for (i in floatingTexts.indices.reversed()) {
             val ft = floatingTexts[i]
             ft.life -= dt
@@ -1579,17 +2605,38 @@ class GameEngine(
         }
     }
 
+    private fun addParticle(pt: Particle) {
+        if (particles.size >= MAX_PARTICLES) particles.removeAt(0)
+        particles.add(pt)
+    }
+
+    private fun addRipple(x: Float, y: Float, maxR: Float) {
+        if (gridRipples.size >= 10) gridRipples.removeAt(0)
+        gridRipples.add(GridRipple(x, y, maxR))
+    }
+
+    private fun addScorch(x: Float, y: Float, radius: Float, color: Int) {
+        if (scorchDecals.size >= MAX_SCORCHES) scorchDecals.removeAt(0)
+        scorchDecals.add(ScorchDecal(x, y, radius, color))
+    }
+
+    private fun addFloatingText(ft: FloatingText) {
+        if (floatingTexts.size >= MAX_FLOATING_TEXTS) floatingTexts.removeAt(0)
+        floatingTexts.add(ft)
+    }
+
     private fun spawnParticles(x: Float, y: Float, color: Int, count: Int, maxSpeed: Float) {
         for (i in 0 until count) {
             val a = Random.nextFloat() * 2f * PI.toFloat()
             val spd = 40f + Random.nextFloat() * maxSpeed
             val life = 0.25f + Random.nextFloat() * 0.30f
-            particles.add(Particle(x, y, cos(a) * spd, sin(a) * spd, 4f + Random.nextFloat() * 5f, color, life, life))
+            addParticle(Particle(x, y, cos(a) * spd, sin(a) * spd, 4f + Random.nextFloat() * 5f, color, life, life))
         }
     }
 
     private fun spawnGibs(x: Float, y: Float, color: Int, count: Int) {
         for (i in 0 until count) {
+            if (debrisGibs.size >= MAX_GIBS) debrisGibs.removeAt(0)
             val a = Random.nextFloat() * 2f * PI.toFloat()
             val spd = 70f + Random.nextFloat() * 190f
             val life = 0.40f + Random.nextFloat() * 0.35f

@@ -2,28 +2,37 @@ package com.unexus.voidcore.game
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
+import android.media.MediaPlayer
 import android.media.SoundPool
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import com.unexus.voidcore.R
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Synthesizes 16-bit PCM sound effects and seamless looping dark-synth background pulses
- * in memory at startup. Zero external audio assets required.
+ * Procedural 16-bit PCM SFX synthesizer + 3-track OGG MediaPlayer dynamic music controller
+ * with smooth 600ms crossfading and 40% modal volume ducking.
  */
 class ProceduralAudio(private val context: Context) {
+
+    enum class BgmState {
+        REST_OR_MENU,
+        COMBAT,
+        BOSS
+    }
 
     companion object {
         private const val SAMPLE_RATE = 22050
@@ -31,6 +40,8 @@ class ProceduralAudio(private val context: Context) {
         private const val KEY_MUTED = "audio_muted"
         private const val KEY_HAPTICS = "haptics_enabled"
         private const val KEY_MUSIC = "music_enabled"
+        private const val BASE_BGM_VOL = 0.68f
+        private const val CROSSFADE_SEC = 0.60f
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -40,6 +51,7 @@ class ProceduralAudio(private val context: Context) {
         private set
     var isMusicEnabled: Boolean = prefs.getBoolean(KEY_MUSIC, true)
         private set
+    var suppressSfx: Boolean = false
 
     private val soundPool: SoundPool
     private var sfxShoot = 0
@@ -56,16 +68,34 @@ class ProceduralAudio(private val context: Context) {
     private var sfxDash = 0
     private var sfxChest = 0
 
-    private var calmMusicTrack: AudioTrack? = null
-    private var bossMusicTrack: AudioTrack? = null
-    private var isBossMusicActive = false
+    // 3-Track Dynamic OGG MediaPlayers (Menu/Rest, Combat, Boss Phase)
+    private var restPlayer: MediaPlayer? = null
+    private var combatPlayer: MediaPlayer? = null
+    private var bossPlayer: MediaPlayer? = null
+
+    private var volRest = 0f
+    private var volCombat = 0f
+    private var volBoss = 0f
+
     private var isMusicPlaying = false
+    private var isDucked = false
+
+    var currentBgmState: BgmState = BgmState.REST_OR_MENU
+        private set
+
+    var onBossPhaseStart: (() -> Unit)? = null
+    var onBossPhaseEnd: (() -> Unit)? = null
+    var onMenuOrRestState: ((Boolean) -> Unit)? = null
 
     private var coinCombo = 0
     private var lastCoinTimeMs = 0L
     private var lastShootTimeMs = 0L
     private var lastHitTimeMs = 0L
     private var lastXpTimeMs = 0L
+    private var lastShatterTimeMs = 0L
+    private var lastNovaTimeMs = 0L
+    private var lastRailgunTimeMs = 0L
+    private var lastHapticTimeMs = 0L
 
     @Suppress("DEPRECATION")
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -85,20 +115,37 @@ class ProceduralAudio(private val context: Context) {
             .build()
 
         synthesizeAll()
-        initMusicLoops()
+        initMusicPlayers()
+    }
+
+    private fun initMusicPlayers() {
+        restPlayer = createLoopPlayer(R.raw.bgm_rest)
+        combatPlayer = createLoopPlayer(R.raw.bgm_combat)
+        bossPlayer = createLoopPlayer(R.raw.bgm_boss)
+    }
+
+    private fun createLoopPlayer(resId: Int): MediaPlayer? {
+        return try {
+            MediaPlayer.create(context, resId)?.apply {
+                isLooping = true
+                setVolume(0f, 0f)
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun toggleMute(): Boolean {
         isMuted = !isMuted
         prefs.edit().putBoolean(KEY_MUTED, isMuted).apply()
-        syncMusicPlayback()
+        if (isMuted) applyImmediateSilence()
         return isMuted
     }
 
     fun toggleMusic(): Boolean {
         isMusicEnabled = !isMusicEnabled
         prefs.edit().putBoolean(KEY_MUSIC, isMusicEnabled).apply()
-        syncMusicPlayback()
+        if (!isMusicEnabled) applyImmediateSilence()
         return isMusicEnabled
     }
 
@@ -109,116 +156,99 @@ class ProceduralAudio(private val context: Context) {
         return isHapticsEnabled
     }
 
+    fun setMusicDucked(ducked: Boolean) {
+        isDucked = ducked
+    }
+
     fun startMusic() {
         isMusicPlaying = true
-        syncMusicPlayback()
+        updateMusic(0.05f)
     }
 
     fun pauseMusic() {
         isMusicPlaying = false
         try {
-            calmMusicTrack?.pause()
-            bossMusicTrack?.pause()
+            if (restPlayer?.isPlaying == true) restPlayer?.pause()
+            if (combatPlayer?.isPlaying == true) combatPlayer?.pause()
+            if (bossPlayer?.isPlaying == true) bossPlayer?.pause()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun applyImmediateSilence() {
+        volRest = 0f
+        volCombat = 0f
+        volBoss = 0f
+        try {
+            restPlayer?.setVolume(0f, 0f)
+            combatPlayer?.setVolume(0f, 0f)
+            bossPlayer?.setVolume(0f, 0f)
+            if (restPlayer?.isPlaying == true) restPlayer?.pause()
+            if (combatPlayer?.isPlaying == true) combatPlayer?.pause()
+            if (bossPlayer?.isPlaying == true) bossPlayer?.pause()
         } catch (_: Exception) {
         }
     }
 
     fun setBossMusicMode(bossActive: Boolean) {
-        if (isBossMusicActive == bossActive) return
-        isBossMusicActive = bossActive
-        syncMusicPlayback()
+        if (bossActive && currentBgmState != BgmState.BOSS) {
+            currentBgmState = BgmState.BOSS
+        } else if (!bossActive && currentBgmState == BgmState.BOSS) {
+            currentBgmState = BgmState.COMBAT
+        }
     }
 
-    private fun syncMusicPlayback() {
+    fun notifyBossPhaseStart() {
+        currentBgmState = BgmState.BOSS
+        onBossPhaseStart?.invoke()
+    }
+
+    fun notifyBossPhaseEnd() {
+        currentBgmState = BgmState.COMBAT
+        onBossPhaseEnd?.invoke()
+    }
+
+    fun notifyMenuOrRestState(inMenuOrRest: Boolean) {
+        currentBgmState = if (inMenuOrRest) BgmState.REST_OR_MENU else BgmState.COMBAT
+        onMenuOrRestState?.invoke(inMenuOrRest)
+    }
+
+    /**
+     * Smooth 600ms crossfade & 40% modal ducking tick called from GameView's 60 FPS loop.
+     */
+    fun updateMusic(dt: Float) {
+        if (!isMusicPlaying || isMuted || !isMusicEnabled) {
+            return
+        }
+        val activeTarget = BASE_BGM_VOL * (if (isDucked) 0.60f else 1.0f)
+        val tRest = if (currentBgmState == BgmState.REST_OR_MENU) activeTarget else 0f
+        val tCombat = if (currentBgmState == BgmState.COMBAT) activeTarget else 0f
+        val tBoss = if (currentBgmState == BgmState.BOSS) activeTarget else 0f
+
+        val step = (BASE_BGM_VOL / CROSSFADE_SEC) * dt.coerceIn(0.001f, 0.1f)
+        volRest = approachVolume(restPlayer, volRest, tRest, step)
+        volCombat = approachVolume(combatPlayer, volCombat, tCombat, step)
+        volBoss = approachVolume(bossPlayer, volBoss, tBoss, step)
+    }
+
+    private fun approachVolume(player: MediaPlayer?, current: Float, target: Float, step: Float): Float {
+        val mp = player ?: return 0f
+        val next = when {
+            abs(target - current) <= step -> target
+            target > current -> min(target, current + step)
+            else -> max(target, current - step)
+        }
         try {
-            if (!isMusicPlaying || isMuted || !isMusicEnabled) {
-                calmMusicTrack?.pause()
-                bossMusicTrack?.pause()
-                return
+            if (target > 0f && !mp.isPlaying) {
+                mp.start()
             }
-            if (isBossMusicActive) {
-                calmMusicTrack?.pause()
-                bossMusicTrack?.play()
-            } else {
-                bossMusicTrack?.pause()
-                calmMusicTrack?.play()
+            mp.setVolume(next, next)
+            if (target == 0f && next <= 0.002f && mp.isPlaying) {
+                mp.pause()
             }
         } catch (_: Exception) {
         }
-    }
-
-    private fun initMusicLoops() {
-        calmMusicTrack = createStaticLoopTrack(synthPulseLoop(bpm = 108f, bars = 2, intensity = 0.22f))
-        bossMusicTrack = createStaticLoopTrack(synthPulseLoop(bpm = 148f, bars = 2, intensity = 0.30f))
-    }
-
-    private fun createStaticLoopTrack(samples: ShortArray): AudioTrack? {
-        return try {
-            val byteSize = samples.size * 2
-            val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_GAME)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build()
-            val format = AudioFormat.Builder()
-                .setSampleRate(SAMPLE_RATE)
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                .build()
-            val track = AudioTrack.Builder()
-                .setAudioAttributes(attrs)
-                .setAudioFormat(format)
-                .setBufferSizeInBytes(byteSize)
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .build()
-            track.write(samples, 0, samples.size)
-            track.setLoopPoints(0, samples.size, -1)
-            track
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun synthPulseLoop(bpm: Float, bars: Int, intensity: Float): ShortArray {
-        val beatsPerBar = 4
-        val totalBeats = bars * beatsPerBar
-        val beatSec = 60f / bpm
-        val totalSec = totalBeats * beatSec
-        val totalSamples = (SAMPLE_RATE * totalSec).toInt()
-        val out = ShortArray(totalSamples)
-
-        // Dark minor bass progression (C2, G1, Ab1, Bb1)
-        val rootNotes = floatArrayOf(65.41f, 49.00f, 51.91f, 58.27f)
-        val stepsPerBeat = 2 // 8th-note synthwave pulse
-        val stepSamples = (SAMPLE_RATE * (beatSec / stepsPerBeat)).toInt().coerceAtLeast(1)
-
-        var phase = 0.0
-        var subPhase = 0.0
-        for (i in 0 until totalSamples) {
-            val stepIdx = i / stepSamples
-            val stepPos = (i % stepSamples).toFloat() / stepSamples
-            val barIdx = (stepIdx / (beatsPerBar * stepsPerBeat)) % rootNotes.size
-            val baseFreq = rootNotes[barIdx]
-            val freq = if (stepIdx % 2 == 1 && intensity > 0.25f) baseFreq * 2f else baseFreq
-
-            phase += 2.0 * PI * freq / SAMPLE_RATE
-            subPhase += 2.0 * PI * (freq * 0.5) / SAMPLE_RATE
-
-            // Pluck envelope per 8th note
-            val env = exp(-stepPos * 4.5f) * (1f - stepPos * 0.2f)
-            val sawApprox = (sin(phase) + 0.45 * sin(phase * 2.0) + 0.22 * sin(phase * 3.0)).toFloat()
-            val sub = sin(subPhase).toFloat() * 0.6f
-
-            // Subtle kick on beat 0 and 2
-            val isBeatStart = (stepIdx % stepsPerBeat == 0) && ((stepIdx / stepsPerBeat) % 2 == 0)
-            val kick = if (isBeatStart && stepPos < 0.35f) {
-                val kt = stepPos / 0.35f
-                sin(2.0 * PI * (110.0 - 70.0 * kt) * (i.toDouble() / SAMPLE_RATE)).toFloat() * (1f - kt).pow(2f) * 0.55f
-            } else 0f
-
-            val sample = ((sawApprox * 0.55f + sub) * env + kick) * intensity * 32767f
-            out[i] = sample.toInt().coerceIn(-32767, 32767).toShort()
-        }
-        return out
+        return next
     }
 
     private fun synthesizeAll() {
@@ -349,79 +379,91 @@ class ProceduralAudio(private val context: Context) {
         return out
     }
 
+    private fun safePlay(soundId: Int, vol: Float, priority: Int, rate: Float = 1.0f) {
+        if (isMuted || suppressSfx || soundId == 0) return
+        try {
+            soundPool.play(soundId, vol, vol, priority, 0, rate)
+        } catch (_: Exception) {
+        }
+    }
+
     fun playShoot() {
-        if (isMuted || sfxShoot == 0) return
         val now = System.currentTimeMillis()
-        if (now - lastShootTimeMs < 45L) return
+        if (now - lastShootTimeMs < 50L) return
         lastShootTimeMs = now
-        soundPool.play(sfxShoot, 0.50f, 0.50f, 1, 0, 0.92f + Random.nextFloat() * 0.16f)
+        safePlay(sfxShoot, 0.50f, 1, 0.92f + Random.nextFloat() * 0.16f)
     }
 
     fun playHit() {
-        if (isMuted || sfxHit == 0) return
         val now = System.currentTimeMillis()
-        if (now - lastHitTimeMs < 40L) return
+        if (now - lastHitTimeMs < 50L) return
         lastHitTimeMs = now
-        soundPool.play(sfxHit, 0.42f, 0.42f, 1, 0, 0.95f + Random.nextFloat() * 0.12f)
+        safePlay(sfxHit, 0.42f, 1, 0.95f + Random.nextFloat() * 0.12f)
     }
 
     fun playShatter() {
-        if (isMuted || sfxShatter == 0) return
-        soundPool.play(sfxShatter, 0.62f, 0.62f, 2, 0, 0.88f + Random.nextFloat() * 0.24f)
+        val now = System.currentTimeMillis()
+        if (now - lastShatterTimeMs < 50L) return
+        lastShatterTimeMs = now
+        safePlay(sfxShatter, 0.62f, 2, 0.88f + Random.nextFloat() * 0.24f)
     }
 
     fun playCoin() {
-        if (isMuted || sfxCoin == 0) return
         val now = System.currentTimeMillis()
         coinCombo = if (now - lastCoinTimeMs < 900L) (coinCombo + 1).coerceAtMost(14) else 0
         lastCoinTimeMs = now
         val pitch = (1.0f + coinCombo * 0.042f).coerceAtMost(1.65f)
-        soundPool.play(sfxCoin, 0.70f, 0.70f, 2, 0, pitch)
+        safePlay(sfxCoin, 0.70f, 2, pitch)
     }
 
     fun playXp() {
-        if (isMuted || sfxXp == 0) return
         val now = System.currentTimeMillis()
-        if (now - lastXpTimeMs < 35L) return
+        if (now - lastXpTimeMs < 50L) return
         lastXpTimeMs = now
-        soundPool.play(sfxXp, 0.36f, 0.36f, 1, 0, 0.95f + Random.nextFloat() * 0.15f)
+        safePlay(sfxXp, 0.36f, 1, 0.95f + Random.nextFloat() * 0.15f)
     }
 
     fun playLevelUp() {
-        if (!isMuted && sfxLevelUp != 0) soundPool.play(sfxLevelUp, 0.88f, 0.88f, 3, 0, 1.0f)
+        safePlay(sfxLevelUp, 0.88f, 3)
         hapticLevelUp()
     }
 
     fun playBossSiren() {
-        if (!isMuted && sfxBoss != 0) soundPool.play(sfxBoss, 0.90f, 0.90f, 4, 0, 1.0f)
+        safePlay(sfxBoss, 0.90f, 4)
         hapticBoss()
     }
 
     fun playUnlock() {
-        if (!isMuted && sfxUnlock != 0) soundPool.play(sfxUnlock, 0.90f, 0.90f, 4, 0, 1.0f)
+        safePlay(sfxUnlock, 0.90f, 4)
         hapticLevelUp()
     }
 
     fun playHurt() {
-        if (!isMuted && sfxHurt != 0) soundPool.play(sfxHurt, 0.85f, 0.85f, 3, 0, 1.0f)
+        safePlay(sfxHurt, 0.85f, 3)
         hapticHurt()
     }
 
     fun playNova() {
-        if (!isMuted && sfxNova != 0) soundPool.play(sfxNova, 0.78f, 0.78f, 2, 0, 1.0f)
+        val now = System.currentTimeMillis()
+        if (now - lastNovaTimeMs < 60L) return
+        lastNovaTimeMs = now
+        safePlay(sfxNova, 0.78f, 2)
     }
 
     fun playRailgun() {
-        if (!isMuted && sfxRailgun != 0) soundPool.play(sfxRailgun, 0.72f, 0.72f, 2, 0, 0.96f + Random.nextFloat() * 0.08f)
+        val now = System.currentTimeMillis()
+        if (now - lastRailgunTimeMs < 60L) return
+        lastRailgunTimeMs = now
+        safePlay(sfxRailgun, 0.72f, 2, 0.96f + Random.nextFloat() * 0.08f)
     }
 
     fun playDash() {
-        if (!isMuted && sfxDash != 0) soundPool.play(sfxDash, 0.75f, 0.75f, 3, 0, 1.0f)
+        safePlay(sfxDash, 0.75f, 3)
         hapticTick()
     }
 
     fun playChest() {
-        if (!isMuted && sfxChest != 0) soundPool.play(sfxChest, 0.92f, 0.92f, 4, 0, 1.0f)
+        safePlay(sfxChest, 0.92f, 4)
         hapticLevelUp()
     }
 
@@ -433,24 +475,33 @@ class ProceduralAudio(private val context: Context) {
 
     @Suppress("DEPRECATION")
     private fun pulse(durationMs: Long, amplitude: Int) {
-        if (!isHapticsEnabled) return
-        val v = vibrator ?: return
-        if (!v.hasVibrator()) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            v.vibrate(VibrationEffect.createOneShot(durationMs, amplitude.coerceIn(1, 255)))
-        } else {
-            v.vibrate(durationMs)
+        if (!isHapticsEnabled || suppressSfx) return
+        val now = System.currentTimeMillis()
+        if (now - lastHapticTimeMs < 50L) return
+        lastHapticTimeMs = now
+        try {
+            val v = vibrator ?: return
+            if (!v.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                v.vibrate(VibrationEffect.createOneShot(durationMs, amplitude.coerceIn(1, 255)))
+            } else {
+                v.vibrate(durationMs)
+            }
+        } catch (_: Exception) {
         }
     }
 
     fun release() {
         soundPool.release()
-        try {
-            calmMusicTrack?.stop()
-            calmMusicTrack?.release()
-            bossMusicTrack?.stop()
-            bossMusicTrack?.release()
-        } catch (_: Exception) {
+        listOf(restPlayer, combatPlayer, bossPlayer).forEach { mp ->
+            try {
+                mp?.stop()
+                mp?.release()
+            } catch (_: Exception) {
+            }
         }
+        restPlayer = null
+        combatPlayer = null
+        bossPlayer = null
     }
 }

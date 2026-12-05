@@ -3,6 +3,7 @@ package com.unexus.voidcore.game
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Calendar
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -11,6 +12,32 @@ enum class Rarity(val titleAr: String, val color: Int) {
     COMMON("عادي", 0xFF06B6D4.toInt()),
     RARE("نادر", 0xFFA855F7.toInt()),
     LEGENDARY("أسطوري", 0xFFF59E0B.toInt())
+}
+
+enum class DifficultyTier(
+    val id: String,
+    val nameAr: String,
+    val rewardMult: Float,
+    val enemyHpMult: Float,
+    val eliteChanceBonus: Float,
+    val color: Int
+) {
+    NORMAL("normal", "عادي", 1.0f, 1.0f, 0f, 0xFF06B6D4.toInt()),
+    HARD("hard", "صعب (+50%)", 1.5f, 1.45f, 0.08f, 0xFFF59E0B.toInt()),
+    NIGHTMARE("nightmare", "كابوس (+120%)", 2.2f, 2.15f, 0.16f, 0xFFEF4444.toInt())
+}
+
+enum class ShipSkin(
+    val id: String,
+    val nameAr: String,
+    val primaryColor: Int,
+    val trailColor: Int,
+    val cost: Int
+) {
+    CYAN_PLASMA("cyan", "بلازما سماوية", 0xFF06B6D4.toInt(), 0xFF22D3EE.toInt(), 0),
+    SOLAR_GOLD("gold", "ذهب شمسي", 0xFFF59E0B.toInt(), 0xFFFEF08A.toInt(), 350),
+    CRIMSON_VOID("crimson", "فراغ قرمزي", 0xFFEF4444.toInt(), 0xFFFDA4AF.toInt(), 550),
+    EMERALD_MATRIX("emerald", "ماتريكس زمردي", 0xFF10B981.toInt(), 0xFF6EE7B7.toInt(), 750)
 }
 
 enum class HeroClass(
@@ -37,6 +64,14 @@ enum class HeroClass(
         450,
         0xFF38BDF8.toInt()
     ),
+    VALKYRIE(
+        "valkyrie",
+        "فالكيري",
+        "درونان مساندان تلقائياً + تجدد صحة مستمر (+3/ث)",
+        7,
+        650,
+        0xFF10B981.toInt()
+    ),
     TITAN(
         "titan",
         "العملاق",
@@ -44,7 +79,55 @@ enum class HeroClass(
         10,
         900,
         0xFFA855F7.toInt()
+    ),
+    NOVA(
+        "nova",
+        "نوفا",
+        "طلقات بلازما متفجرة + مسار ناري حارق عند الاندفاع",
+        12,
+        1200,
+        0xFFFB923C.toInt()
     )
+}
+
+enum class SpaceRelic(
+    val id: String,
+    val nameAr: String,
+    val descAr: String,
+    val cost: Int,
+    val color: Int
+) {
+    VAMPIRE_FANG("relic_vamp", "ناب مصاص الدماء", "فرصة سرقة حياة إضافية عند القتل (+3 صحة)", 400, 0xFFEF4444.toInt()),
+    CHRONO_DILATOR("relic_slowmo", "مُبطّئ الزمن", "يبطئ الأعداء القريبين عند انخفاض صحتك تحت 35%", 450, 0xFF38BDF8.toInt()),
+    ECHO_CORE("relic_echo", "نواة الصدى", "فرصة 20% لإطلاق مقذوف مزدوج إضافي مجاناً", 550, 0xFFA855F7.toInt()),
+    BERSERK_CHIP("relic_rage", "شريحة الغضب", "+40% ضرر عندما تقل صحتك عن 40%", 500, 0xFFFB923C.toInt()),
+    QUANTUM_MAGNET("relic_qmag", "مغناطيس الكم", "يجذب كل عملات الذهب في الساحة كل 6 ثوانٍ", 480, 0xFF06B6D4.toInt()),
+    CHAOS_SHIELD("relic_chaos", "درع الفوضى", "انفجار صاعق واسع عند انكسار الدرع الطاقي", 520, 0xFFC084FC.toInt()),
+    COMBO_ENGINE("relic_combo", "محرك الكومبو", "مدة بقاء عداد الكومبو أطول بمرتين (2x)", 420, 0xFFFACC15.toInt()),
+    FORTUNE_RING("relic_luck", "خاتم الحظ", "+25% احتمالية ظهور البطاقات الأسطورية", 600, 0xFF10B981.toInt())
+}
+
+enum class Achievement(
+    val id: String,
+    val titleAr: String,
+    val descAr: String,
+    val rewardGold: Int
+) {
+    FIRST_BLOOD("ach_50k", "أول شرارة", "اهزم 50 عدواً إجمالاً", 80),
+    SLAYER_500("ach_500k", "صائد الفويد", "اهزم 500 عدو إجمالاً", 200),
+    FIRST_BOSS("ach_boss1", "قاهر الزعيم", "اهزم أول زعيم في الساحة", 150),
+    WAVE_10("ach_w10", "صمود الموجة 10", "ابقَ حياً حتى الموجة 10", 180),
+    WAVE_15("ach_w15", "سيد البقاء", "ابقَ حياً حتى الموجة 15", 300),
+    COMBO_25("ach_c25", "سلسلة نارية", "حقق كومبو x25 في جولة", 140),
+    COMBO_50("ach_c50", "إعصار الدمار", "حقق كومبو x50 في جولة", 280),
+    FIRST_EVO("ach_evo", "التطور الأسطوري", "طوّر سلاحاً أسطورياً لأول مرة", 220),
+    FLAWLESS_BOSS("ach_flawless", "مواجهة مثالية", "اهزم زعيماً دون تلقي أي ضرر", 320),
+    RELIC_HUNTER("ach_relic3", "جامع الآثار", "افتح 3 آثار فضائية", 200),
+    GOLD_HOARDER("ach_gold1k", "خزينة الذهب", "اجمع 1000 ذهب في جولة واحدة", 250),
+    BOSS_RUSH_3("ach_rush3", "بطل الزعماء", "اهزم 3 زعماء في تحدي الزعماء", 350),
+    NIGHTMARE_8("ach_nm8", "عابر الكابوس", "ابلغ الموجة 8 في صعوبة كابوس", 300),
+    BARREL_10("ach_bar10", "خبير المتفجرات", "فجّر 10 براميل بلازما", 120),
+    ARSENAL_4("ach_wep4", "ترسانة متكاملة", "افتح 4 أسلحة سرية", 240)
 }
 
 enum class MysteryWeapon(
@@ -102,6 +185,30 @@ enum class MysteryWeapon(
         12,
         3600,
         0xFF10B981.toInt()
+    ),
+    GRAVITY_SINGULARITY(
+        "singularity",
+        "الثقب الأسود",
+        "يجذب الأعداء نحو المركز ويسحقهم بجاذبية فائقة",
+        14,
+        4500,
+        0xFFC084FC.toInt()
+    ),
+    METEOR_BARRAGE(
+        "meteor",
+        "النيازك الحارقة",
+        "يمطر نيازك متفجرة فوق تجمعات الأعداء",
+        16,
+        5500,
+        0xFFFB923C.toInt()
+    ),
+    REFLECTOR_AEGIS(
+        "reflector",
+        "الدرع العاكس",
+        "يعكس طلقات الأعداء نحوهم بضرر 3 أضعاف",
+        18,
+        6500,
+        0xFF38BDF8.toInt()
     )
 }
 
@@ -132,6 +239,27 @@ enum class WeaponEvolution(
         "pierce_up",
         "شعاع الفويد",
         "تطور أسطوري: شعاع بلازما عريض يبيد صفوف الأعداء"
+    ),
+    SUPERNOVA(
+        "evo_supernova",
+        MysteryWeapon.GRAVITY_SINGULARITY,
+        "magnet_up",
+        "المستعر الأعظم",
+        "تطور أسطوري: ثقب أسود عملاق ينفجر كل 3 ثوانٍ"
+    ),
+    ARMAGEDDON(
+        "evo_armageddon",
+        MysteryWeapon.METEOR_BARRAGE,
+        "dmg_up",
+        "نهاية العالم",
+        "تطور أسطوري: عاصفة نيازك مستمرة تحرق الساحة"
+    ),
+    IMMORTAL_BASTION(
+        "evo_bastion",
+        MysteryWeapon.REFLECTOR_AEGIS,
+        "shield_regen",
+        "الحصن المنيع",
+        "تطور أسطوري: حاجز عاكس 360° مع نبضة شفاء دورية"
     )
 }
 
@@ -154,6 +282,7 @@ enum class ArmoryUpgrade(
     CRIT_MULT("crit_m", "مضاعف الحرجة", "+20% ضرر الضربة الحرجة", 8, 65, 1.50, "+20%"),
     GOLD_MULT("gold_m", "مضاعف الذهب", "+15% ذهب من كل جولة", 8, 70, 1.55, "+15%"),
     XP_MULT("xp_m", "مضاعف الخبرة", "+12% خبرة مكتسبة", 8, 50, 1.46, "+12%"),
+    COMPANION_DRONE("drone", "الدرون المساعد", "درون يجمع الجواهر ويطلق طلقات مساندة", 3, 240, 2.0, "+1 مستوى"),
     START_LEVEL("start_lvl", "مستوى البداية", "ابدأ الجولة ببطاقة ترقية إضافية", 3, 180, 2.20, "+1 مستوى"),
     SECOND_CHANCE("revive", "فرصة ثانية", "إنعاش تلقائي مرة واحدة في الجولة", 1, 600, 1.0, "إنعاش 1x");
 
@@ -174,7 +303,7 @@ data class InRunUpgrade(
 )
 
 data class QuickMission(
-    val type: Int, // 0=kills, 1=dashes, 2=gold
+    val type: Int,
     var progress: Int,
     var target: Int,
     var rewardGold: Int,
@@ -188,11 +317,19 @@ data class QuickMission(
     }
 }
 
+data class DailyChallenge(
+    val dayKey: String,
+    val modifierIndex: Int,
+    val titleAr: String,
+    val rewardGold: Int
+)
+
 class UpgradeSystem(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "void_core_save_v1"
         private const val KEY_JSON = "save_json"
+        const val MAX_EQUIPPED_RELICS = 3
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -203,15 +340,32 @@ class UpgradeSystem(context: Context) {
         private set
     var bestKills: Int = 0
         private set
+    var bestBossRushKills: Int = 0
+        private set
     var totalRuns: Int = 0
+        private set
+    var totalLifetimeKills: Int = 0
+        private set
+    var totalBarrelsExploded: Int = 0
         private set
 
     var selectedClass: HeroClass = HeroClass.VANGUARD
+        private set
+    var selectedDifficulty: DifficultyTier = DifficultyTier.NORMAL
+        private set
+    var selectedSkin: ShipSkin = ShipSkin.CYAN_PLASMA
         private set
 
     private val armoryLevels = mutableMapOf<String, Int>()
     private val unlockedWeapons = mutableSetOf<String>()
     private val unlockedClasses = mutableSetOf(HeroClass.VANGUARD.id)
+    private val unlockedSkins = mutableSetOf(ShipSkin.CYAN_PLASMA.id)
+    private val unlockedRelics = mutableSetOf<String>()
+    val equippedRelics = mutableListOf<SpaceRelic>()
+    private val unlockedAchievements = mutableSetOf<String>()
+    private val bestiaryKills = mutableMapOf<String, Int>()
+
+    private var completedDailyKey: String = ""
     val missions = mutableListOf<QuickMission>()
 
     init {
@@ -223,9 +377,130 @@ class UpgradeSystem(context: Context) {
         }
     }
 
+    fun getDailyChallenge(): DailyChallenge {
+        val cal = Calendar.getInstance()
+        val year = cal.get(Calendar.YEAR)
+        val day = cal.get(Calendar.DAY_OF_YEAR)
+        val key = "$year-$day"
+        val mod = (year * 31 + day) % 3
+        val title = when (mod) {
+            0 -> "سرعة إطلاق 2x + أعداء متفجرون"
+            1 -> "موجات مكثفة + ذهب مضاعف 2x"
+            else -> "فوضى المندفعين + حرجة +25%"
+        }
+        return DailyChallenge(key, mod, title, 500)
+    }
+
+    fun isDailyCompleted(): Boolean = completedDailyKey == getDailyChallenge().dayKey
+
+    fun completeDailyChallenge(): Int {
+        val dc = getDailyChallenge()
+        if (completedDailyKey == dc.dayKey) return 0
+        completedDailyKey = dc.dayKey
+        gold += dc.rewardGold
+        save()
+        return dc.rewardGold
+    }
+
+    fun spendGold(amount: Int): Boolean {
+        if (gold < amount) return false
+        gold -= amount
+        save()
+        return true
+    }
+
     fun getArmoryLevel(upgrade: ArmoryUpgrade): Int = armoryLevels[upgrade.id] ?: 0
     fun isWeaponUnlocked(weapon: MysteryWeapon): Boolean = unlockedWeapons.contains(weapon.id)
     fun isClassUnlocked(hc: HeroClass): Boolean = unlockedClasses.contains(hc.id)
+    fun isSkinUnlocked(skin: ShipSkin): Boolean = unlockedSkins.contains(skin.id)
+    fun isRelicUnlocked(relic: SpaceRelic): Boolean = unlockedRelics.contains(relic.id)
+    fun isRelicEquipped(relic: SpaceRelic): Boolean = equippedRelics.contains(relic)
+    fun isAchievementUnlocked(ach: Achievement): Boolean = unlockedAchievements.contains(ach.id)
+    fun unlockedAchievementCount(): Int = unlockedAchievements.size
+    fun globalAchievementBonus(): Float = 1f + unlockedAchievements.size * 0.02f
+    fun getBestiaryKills(type: EnemyType): Int = bestiaryKills[type.name] ?: 0
+
+    fun recordEnemyKill(type: EnemyType): List<Achievement> {
+        totalLifetimeKills++
+        bestiaryKills[type.name] = (bestiaryKills[type.name] ?: 0) + 1
+        val newly = mutableListOf<Achievement>()
+        if (totalLifetimeKills >= 50) tryUnlockAchievement(Achievement.FIRST_BLOOD)?.let { newly.add(it) }
+        if (totalLifetimeKills >= 500) tryUnlockAchievement(Achievement.SLAYER_500)?.let { newly.add(it) }
+        if (type == EnemyType.MINI_BOSS || type == EnemyType.MEGA_BOSS) {
+            tryUnlockAchievement(Achievement.FIRST_BOSS)?.let { newly.add(it) }
+        }
+        return newly
+    }
+
+    fun recordBarrelExplosion(): Achievement? {
+        totalBarrelsExploded++
+        if (totalBarrelsExploded >= 10) {
+            return tryUnlockAchievement(Achievement.BARREL_10)
+        }
+        return null
+    }
+
+    fun tryUnlockAchievement(ach: Achievement): Achievement? {
+        if (unlockedAchievements.contains(ach.id)) return null
+        unlockedAchievements.add(ach.id)
+        gold += ach.rewardGold
+        save()
+        return ach
+    }
+
+    fun tryDropRandomRelic(): SpaceRelic? {
+        val locked = SpaceRelic.entries.filter { !unlockedRelics.contains(it.id) }
+        if (locked.isEmpty()) return null
+        val picked = locked[Random.nextInt(locked.size)]
+        unlockedRelics.add(picked.id)
+        if (equippedRelics.size < MAX_EQUIPPED_RELICS && !equippedRelics.contains(picked)) {
+            equippedRelics.add(picked)
+        }
+        if (unlockedRelics.size >= 3) {
+            tryUnlockAchievement(Achievement.RELIC_HUNTER)
+        }
+        save()
+        return picked
+    }
+
+    fun toggleOrBuyRelic(relic: SpaceRelic): Boolean {
+        if (!isRelicUnlocked(relic)) {
+            if (gold < relic.cost) return false
+            gold -= relic.cost
+            unlockedRelics.add(relic.id)
+            if (equippedRelics.size < MAX_EQUIPPED_RELICS) {
+                equippedRelics.add(relic)
+            }
+            if (unlockedRelics.size >= 3) {
+                tryUnlockAchievement(Achievement.RELIC_HUNTER)
+            }
+            save()
+            return true
+        }
+        if (equippedRelics.contains(relic)) {
+            equippedRelics.remove(relic)
+        } else {
+            if (equippedRelics.size >= MAX_EQUIPPED_RELICS) {
+                equippedRelics.removeAt(0)
+            }
+            equippedRelics.add(relic)
+        }
+        save()
+        return true
+    }
+
+    fun cycleDifficulty(): DifficultyTier {
+        val vals = DifficultyTier.entries
+        selectedDifficulty = vals[(selectedDifficulty.ordinal + 1) % vals.size]
+        save()
+        return selectedDifficulty
+    }
+
+    fun cycleClass(): HeroClass {
+        val vals = HeroClass.entries
+        selectedClass = vals[(selectedClass.ordinal + 1) % vals.size]
+        return selectedClass
+    }
 
     fun selectOrBuyClass(hc: HeroClass): Boolean {
         if (isClassUnlocked(hc)) {
@@ -237,6 +512,22 @@ class UpgradeSystem(context: Context) {
             gold -= hc.unlockGold
             unlockedClasses.add(hc.id)
             selectedClass = hc
+            save()
+            return true
+        }
+        return false
+    }
+
+    fun selectOrBuySkin(skin: ShipSkin): Boolean {
+        if (isSkinUnlocked(skin)) {
+            selectedSkin = skin
+            save()
+            return true
+        }
+        if (gold >= skin.cost) {
+            gold -= skin.cost
+            unlockedSkins.add(skin.id)
+            selectedSkin = skin
             save()
             return true
         }
@@ -259,6 +550,9 @@ class UpgradeSystem(context: Context) {
         if (gold < weapon.unlockGold) return false
         gold -= weapon.unlockGold
         unlockedWeapons.add(weapon.id)
+        if (unlockedWeapons.size >= 4) {
+            tryUnlockAchievement(Achievement.ARSENAL_4)
+        }
         save()
         return true
     }
@@ -304,11 +598,15 @@ class UpgradeSystem(context: Context) {
         return reward
     }
 
-    fun recordRunEnd(earnedGold: Int, waveReached: Int, kills: Int): List<MysteryWeapon> {
+    fun recordRunEnd(earnedGold: Int, waveReached: Int, kills: Int, isBossRush: Boolean = false, bossesSlain: Int = 0): List<MysteryWeapon> {
         gold += earnedGold
-        if (waveReached > bestWave) bestWave = waveReached
+        if (!isBossRush && waveReached > bestWave) bestWave = waveReached
         if (kills > bestKills) bestKills = kills
+        if (isBossRush && bossesSlain > bestBossRushKills) bestBossRushKills = bossesSlain
         totalRuns++
+
+        if (earnedGold >= 1000) tryUnlockAchievement(Achievement.GOLD_HOARDER)
+        if (isBossRush && bossesSlain >= 3) tryUnlockAchievement(Achievement.BOSS_RUSH_3)
 
         for (hc in HeroClass.entries) {
             if (waveReached >= hc.unlockWave) unlockedClasses.add(hc.id)
@@ -321,11 +619,18 @@ class UpgradeSystem(context: Context) {
                 newlyUnlocked.add(w)
             }
         }
+        if (unlockedWeapons.size >= 4) tryUnlockAchievement(Achievement.ARSENAL_4)
         save()
         return newlyUnlocked
     }
 
     fun checkWaveUnlock(waveReached: Int): List<MysteryWeapon> {
+        if (waveReached >= 10) tryUnlockAchievement(Achievement.WAVE_10)
+        if (waveReached >= 15) tryUnlockAchievement(Achievement.WAVE_15)
+        if (selectedDifficulty == DifficultyTier.NIGHTMARE && waveReached >= 8) {
+            tryUnlockAchievement(Achievement.NIGHTMARE_8)
+        }
+
         for (hc in HeroClass.entries) {
             if (waveReached >= hc.unlockWave) unlockedClasses.add(hc.id)
         }
@@ -336,12 +641,12 @@ class UpgradeSystem(context: Context) {
                 newlyUnlocked.add(w)
             }
         }
+        if (unlockedWeapons.size >= 4) tryUnlockAchievement(Achievement.ARSENAL_4)
         if (newlyUnlocked.isNotEmpty()) save()
         return newlyUnlocked
     }
 
-    // --- Stat Helpers for Run Start ---
-    fun damageMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.BASE_DAMAGE) * 0.10f
+    fun damageMultiplier(): Float = (1f + getArmoryLevel(ArmoryUpgrade.BASE_DAMAGE) * 0.10f) * globalAchievementBonus()
     fun fireRateMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.FIRE_RATE) * 0.08f
     fun bonusMaxHp(): Float = getArmoryLevel(ArmoryUpgrade.MAX_HP) * 20f
     fun armorReduction(): Float = getArmoryLevel(ArmoryUpgrade.ARMOR) * 1.5f
@@ -349,17 +654,18 @@ class UpgradeSystem(context: Context) {
     fun magnetMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.MAGNET) * 0.22f
     fun bonusCritChance(): Float = getArmoryLevel(ArmoryUpgrade.CRIT_CHANCE) * 0.04f
     fun bonusCritMultiplier(): Float = getArmoryLevel(ArmoryUpgrade.CRIT_MULT) * 0.20f
-    fun goldMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.GOLD_MULT) * 0.15f
-    fun xpMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.XP_MULT) * 0.12f
+    fun goldMultiplier(): Float = (1f + getArmoryLevel(ArmoryUpgrade.GOLD_MULT) * 0.15f) * selectedDifficulty.rewardMult
+    fun xpMultiplier(): Float = (1f + getArmoryLevel(ArmoryUpgrade.XP_MULT) * 0.12f) * selectedDifficulty.rewardMult
+    fun droneLevel(): Int = getArmoryLevel(ArmoryUpgrade.COMPANION_DRONE)
     fun startingBonusLevels(): Int = getArmoryLevel(ArmoryUpgrade.START_LEVEL)
     fun hasSecondChance(): Boolean = getArmoryLevel(ArmoryUpgrade.SECOND_CHANCE) > 0
 
-    // --- 16+ In-Run Tactical Upgrades + Evolutions + Unlocked Mystery Weapons ---
     fun rollDraftOptions(
         activeWeaponLevels: Map<MysteryWeapon, Int>,
         multishotCount: Int,
         ownedPassives: Set<String> = emptySet(),
-        evolvedWeapons: Set<WeaponEvolution> = emptySet()
+        evolvedWeapons: Set<WeaponEvolution> = emptySet(),
+        banishedIds: Set<String> = emptySet()
     ): List<InRunUpgrade> {
         val pool = mutableListOf(
             InRunUpgrade("dmg_up", "+25% ضرر", "يزيد ضرر جميع طلقاتك بنسبة 25%", Rarity.COMMON, "⚔️"),
@@ -389,7 +695,6 @@ class UpgradeSystem(context: Context) {
             pool.add(InRunUpgrade("multishot", "وابل متعدد +1", "إضافة مقذوف جديد لكل طلقة", Rarity.LEGENDARY, "🌟"))
         }
 
-        // Check Legendary Weapon Evolutions
         for (evo in WeaponEvolution.entries) {
             if (!evolvedWeapons.contains(evo)) {
                 val baseLvl = activeWeaponLevels[evo.baseWeapon] ?: 0
@@ -419,15 +724,22 @@ class UpgradeSystem(context: Context) {
             }
         }
 
+        val hasFortune = isRelicEquipped(SpaceRelic.FORTUNE_RING)
+        val legWeight = if (hasFortune) 22.0 else 14.0
+
         val selected = mutableListOf<InRunUpgrade>()
-        val candidates = pool.toMutableList()
+        val candidates = pool.filter { !banishedIds.contains(it.id) }.toMutableList()
+        if (candidates.size < 3) {
+            candidates.clear()
+            candidates.addAll(pool)
+        }
         while (selected.size < 3 && candidates.isNotEmpty()) {
             val weights = candidates.map {
                 when {
-                    it.evolution != null -> 120.0 // Prioritize showing earned evolution
+                    it.evolution != null -> 120.0
                     it.rarity == Rarity.COMMON -> 60.0
-                    it.rarity == Rarity.RARE -> 30.0
-                    else -> 14.0
+                    it.rarity == Rarity.RARE -> 32.0
+                    else -> legWeight
                 }
             }
             val totalWeight = weights.sum()
@@ -450,8 +762,14 @@ class UpgradeSystem(context: Context) {
         root.put("gold", gold)
         root.put("bestWave", bestWave)
         root.put("bestKills", bestKills)
+        root.put("bestBossRush", bestBossRushKills)
         root.put("totalRuns", totalRuns)
+        root.put("lifetimeKills", totalLifetimeKills)
+        root.put("barrelsExploded", totalBarrelsExploded)
         root.put("selectedClass", selectedClass.id)
+        root.put("selectedDiff", selectedDifficulty.id)
+        root.put("selectedSkin", selectedSkin.id)
+        root.put("completedDaily", completedDailyKey)
 
         val armoryObj = JSONObject()
         for ((k, v) in armoryLevels) armoryObj.put(k, v)
@@ -464,6 +782,26 @@ class UpgradeSystem(context: Context) {
         val classArr = JSONArray()
         for (c in unlockedClasses) classArr.put(c)
         root.put("classes", classArr)
+
+        val skinArr = JSONArray()
+        for (s in unlockedSkins) skinArr.put(s)
+        root.put("skins", skinArr)
+
+        val relicArr = JSONArray()
+        for (r in unlockedRelics) relicArr.put(r)
+        root.put("relics", relicArr)
+
+        val eqRelicArr = JSONArray()
+        for (r in equippedRelics) eqRelicArr.put(r.id)
+        root.put("eqRelics", eqRelicArr)
+
+        val achArr = JSONArray()
+        for (a in unlockedAchievements) achArr.put(a)
+        root.put("achievements", achArr)
+
+        val bestiaryObj = JSONObject()
+        for ((k, v) in bestiaryKills) bestiaryObj.put(k, v)
+        root.put("bestiary", bestiaryObj)
 
         val mArr = JSONArray()
         for (m in missions) {
@@ -487,10 +825,20 @@ class UpgradeSystem(context: Context) {
             gold = root.optInt("gold", 0)
             bestWave = root.optInt("bestWave", 0)
             bestKills = root.optInt("bestKills", 0)
+            bestBossRushKills = root.optInt("bestBossRush", 0)
             totalRuns = root.optInt("totalRuns", 0)
+            totalLifetimeKills = root.optInt("lifetimeKills", 0)
+            totalBarrelsExploded = root.optInt("barrelsExploded", 0)
+            completedDailyKey = root.optString("completedDaily", "")
 
             val selId = root.optString("selectedClass", HeroClass.VANGUARD.id)
             selectedClass = HeroClass.entries.firstOrNull { it.id == selId } ?: HeroClass.VANGUARD
+
+            val diffId = root.optString("selectedDiff", DifficultyTier.NORMAL.id)
+            selectedDifficulty = DifficultyTier.entries.firstOrNull { it.id == diffId } ?: DifficultyTier.NORMAL
+
+            val skinId = root.optString("selectedSkin", ShipSkin.CYAN_PLASMA.id)
+            selectedSkin = ShipSkin.entries.firstOrNull { it.id == skinId } ?: ShipSkin.CYAN_PLASMA
 
             val armoryObj = root.optJSONObject("armory")
             if (armoryObj != null) {
@@ -509,6 +857,39 @@ class UpgradeSystem(context: Context) {
             val classArr = root.optJSONArray("classes")
             if (classArr != null) {
                 for (i in 0 until classArr.length()) unlockedClasses.add(classArr.optString(i))
+            }
+
+            val skinArr = root.optJSONArray("skins")
+            if (skinArr != null) {
+                for (i in 0 until skinArr.length()) unlockedSkins.add(skinArr.optString(i))
+            }
+
+            val relicArr = root.optJSONArray("relics")
+            if (relicArr != null) {
+                for (i in 0 until relicArr.length()) unlockedRelics.add(relicArr.optString(i))
+            }
+
+            val eqRelicArr = root.optJSONArray("eqRelics")
+            if (eqRelicArr != null) {
+                equippedRelics.clear()
+                for (i in 0 until eqRelicArr.length()) {
+                    val rid = eqRelicArr.optString(i)
+                    SpaceRelic.entries.firstOrNull { it.id == rid }?.let { equippedRelics.add(it) }
+                }
+            }
+
+            val achArr = root.optJSONArray("achievements")
+            if (achArr != null) {
+                for (i in 0 until achArr.length()) unlockedAchievements.add(achArr.optString(i))
+            }
+
+            val bestiaryObj = root.optJSONObject("bestiary")
+            if (bestiaryObj != null) {
+                val keys = bestiaryObj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    bestiaryKills[key] = bestiaryObj.optInt(key, 0)
+                }
             }
 
             val mArr = root.optJSONArray("missions")

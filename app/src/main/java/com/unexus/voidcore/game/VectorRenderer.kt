@@ -1,36 +1,40 @@
 package com.unexus.voidcore.game
 
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LightingColorFilter
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
- * Studio-grade v2.0 renderer: deep obsidian hex-grid arena with shockwave warping,
- * strict color-coding, articulated SpriteModels, ribbon trails, and zero per-frame allocations.
+ * AAA Studio v5.0 Arena, VFX, Additive Bloom, and Chamfered Sci-Fi HUD Renderer.
+ * Zero per-frame allocations and zero BlurMaskFilter in the render loop.
  */
 class VectorRenderer(val models: SpriteModels = SpriteModels()) {
 
-    private val glowCache = HashMap<Int, Bitmap>()
     private val tempRect = RectF()
     private val polyPath = Path()
+    private val hudPath = Path()
 
-    private val bgColor = 0xFF070B14.toInt()
+    private val bgColorCyan = 0xFF050811.toInt()
+    private val bgColorCrimson = 0xFF110509.toInt()
+    private val bgColorViolet = 0xFF0A0514.toInt()
+
     private val hexGridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF10192D.toInt()
-        strokeWidth = 1.6f
+        strokeWidth = 1.5f
         style = Paint.Style.STROKE
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -41,137 +45,236 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    private val glowBitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val additiveLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+    }
+    private val nebulaPaintCyan = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = LightingColorFilter(0x0891B2, 0x000000)
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+    }
+    private val nebulaPaintCrimson = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = LightingColorFilter(0xBE123C, 0x000000)
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+    }
+    private val nebulaPaintViolet = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = LightingColorFilter(0x7E22CE, 0x000000)
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+    }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
     }
-
-    private fun getGlowBitmap(color: Int): Bitmap {
-        val existing = glowCache[color]
-        if (existing != null) return existing
-        val size = 96
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val r = Color.red(color)
-        val g = Color.green(color)
-        val b = Color.blue(color)
-        val grad = RadialGradient(
-            size / 2f,
-            size / 2f,
-            size / 2f,
-            intArrayOf(Color.argb(145, r, g, b), Color.argb(45, r, g, b), Color.argb(0, r, g, b)),
-            floatArrayOf(0f, 0.45f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = grad }
-        c.drawCircle(size / 2f, size / 2f, size / 2f, p)
-        glowCache[color] = bmp
-        return bmp
-    }
-
-    private fun drawGlow(canvas: Canvas, x: Float, y: Float, radius: Float, color: Int, alpha: Int = 255) {
-        val bmp = getGlowBitmap(color)
-        glowBitmapPaint.alpha = alpha
-        tempRect.set(x - radius, y - radius, x + radius, y + radius)
-        canvas.drawBitmap(bmp, null, tempRect, glowBitmapPaint)
+    private val textShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textAlign = Paint.Align.CENTER
+        color = 0xBB000000.toInt()
     }
 
     fun renderWorld(canvas: Canvas, engine: GameEngine, w: Float, h: Float, timeSec: Float) {
-        val (biomeBg, biomeGrid) = when (engine.biomeIndex) {
-            1 -> 0xFF14070B.toInt() to 0xFF2A1017.toInt()
-            2 -> 0xFF0D0718.toInt() to 0xFF1E1034.toInt()
-            else -> bgColor to 0xFF10192D.toInt()
+        val biomeBg = when (engine.biomeIndex) {
+            1 -> bgColorCrimson
+            2 -> bgColorViolet
+            else -> bgColorCyan
         }
-        hexGridPaint.color = biomeGrid
         canvas.drawColor(biomeBg)
 
-        val shakeX = if (engine.shakeIntensity > 0.2f) (Random.nextFloat() * 2f - 1f) * engine.shakeIntensity else 0f
-        val shakeY = if (engine.shakeIntensity > 0.2f) (Random.nextFloat() * 2f - 1f) * engine.shakeIntensity else 0f
+        val shakeX = (if (engine.shakeIntensity > 0.2f) (Random.nextFloat() * 2f - 1f) * engine.shakeIntensity else 0f) + engine.camKickX
+        val shakeY = (if (engine.shakeIntensity > 0.2f) (Random.nextFloat() * 2f - 1f) * engine.shakeIntensity else 0f) + engine.camKickY
 
-        val offsetX = w * 0.5f - engine.camX + shakeX
-        val offsetY = h * 0.5f - engine.camY + shakeY
+        val effCamX = engine.camX - shakeX
+        val effCamY = engine.camY - shakeY
+        val offsetX = w * 0.5f - effCamX
+        val offsetY = h * 0.5f - effCamY
 
-        drawWarpingHexGrid(canvas, engine, engine.camX - shakeX, engine.camY - shakeY, w, h)
+        // 1. Drifting Biome Nebula Clouds & Parallax Space Dust Motes
+        drawNebulaAndDust(canvas, engine.biomeIndex, effCamX, effCamY, w, h, timeSec)
+
+        // 2. Dynamic Illuminating & Rippling Hexagonal Floor Grid
+        drawIlluminatedHexGrid(canvas, engine, effCamX, effCamY, w, h)
 
         canvas.save()
         canvas.translate(offsetX, offsetY)
 
-        // Plasma Aura
+        // 3. Fading Scorch-Mark Floor Decals
+        for (sc in engine.scorchDecals) {
+            val frac = (sc.life / sc.maxLife).coerceIn(0f, 1f)
+            fillPaint.color = Color.argb((frac * 135).toInt(), 4, 6, 12)
+            canvas.drawCircle(sc.x, sc.y, sc.radius, fillPaint)
+            if (frac > 0.45f) {
+                val emberFrac = ((frac - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                val r = Color.red(sc.color)
+                val g = Color.green(sc.color)
+                val b = Color.blue(sc.color)
+                strokePaint.color = Color.argb((emberFrac * 120).toInt(), r, g, b)
+                strokePaint.strokeWidth = 2.5f
+                canvas.drawCircle(sc.x, sc.y, sc.radius * 0.72f, strokePaint)
+            }
+        }
+
+        // 4. Plasma Aura
         val auraLvl = engine.activeWeapons[MysteryWeapon.PLASMA_AURA] ?: 0
         if (auraLvl > 0) {
-            fillPaint.color = 0x1E10B981
-            canvas.drawCircle(engine.playerX, engine.playerY, engine.auraRadius, fillPaint)
-            strokePaint.color = 0x8810B981.toInt()
+            models.drawAdditiveBloom(canvas, engine.playerX, engine.playerY, engine.auraRadius * 1.05f, 0xFF10B981.toInt(), 65)
+            strokePaint.color = 0x9910B981.toInt()
             strokePaint.strokeWidth = 3f
             canvas.drawCircle(engine.playerX, engine.playerY, engine.auraRadius, strokePaint)
         }
 
-        // Arena Props
+        // Reflector Aegis / Immortal Bastion ring
+        val isBastion = engine.evolvedWeapons.contains(WeaponEvolution.IMMORTAL_BASTION)
+        val refLvl = engine.activeWeapons[MysteryWeapon.REFLECTOR_AEGIS] ?: 0
+        if (refLvl > 0 || isBastion) {
+            val rr = if (isBastion) 98f else 68f + refLvl * 5f
+            val rCol = if (isBastion) 0xFFF59E0B.toInt() else 0xFF38BDF8.toInt()
+            models.drawAdditiveBloom(canvas, engine.playerX, engine.playerY, rr * 1.15f, rCol, 80)
+            strokePaint.color = if (isBastion) 0xCCF59E0B.toInt() else 0xAA38BDF8.toInt()
+            strokePaint.strokeWidth = if (isBastion) 5f else 3.5f
+            canvas.drawCircle(engine.playerX, engine.playerY, rr, strokePaint)
+        }
+
+        // Overcharge Tactical Zone
+        engine.overchargeZone?.let { oz ->
+            val pulse = 1f + sin(timeSec * 8f) * 0.04f
+            models.drawAdditiveBloom(canvas, oz.x, oz.y, oz.radius * 1.15f, 0xFF06B6D4.toInt(), if (engine.isPlayerOvercharged) 170 else 95)
+            fillPaint.color = if (engine.isPlayerOvercharged) 0x3306B6D4 else 0x1E06B6D4
+            canvas.drawCircle(oz.x, oz.y, oz.radius * pulse, fillPaint)
+            strokePaint.color = if (engine.isPlayerOvercharged) 0xFF22D3EE.toInt() else 0xAA06B6D4.toInt()
+            strokePaint.strokeWidth = if (engine.isPlayerOvercharged) 4.5f else 3f
+            canvas.drawCircle(oz.x, oz.y, oz.radius * pulse, strokePaint)
+        }
+
+        // Nova Dash Fire Trail Patches
+        for (fp in engine.fireTrailPatches) {
+            val frac = (fp.life / fp.maxLife).coerceIn(0f, 1f)
+            models.drawAdditiveBloom(canvas, fp.x, fp.y, fp.radius * 1.25f, 0xFFFB923C.toInt(), (frac * 165).toInt())
+            fillPaint.color = Color.argb((frac * 110).toInt(), 251, 146, 60)
+            canvas.drawCircle(fp.x, fp.y, fp.radius * (0.6f + frac * 0.4f), fillPaint)
+        }
+
+        // Arena Weather: Hazard Meteor Shower warning circles
+        for (hm in engine.hazardMeteors) {
+            val prog = (1f - (hm.timer / hm.maxTimer)).coerceIn(0f, 1f)
+            fillPaint.color = Color.argb((40 + prog * 95).toInt(), 239, 68, 68)
+            canvas.drawCircle(hm.x, hm.y, hm.radius * prog, fillPaint)
+            strokePaint.color = 0xFFEF4444.toInt()
+            strokePaint.strokeWidth = 3f
+            canvas.drawCircle(hm.x, hm.y, hm.radius, strokePaint)
+
+            val dropDist = (1f - prog) * 320f
+            val mx = hm.x + dropDist * 0.35f
+            val my = hm.y - dropDist
+            models.drawAdditiveBloom(canvas, mx, my, 40f, 0xFFEF4444.toInt(), 220)
+            fillPaint.color = 0xFFFEF08A.toInt()
+            canvas.drawCircle(mx, my, 13f, fillPaint)
+        }
+
+        // Gravity Singularity / Supernova zones
+        for (s in engine.singularities) {
+            val sCol = if (s.isSupernova) 0xFFF59E0B.toInt() else 0xFFC084FC.toInt()
+            models.drawAdditiveBloom(canvas, s.x, s.y, s.radius, 0xFFA855F7.toInt(), 135)
+            fillPaint.color = 0xFF03050A.toInt()
+            canvas.drawCircle(s.x, s.y, 26f, fillPaint)
+            strokePaint.color = sCol
+            strokePaint.strokeWidth = 3.5f
+            canvas.drawCircle(s.x, s.y, 28f + sin(timeSec * 15f) * 4f, strokePaint)
+        }
+
+        // Meteor Barrage / Armageddon telegraphs & falling fireballs
+        for (m in engine.meteors) {
+            val prog = (1f - (m.timer / m.maxTimer)).coerceIn(0f, 1f)
+            fillPaint.color = Color.argb((35 + prog * 85).toInt(), 251, 146, 60)
+            canvas.drawCircle(m.x, m.y, m.radius * prog, fillPaint)
+            strokePaint.color = 0xFFFB923C.toInt()
+            strokePaint.strokeWidth = 2.5f
+            canvas.drawCircle(m.x, m.y, m.radius, strokePaint)
+
+            // Falling meteor shadow/streak
+            val dropDist = (1f - prog) * 280f
+            val mx = m.x + dropDist * 0.45f
+            val my = m.y - dropDist
+            models.drawAdditiveBloom(canvas, mx, my, 36f, 0xFFFB923C.toInt(), 220)
+            fillPaint.color = 0xFFFEF08A.toInt()
+            canvas.drawCircle(mx, my, 12f, fillPaint)
+        }
+
+        // Arena Props & Boss Chests
         for (prop in engine.arenaProps) {
             models.drawArenaProp(canvas, prop, timeSec)
         }
-
-        // Boss Chests
         for (chest in engine.bossChests) {
-            drawGlow(canvas, chest.x, chest.y, 52f, 0xFFF59E0B.toInt(), 180)
             models.drawBossChest(canvas, chest)
         }
 
-        // Pickups (Strict Color-Coding: Gold = Coins, Emerald = XP)
+        // Pickups (Additive Neon Gold Coins & Emerald XP Crystals)
         for (pk in engine.pickups) {
             if (pk.isGold) {
-                drawGlow(canvas, pk.x, pk.y, 18f, 0xFFF59E0B.toInt(), 150)
+                models.drawAdditiveBloom(canvas, pk.x, pk.y, 22f, 0xFFF59E0B.toInt(), 185)
                 fillPaint.color = 0xFFF59E0B.toInt()
                 canvas.drawCircle(pk.x, pk.y, 8.5f, fillPaint)
-                fillPaint.color = 0xFFFEF08A.toInt()
-                canvas.drawCircle(pk.x - 2f, pk.y - 2f, 3f, fillPaint)
+                fillPaint.color = 0xFFFEF9C3.toInt()
+                canvas.drawCircle(pk.x - 2f, pk.y - 2f, 3.2f, fillPaint)
             } else {
-                drawGlow(canvas, pk.x, pk.y, 16f, 0xFF10B981.toInt(), 145)
+                models.drawAdditiveBloom(canvas, pk.x, pk.y, 20f, 0xFF10B981.toInt(), 175)
                 fillPaint.color = 0xFF10B981.toInt()
-                drawPolygon(canvas, pk.x, pk.y, 7.5f, 4, 0f, fillPaint)
-                fillPaint.color = 0xFFA7F3D0.toInt()
-                canvas.drawCircle(pk.x, pk.y, 2.5f, fillPaint)
+                drawPolygon(canvas, pk.x, pk.y, 8f, 4, timeSec * 2f, fillPaint)
+                fillPaint.color = Color.WHITE
+                canvas.drawCircle(pk.x, pk.y, 2.8f, fillPaint)
             }
         }
 
-        // Hero thruster ribbon trail
+        // Hero Thruster Ribbon Trail
         if (engine.thrusterTrail.size > 1) {
             var idx = 0
             val total = engine.thrusterTrail.size
-            val trailColor = if (engine.isOverdriveActive) Triple(245, 158, 11) else Triple(6, 182, 212)
+            val tCol = if (engine.isOverdriveActive) 0xFFF59E0B.toInt() else engine.playerSkin.trailColor
+            val r = Color.red(tCol)
+            val g = Color.green(tCol)
+            val b = Color.blue(tCol)
             for ((tx, ty) in engine.thrusterTrail) {
                 val frac = (idx + 1f) / total
-                fillPaint.color = Color.argb((frac * 115).toInt(), trailColor.first, trailColor.second, trailColor.third)
+                fillPaint.color = Color.argb((frac * 125).toInt(), r, g, b)
                 canvas.drawCircle(tx, ty, 11f * frac, fillPaint)
                 idx++
             }
         }
 
-        // Dash Afterimage Ghosts
+        // Holographic Dash Afterimage Ghosts
         for (ghost in engine.afterimages) {
             val frac = (ghost.life / ghost.maxLife).coerceIn(0f, 1f)
-            fillPaint.color = Color.argb((frac * 130).toInt(), 6, 182, 212)
-            drawPolygon(canvas, ghost.x, ghost.y, 22f, 3, ghost.angle, fillPaint)
+            models.drawAdditiveBloom(canvas, ghost.x, ghost.y, 34f, engine.playerSkin.primaryColor, (frac * 185).toInt())
+            fillPaint.color = Color.argb((frac * 150).toInt(), 125, 211, 252)
+            drawPolygon(canvas, ghost.x, ghost.y, 23f, 3, ghost.angle, fillPaint)
         }
 
-        // Rotating metallic debris gibs
+        // Spinning Metallic Debris Gibs
         for (g in engine.debrisGibs) {
             val frac = (g.life / g.maxLife).coerceIn(0f, 1f)
             val r = Color.red(g.color)
             val gr = Color.green(g.color)
             val b = Color.blue(g.color)
-            fillPaint.color = Color.argb((frac * 230).toInt(), r, gr, b)
+            fillPaint.color = Color.argb((frac * 240).toInt(), r, gr, b)
             drawPolygon(canvas, g.x, g.y, g.size, 3, g.angle, fillPaint)
+            strokePaint.color = Color.argb((frac * 180).toInt(), 255, 255, 255)
+            strokePaint.strokeWidth = 1.2f
+            canvas.drawPath(polyPath, strokePaint)
         }
 
-        // Enemies (Articulated Multi-Part Models)
+        // Enemies (Multi-Part Shaded SpriteModels)
         for (e in engine.enemies) {
             models.drawEnemy(canvas, e, timeSec)
         }
 
-        // Hero (Void Vanguard Cyber-Mech)
+        // Hero & Co-op Teammate & Companion Drone
         models.drawHero(canvas, engine, timeSec)
+        if (engine.isCoopActive) {
+            models.drawTeammateHero(canvas, engine, timeSec)
+        }
+        if (engine.droneLevel > 0) {
+            models.drawCompanionDrone(canvas, engine, timeSec)
+        }
 
         // Orbiting Blades / Sawstorm Evolution
         val isSawstorm = engine.evolvedWeapons.contains(WeaponEvolution.SAWSTORM)
@@ -185,13 +288,13 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
                 val a = engine.bladeAngle + (2f * PI.toFloat() / count) * i
                 val bx = engine.playerX + cos(a) * orbitR
                 val by = engine.playerY + sin(a) * orbitR
-                drawGlow(canvas, bx, by, if (isSawstorm) 32f else 24f, bladeCol, 190)
+                models.drawAdditiveBloom(canvas, bx, by, if (isSawstorm) 36f else 26f, bladeCol, 215)
                 fillPaint.color = bladeFill
-                drawPolygon(canvas, bx, by, if (isSawstorm) 18f else 14f, if (isSawstorm) 4 else 3, a + PI.toFloat() / 2f, fillPaint)
+                drawPolygon(canvas, bx, by, if (isSawstorm) 18f else 14f, if (isSawstorm) 4 else 3, a + timeSec * 12f, fillPaint)
             }
         }
 
-        // Friendly Projectiles + Ribbon Trails
+        // Friendly Projectiles + Additive Bloom + Ribbon Trails
         for (p in engine.projectiles) {
             if (p.trail.size > 1) {
                 var tidx = 0
@@ -201,66 +304,71 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
                 val b = Color.blue(p.color)
                 for ((tx, ty) in p.trail) {
                     val f = (tidx + 1f) / tTotal
-                    fillPaint.color = Color.argb((f * 130).toInt(), r, g, b)
-                    canvas.drawCircle(tx, ty, p.radius * f * 0.8f, fillPaint)
+                    fillPaint.color = Color.argb((f * 145).toInt(), r, g, b)
+                    canvas.drawCircle(tx, ty, p.radius * f * 0.85f, fillPaint)
                     tidx++
                 }
             }
-            drawGlow(canvas, p.x, p.y, p.radius * 2.4f, p.color, 175)
+            models.drawAdditiveBloom(canvas, p.x, p.y, p.radius * 3.1f, p.color, 215)
             fillPaint.color = p.color
             canvas.drawCircle(p.x, p.y, p.radius, fillPaint)
             fillPaint.color = Color.WHITE
-            canvas.drawCircle(p.x, p.y, p.radius * 0.45f, fillPaint)
+            canvas.drawCircle(p.x, p.y, p.radius * 0.52f, fillPaint)
         }
 
-        // Enemy Bullets (Crimson/Orange)
+        // Enemy Bullets (Additive Crimson Orbs)
         for (b in engine.enemyBullets) {
-            drawGlow(canvas, b.x, b.y, b.radius * 2.4f, 0xFFEF4444.toInt(), 180)
-            fillPaint.color = 0xFFEF4444.toInt()
+            models.drawAdditiveBloom(canvas, b.x, b.y, b.radius * 2.8f, b.color, 205)
+            fillPaint.color = b.color
             canvas.drawCircle(b.x, b.y, b.radius, fillPaint)
-            fillPaint.color = 0xFFFEE2E2.toInt()
-            canvas.drawCircle(b.x, b.y, b.radius * 0.4f, fillPaint)
+            fillPaint.color = 0xFFFFE4E6.toInt()
+            canvas.drawCircle(b.x, b.y, b.radius * 0.45f, fillPaint)
         }
 
-        // Lightning arcs
+        // Additive Lightning Arcs
         for (arc in engine.lightningArcs) {
             val alpha = ((arc.life / 0.22f).coerceIn(0f, 1f) * 255).toInt()
             val r = Color.red(arc.color)
             val g = Color.green(arc.color)
             val b = Color.blue(arc.color)
-            strokePaint.color = Color.argb(alpha, r, g, b)
-            strokePaint.strokeWidth = 5.5f
             for (k in 0 until arc.points.size - 1) {
                 val (x1, y1) = arc.points[k]
                 val (x2, y2) = arc.points[k + 1]
                 val midX = (x1 + x2) * 0.5f + (Random.nextFloat() * 24f - 12f)
                 val midY = (y1 + y2) * 0.5f + (Random.nextFloat() * 24f - 12f)
+                additiveLinePaint.color = Color.argb((alpha * 0.65f).toInt(), r, g, b)
+                additiveLinePaint.strokeWidth = 12f
+                canvas.drawLine(x1, y1, midX, midY, additiveLinePaint)
+                canvas.drawLine(midX, midY, x2, y2, additiveLinePaint)
+
+                strokePaint.color = Color.argb(alpha, 255, 255, 255)
+                strokePaint.strokeWidth = 3.5f
                 canvas.drawLine(x1, y1, midX, midY, strokePaint)
                 canvas.drawLine(midX, midY, x2, y2, strokePaint)
             }
         }
 
-        // Railgun / Void Laser beams
+        // Additive Railgun / Void Laser Beams
         for (beam in engine.railBeams) {
             val frac = (beam.life / 0.28f).coerceIn(0f, 1f)
             if (beam.isVoidLaser) {
-                strokePaint.color = Color.argb((frac * 190).toInt(), 168, 85, 247)
-                strokePaint.strokeWidth = 46f * frac
-                canvas.drawLine(beam.x1, beam.y1, beam.x2, beam.y2, strokePaint)
+                additiveLinePaint.color = Color.argb((frac * 220).toInt(), 168, 85, 247)
+                additiveLinePaint.strokeWidth = 56f * frac
+                canvas.drawLine(beam.x1, beam.y1, beam.x2, beam.y2, additiveLinePaint)
                 strokePaint.color = Color.argb((frac * 255).toInt(), 255, 255, 255)
-                strokePaint.strokeWidth = 16f * frac
+                strokePaint.strokeWidth = 18f * frac
                 canvas.drawLine(beam.x1, beam.y1, beam.x2, beam.y2, strokePaint)
             } else {
-                strokePaint.color = Color.argb((frac * 200).toInt(), 6, 182, 212)
-                strokePaint.strokeWidth = 20f * frac
-                canvas.drawLine(beam.x1, beam.y1, beam.x2, beam.y2, strokePaint)
+                additiveLinePaint.color = Color.argb((frac * 220).toInt(), 6, 182, 212)
+                additiveLinePaint.strokeWidth = 26f * frac
+                canvas.drawLine(beam.x1, beam.y1, beam.x2, beam.y2, additiveLinePaint)
                 strokePaint.color = Color.argb((frac * 255).toInt(), 255, 255, 255)
-                strokePaint.strokeWidth = 6f * frac
+                strokePaint.strokeWidth = 6.5f * frac
                 canvas.drawLine(beam.x1, beam.y1, beam.x2, beam.y2, strokePaint)
             }
         }
 
-        // Particles & Shockwave Rings
+        // Additive Particles & Expanding Shockwave Rings
         for (pt in engine.particles) {
             val frac = (pt.life / pt.maxLife).coerceIn(0f, 1f)
             val r = Color.red(pt.color)
@@ -268,37 +376,113 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             val b = Color.blue(pt.color)
             if (pt.isRing) {
                 val curR = pt.size * (1f - frac * 0.85f)
-                strokePaint.color = Color.argb((frac * 220).toInt(), r, g, b)
-                strokePaint.strokeWidth = 6f * frac + 2f
-                canvas.drawCircle(pt.x, pt.y, curR, strokePaint)
+                additiveLinePaint.color = Color.argb((frac * 235).toInt(), r, g, b)
+                additiveLinePaint.strokeWidth = 9f * frac + 2f
+                canvas.drawCircle(pt.x, pt.y, curR, additiveLinePaint)
             } else {
-                fillPaint.color = Color.argb((frac * 235).toInt(), r, g, b)
-                canvas.drawCircle(pt.x, pt.y, pt.size * frac, fillPaint)
+                models.drawAdditiveBloom(canvas, pt.x, pt.y, pt.size * frac * 2.4f, pt.color, (frac * 180).toInt())
+                fillPaint.color = Color.argb((frac * 245).toInt(), 255, 255, 255)
+                canvas.drawCircle(pt.x, pt.y, pt.size * frac * 0.65f, fillPaint)
             }
         }
 
-        // Floating damage & gold texts
+        // Crisp Shadowed Floating Combat Numbers
         for (ft in engine.floatingTexts) {
             val frac = (ft.life / ft.maxLife).coerceIn(0f, 1f)
-            textPaint.color = ft.color
-            textPaint.alpha = (frac * 255).toInt()
-            textPaint.textSize = if (ft.isBig) 36f else 26f
-            canvas.drawText(ft.text, ft.x, ft.y, textPaint)
+            val sz = if (ft.isBig) 36f else 26f
+            drawShadowedText(canvas, ft.text, ft.x, ft.y, sz, ft.color, (frac * 255).toInt())
         }
-        textPaint.alpha = 255
 
         canvas.restore()
 
-        // Golden Overdrive screen-edge glow
-        if (engine.isOverdriveActive) {
-            val pulse = (100 + sin(timeSec * 12f) * 45).toInt().coerceIn(50, 180)
-            strokePaint.color = Color.argb(pulse, 245, 158, 11)
-            strokePaint.strokeWidth = 14f
+        // 5. Screen-Edge Vignette / Chromatic Damage Flash & Golden Overdrive Frame
+        if (engine.damageVignetteTimer > 0f) {
+            val vFrac = (engine.damageVignetteTimer / 0.38f).coerceIn(0f, 1f)
+            // Chromatic red/cyan split edge flash
+            strokePaint.color = Color.argb((vFrac * 195).toInt(), 239, 68, 68)
+            strokePaint.strokeWidth = 28f * vFrac
             canvas.drawRect(0f, 0f, w, h, strokePaint)
+
+            strokePaint.color = Color.argb((vFrac * 115).toInt(), 6, 182, 212)
+            strokePaint.strokeWidth = 10f * vFrac
+            canvas.drawRect(8f, 8f, w - 8f, h - 8f, strokePaint)
+        } else if (engine.isOverdriveActive) {
+            val pulse = (115 + sin(timeSec * 14f) * 50).toInt().coerceIn(60, 195)
+            additiveLinePaint.color = Color.argb(pulse, 245, 158, 11)
+            additiveLinePaint.strokeWidth = 18f
+            canvas.drawRect(0f, 0f, w, h, additiveLinePaint)
         }
     }
 
-    private fun drawWarpingHexGrid(canvas: Canvas, engine: GameEngine, camX: Float, camY: Float, w: Float, h: Float) {
+    private fun drawNebulaAndDust(
+        canvas: Canvas,
+        biomeIndex: Int,
+        camX: Float,
+        camY: Float,
+        w: Float,
+        h: Float,
+        timeSec: Float
+    ) {
+        val nebPaint = when (biomeIndex) {
+            1 -> nebulaPaintCrimson
+            2 -> nebulaPaintViolet
+            else -> nebulaPaintCyan
+        }
+        nebPaint.alpha = 85
+        val spanX = w + 520f
+        val spanY = h + 520f
+        for (i in 0 until 4) {
+            val seedX = (i * 431f) + timeSec * (6f + i * 2f)
+            val seedY = (i * 677f) - timeSec * (4f + i)
+            val nx = (((seedX - camX * 0.16f) % spanX) + spanX) % spanX - 260f
+            val ny = (((seedY - camY * 0.16f) % spanY) + spanY) % spanY - 260f
+            val rad = 240f + (i % 2) * 90f
+            tempRect.set(nx - rad, ny - rad, nx + rad, ny + rad)
+            canvas.drawBitmap(models.atlas.nebulaCloud, null, tempRect, nebPaint)
+        }
+
+        // Drifting parallax dust motes (2 depth layers, zero allocations)
+        for (i in 0 until 42) {
+            val depth = if ((i and 1) == 0) 0.28f else 0.52f
+            val driftX = timeSec * (8f + (i % 5) * 3f)
+            val driftY = timeSec * (5f + (i % 4) * 2f)
+            val sx = ((((i * 293f + driftX - camX * depth) % w) + w) % w)
+            val sy = ((((i * 521f + driftY - camY * depth) % h) + h) % h)
+            val twinkle = 65 + ((sin(timeSec * 3.5f + i) * 0.5f + 0.5f) * 110f).toInt()
+            fillPaint.color = Color.argb(twinkle, 186, 230, 253)
+            canvas.drawCircle(sx, sy, if ((i % 5) == 0) 2.3f else 1.4f, fillPaint)
+        }
+    }
+
+    private fun drawIlluminatedHexGrid(
+        canvas: Canvas,
+        engine: GameEngine,
+        camX: Float,
+        camY: Float,
+        w: Float,
+        h: Float
+    ) {
+        val baseR: Int
+        val baseG: Int
+        val baseB: Int
+        val litR: Int
+        val litG: Int
+        val litB: Int
+        when (engine.biomeIndex) {
+            1 -> {
+                baseR = 48; baseG = 16; baseB = 26
+                litR = 251; litG = 113; litB = 133
+            }
+            2 -> {
+                baseR = 34; baseG = 18; baseB = 58
+                litR = 192; litG = 132; litB = 252
+            }
+            else -> {
+                baseR = 16; baseG = 28; baseB = 50
+                litR = 34; litG = 211; litB = 238
+            }
+        }
+
         val r = 64f
         val dx = r * 1.5f
         val dy = r * sqrt(3f)
@@ -318,21 +502,51 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             for (row in startRow..endRow) {
                 var wx = cxWorld
                 var wy = row * dy + yShift
+                var glowBoost = 0f
 
-                // Subtle shockwave warp from active GridRipples
+                // Subtle illumination around Hero
+                val pDist = hypot(wx - engine.playerX, wy - engine.playerY)
+                if (pDist < 240f) {
+                    glowBoost = max(glowBoost, (1f - pDist / 240f) * 0.42f)
+                }
+
+                // Shockwave warp & dynamic illumination near explosions / slams
                 for (rip in engine.gridRipples) {
                     val rdx = wx - rip.x
                     val rdy = wy - rip.y
                     val dist = hypot(rdx, rdy)
                     val prog = 1f - (rip.life / rip.maxLife).coerceIn(0f, 1f)
                     val waveR = rip.maxRadius * prog
-                    val diff = kotlin.math.abs(dist - waveR)
-                    if (diff < 65f && dist > 1f) {
-                        val push = (1f - diff / 65f) * 14f * (1f - prog)
+                    val diff = abs(dist - waveR)
+                    if (diff < 75f && dist > 1f) {
+                        val intensity = (1f - diff / 75f) * (1f - prog)
+                        val push = intensity * 16f
                         wx += (rdx / dist) * push
                         wy += (rdy / dist) * push
+                        glowBoost = max(glowBoost, intensity * 0.95f)
                     }
                 }
+
+                // Illumination along active Railgun / Void Laser beams
+                for (beam in engine.railBeams) {
+                    val bdx = beam.x2 - beam.x1
+                    val bdy = beam.y2 - beam.y1
+                    val bLen = max(1f, hypot(bdx, bdy))
+                    val ux = bdx / bLen
+                    val uy = bdy / bLen
+                    val proj = (wx - beam.x1) * ux + (wy - beam.y1) * uy
+                    if (proj in 0f..bLen) {
+                        val perp = abs((wx - beam.x1) * uy - (wy - beam.y1) * ux)
+                        if (perp < 130f) {
+                            glowBoost = max(glowBoost, (1f - perp / 130f) * (beam.life / 0.28f) * 0.85f)
+                        }
+                    }
+                }
+
+                val cr = (baseR + (litR - baseR) * glowBoost).toInt().coerceIn(0, 255)
+                val cg = (baseG + (litG - baseG) * glowBoost).toInt().coerceIn(0, 255)
+                val cb = (baseB + (litB - baseB) * glowBoost).toInt().coerceIn(0, 255)
+                hexGridPaint.color = Color.argb((185 + glowBoost * 70f).toInt().coerceIn(0, 255), cr, cg, cb)
 
                 val sx = wx + offsetX
                 val sy = wy + offsetY
@@ -361,18 +575,59 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         canvas.drawPath(polyPath, paint)
     }
 
+    fun buildChamferedRect(path: Path, left: Float, top: Float, right: Float, bottom: Float, cut: Float) {
+        val c = min(cut, min(right - left, bottom - top) * 0.45f)
+        path.reset()
+        path.moveTo(left + c, top)
+        path.lineTo(right - c, top)
+        path.lineTo(right, top + c)
+        path.lineTo(right, bottom - c)
+        path.lineTo(right - c, bottom)
+        path.lineTo(left + c, bottom)
+        path.lineTo(left, bottom - c)
+        path.lineTo(left, top + c)
+        path.close()
+    }
+
+    fun drawShadowedText(
+        canvas: Canvas,
+        text: String,
+        x: Float,
+        y: Float,
+        size: Float,
+        color: Int,
+        alpha: Int = 255,
+        align: Paint.Align = Paint.Align.CENTER
+    ) {
+        textShadowPaint.textSize = size
+        textShadowPaint.textAlign = align
+        textShadowPaint.alpha = (alpha * 0.75f).toInt()
+        canvas.drawText(text, x + 2f, y + 2.5f, textShadowPaint)
+
+        textPaint.textSize = size
+        textPaint.textAlign = align
+        textPaint.color = color
+        textPaint.alpha = alpha
+        canvas.drawText(text, x, y, textPaint)
+
+        textPaint.alpha = 255
+        textPaint.textAlign = Paint.Align.CENTER
+        textShadowPaint.textAlign = Paint.Align.CENTER
+    }
+
     fun renderJoystick(canvas: Canvas, active: Boolean, baseX: Float, baseY: Float, knobX: Float, knobY: Float) {
         if (!active) return
-        fillPaint.color = 0x2206B6D4
-        canvas.drawCircle(baseX, baseY, 92f, fillPaint)
-        strokePaint.color = 0x6606B6D4
+        fillPaint.color = 0x1E06B6D4
+        canvas.drawCircle(baseX, baseY, 94f, fillPaint)
+        strokePaint.color = 0x7706B6D4
         strokePaint.strokeWidth = 3f
-        canvas.drawCircle(baseX, baseY, 92f, strokePaint)
+        canvas.drawCircle(baseX, baseY, 94f, strokePaint)
 
-        fillPaint.color = 0xAA06B6D4.toInt()
+        models.drawAdditiveBloom(canvas, knobX, knobY, 48f, 0xFF06B6D4.toInt(), 170)
+        fillPaint.color = 0xCC06B6D4.toInt()
         canvas.drawCircle(knobX, knobY, 36f, fillPaint)
-        fillPaint.color = 0xCCFFFFFF.toInt()
-        canvas.drawCircle(knobX, knobY, 16f, fillPaint)
+        fillPaint.color = Color.WHITE
+        canvas.drawCircle(knobX, knobY, 15f, fillPaint)
     }
 
     fun renderDashButton(canvas: Canvas, engine: GameEngine, w: Float, h: Float) {
@@ -381,10 +636,13 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         val r = 56f
         val ready = engine.dashCooldown <= 0f
 
-        fillPaint.color = if (ready) 0xCC06B6D4.toInt() else 0xAA1E293B.toInt()
+        if (ready) {
+            models.drawAdditiveBloom(canvas, cx, cy, 78f, engine.playerSkin.primaryColor, 175)
+        }
+        fillPaint.color = if (ready) 0xDD0891B2.toInt() else 0xBB0F172A.toInt()
         canvas.drawCircle(cx, cy, r, fillPaint)
 
-        strokePaint.color = if (ready) 0xFFFFFFFF.toInt() else 0xFF475569.toInt()
+        strokePaint.color = if (ready) 0xFFE0F2FE.toInt() else 0xFF475569.toInt()
         strokePaint.strokeWidth = 3f
         canvas.drawCircle(cx, cy, r, strokePaint)
 
@@ -392,13 +650,18 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             val prog = 1f - (engine.dashCooldown / engine.dashMaxCooldown).coerceIn(0f, 1f)
             tempRect.set(cx - r, cy - r, cx + r, cy + r)
             strokePaint.color = 0xFF06B6D4.toInt()
-            strokePaint.strokeWidth = 5f
+            strokePaint.strokeWidth = 5.5f
             canvas.drawArc(tempRect, -90f, 360f * prog, false, strokePaint)
         }
 
-        textPaint.color = if (ready) 0xFF070B14.toInt() else Color.WHITE
-        textPaint.textSize = 23f
-        canvas.drawText(if (ready) "اندفاع" else String.format("%.1f", engine.dashCooldown), cx, cy + 8f, textPaint)
+        drawShadowedText(
+            canvas,
+            if (ready) "اندفاع" else String.format("%.1f", engine.dashCooldown),
+            cx,
+            cy + 8f,
+            23f,
+            Color.WHITE
+        )
     }
 
     fun renderHud(
@@ -408,126 +671,194 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         safeTop: Float,
         audio: ProceduralAudio
     ) {
-        // XP bar at very top (Emerald)
+        // Luminous XP bar across top edge
         val xpFrac = (engine.xp.toFloat() / engine.xpToNext.coerceAtLeast(1)).coerceIn(0f, 1f)
-        fillPaint.color = 0xFF1E293B.toInt()
+        fillPaint.color = 0xDD0F172A.toInt()
         canvas.drawRect(0f, 0f, w, safeTop + 10f, fillPaint)
         fillPaint.color = 0xFF10B981.toInt()
         canvas.drawRect(0f, 0f, w * xpFrac, safeTop + 10f, fillPaint)
+        fillPaint.color = 0xAA6EE7B7.toInt()
+        canvas.drawRect(0f, safeTop + 7f, w * xpFrac, safeTop + 10f, fillPaint)
 
         val topY = safeTop + 26f
 
-        // HP Bar (top right)
-        val hpBarW = min(310f, w * 0.34f)
-        val hpBarH = 26f
+        // Chamfered Sci-Fi Hero HP Bar with Delayed White Catch-Up Indicator
+        val hpBarW = min(314f, w * 0.35f)
+        val hpBarH = 28f
         val hpLeft = w - hpBarW - 22f
-        fillPaint.color = 0xCC1E293B.toInt()
-        tempRect.set(hpLeft, topY, hpLeft + hpBarW, topY + hpBarH)
-        canvas.drawRoundRect(tempRect, 13f, 13f, fillPaint)
+        buildChamferedRect(hudPath, hpLeft, topY, hpLeft + hpBarW, topY + hpBarH, 8f)
+        fillPaint.color = 0xDD0F172A.toInt()
+        canvas.drawPath(hudPath, fillPaint)
+
+        val catchupFrac = (engine.playerDisplayHp / engine.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        if (catchupFrac > 0.01f) {
+            buildChamferedRect(hudPath, hpLeft, topY, hpLeft + hpBarW * catchupFrac, topY + hpBarH, 8f)
+            fillPaint.color = Color.WHITE
+            canvas.drawPath(hudPath, fillPaint)
+        }
 
         val hpFrac = (engine.hp / engine.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
-        fillPaint.color = if (hpFrac > 0.35f) 0xFF10B981.toInt() else 0xFFEF4444.toInt()
-        tempRect.set(hpLeft, topY, hpLeft + hpBarW * hpFrac, topY + hpBarH)
-        canvas.drawRoundRect(tempRect, 13f, 13f, fillPaint)
+        if (hpFrac > 0.01f) {
+            buildChamferedRect(hudPath, hpLeft, topY, hpLeft + hpBarW * hpFrac, topY + hpBarH, 8f)
+            fillPaint.color = if (hpFrac > 0.35f) 0xFF10B981.toInt() else 0xFFEF4444.toInt()
+            canvas.drawPath(hudPath, fillPaint)
+        }
 
-        textPaint.color = Color.WHITE
-        textPaint.textSize = 19f
-        canvas.drawText("${engine.hp.toInt()} / ${engine.maxHp.toInt()}", hpLeft + hpBarW * 0.5f, topY + 20f, textPaint)
+        buildChamferedRect(hudPath, hpLeft, topY, hpLeft + hpBarW, topY + hpBarH, 8f)
+        strokePaint.color = 0x8838BDF8.toInt()
+        strokePaint.strokeWidth = 2f
+        canvas.drawPath(hudPath, strokePaint)
+
+        drawShadowedText(canvas, "${engine.hp.toInt()} / ${engine.maxHp.toInt()}", hpLeft + hpBarW * 0.5f, topY + 21f, 19f, Color.WHITE)
 
         // Overdrive Meter right below HP bar
         val odFrac = (engine.overdriveMeter / 100f).coerceIn(0f, 1f)
-        fillPaint.color = 0xAA1E293B.toInt()
-        tempRect.set(hpLeft, topY + 34f, hpLeft + hpBarW, topY + 46f)
+        fillPaint.color = 0xBB0F172A.toInt()
+        tempRect.set(hpLeft, topY + 35f, hpLeft + hpBarW, topY + 47f)
         canvas.drawRoundRect(tempRect, 6f, 6f, fillPaint)
         fillPaint.color = if (engine.isOverdriveActive) 0xFFFEF08A.toInt() else 0xFFF59E0B.toInt()
-        tempRect.set(hpLeft, topY + 34f, hpLeft + hpBarW * odFrac, topY + 46f)
+        tempRect.set(hpLeft, topY + 35f, hpLeft + hpBarW * odFrac, topY + 47f)
         canvas.drawRoundRect(tempRect, 6f, 6f, fillPaint)
 
         if (engine.comboCount >= 2) {
-            textPaint.color = 0xFFF59E0B.toInt()
-            textPaint.textSize = 23f
-            canvas.drawText("كومبو x${engine.comboCount}", hpLeft + hpBarW * 0.5f, topY + 74f, textPaint)
+            drawShadowedText(canvas, "كومبو x${engine.comboCount}", hpLeft + hpBarW * 0.5f, topY + 75f, 23f, 0xFFFACC15.toInt())
         }
 
-        // Wave & Level badge (center)
-        textPaint.color = 0xFFE2E8F0.toInt()
-        textPaint.textSize = 25f
-        canvas.drawText("الموجة ${engine.wave} • م${engine.level}", w * 0.5f, topY + 22f, textPaint)
+        // Wave & Level badge (center) with Boss Phase lock indicator
+        val waveTitle = when {
+            engine.isBossPhaseActive -> "⚔️ مرحلة الزعيم • الموجة ${engine.wave}"
+            engine.bossVictoryRestTimer > 0f -> "✓ استراحة النصر • م${engine.level}"
+            else -> "الموجة ${engine.wave} • م${engine.level}"
+        }
+        val waveTitleCol = when {
+            engine.isBossPhaseActive -> 0xFFFCA5A5.toInt()
+            engine.bossVictoryRestTimer > 0f -> 0xFF6EE7B7.toInt()
+            else -> 0xFFE2E8F0.toInt()
+        }
+        drawShadowedText(canvas, waveTitle, w * 0.5f, topY + 22f, 24f, waveTitleCol)
+        drawShadowedText(canvas, "🪙 ${engine.runGold}   💀 ${engine.kills}", w * 0.5f, topY + 54f, 22f, 0xFFF59E0B.toInt())
 
-        textPaint.color = 0xFFF59E0B.toInt()
-        textPaint.textSize = 22f
-        canvas.drawText("🪙 ${engine.runGold}   💀 ${engine.kills}", w * 0.5f, topY + 54f, textPaint)
+        // Chamfered Control Pills on top-left
+        drawHudPill(canvas, 20f, topY, 54f, 46f, "⏸", 0xDD0F172A.toInt())
+        drawHudPill(canvas, 80f, topY, 54f, 46f, if (audio.isMuted) "🔇" else "🔊", 0xDD0F172A.toInt())
+        drawHudPill(canvas, 140f, topY, 54f, 46f, if (audio.isMusicEnabled) "🎵" else "🔕", 0xDD0F172A.toInt())
+        drawHudPill(canvas, 200f, topY, 54f, 46f, if (audio.isHapticsEnabled) "📳" else "📴", 0xDD0F172A.toInt())
 
-        // Control pills on top-left (Pause, Mute, Music, Haptics)
-        drawHudPill(canvas, 20f, topY, 54f, 46f, "⏸", 0xCC1E293B.toInt())
-        drawHudPill(canvas, 80f, topY, 54f, 46f, if (audio.isMuted) "🔇" else "🔊", 0xCC1E293B.toInt())
-        drawHudPill(canvas, 140f, topY, 54f, 46f, if (audio.isMusicEnabled) "🎵" else "🔕", 0xCC1E293B.toInt())
-        drawHudPill(canvas, 200f, topY, 54f, 46f, if (audio.isHapticsEnabled) "📳" else "📴", 0xCC1E293B.toInt())
+        // Interactive Mini-Radar
+        renderMiniRadar(canvas, engine, 64f, topY + 106f, 42f)
 
-        // Console-style Boss Health Bar (instant red drop + delayed white catch-up bar)
+        // Chamfered Console-Style Boss Health Bar (instant drop + delayed white catch-up)
         val boss = engine.enemies.firstOrNull { it.type == EnemyType.MEGA_BOSS || it.type == EnemyType.MINI_BOSS }
         if (boss != null) {
             val bw = w * 0.72f
             val bx = (w - bw) * 0.5f
             val by = topY + 86f
-            fillPaint.color = 0xDD1E293B.toInt()
-            tempRect.set(bx, by, bx + bw, by + 26f)
-            canvas.drawRoundRect(tempRect, 13f, 13f, fillPaint)
+            buildChamferedRect(hudPath, bx, by, bx + bw, by + 28f, 9f)
+            fillPaint.color = 0xEE0F172A.toInt()
+            canvas.drawPath(hudPath, fillPaint)
 
             val catchFrac = (boss.displayHp / boss.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
-            fillPaint.color = Color.WHITE
-            tempRect.set(bx, by, bx + bw * catchFrac, by + 26f)
-            canvas.drawRoundRect(tempRect, 13f, 13f, fillPaint)
+            if (catchFrac > 0.01f) {
+                buildChamferedRect(hudPath, bx, by, bx + bw * catchFrac, by + 28f, 9f)
+                fillPaint.color = Color.WHITE
+                canvas.drawPath(hudPath, fillPaint)
+            }
 
             val bFrac = (boss.hp / boss.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
-            fillPaint.color = if (boss.enraged) 0xFFEF4444.toInt() else boss.type.color
-            tempRect.set(bx, by, bx + bw * bFrac, by + 26f)
-            canvas.drawRoundRect(tempRect, 13f, 13f, fillPaint)
+            if (bFrac > 0.01f) {
+                buildChamferedRect(hudPath, bx, by, bx + bw * bFrac, by + 28f, 9f)
+                fillPaint.color = if (boss.enraged) 0xFFEF4444.toInt() else boss.type.color
+                canvas.drawPath(hudPath, fillPaint)
+            }
 
-            textPaint.color = Color.WHITE
-            textPaint.textSize = 20f
+            buildChamferedRect(hudPath, bx, by, bx + bw, by + 28f, 9f)
+            strokePaint.color = if (boss.enraged) 0xFFFCA5A5.toInt() else 0xFFC084FC.toInt()
+            strokePaint.strokeWidth = 2.5f
+            canvas.drawPath(hudPath, strokePaint)
+
             val bossLabel = if (boss.type == EnemyType.MEGA_BOSS) "الزعيم الأعظم" else "زعيم فرعي"
-            canvas.drawText(if (boss.enraged) "$bossLabel (غاضب!)" else bossLabel, w * 0.5f, by + 20f, textPaint)
+            drawShadowedText(canvas, if (boss.enraged) "$bossLabel (غاضب!)" else bossLabel, w * 0.5f, by + 21f, 20f, Color.WHITE)
         }
 
-        // Banner toast
+        // Chamfered Sci-Fi Banner Toast
         if (engine.bannerTimer > 0f && engine.bannerText != null) {
-            val alpha = (min(1f, engine.bannerTimer * 1.4f) * 235).toInt()
+            val alpha = (min(1f, engine.bannerTimer * 1.4f) * 240).toInt()
             val by = topY + 136f
-            fillPaint.color = Color.argb((alpha * 0.85f).toInt(), 15, 23, 42)
-            tempRect.set(w * 0.16f, by, w * 0.84f, by + 88f)
-            canvas.drawRoundRect(tempRect, 20f, 20f, fillPaint)
+            buildChamferedRect(hudPath, w * 0.14f, by, w * 0.86f, by + 90f, 16f)
+            fillPaint.color = Color.argb((alpha * 0.88f).toInt(), 9, 13, 24)
+            canvas.drawPath(hudPath, fillPaint)
+
             strokePaint.color = engine.bannerColor
             strokePaint.alpha = alpha
             strokePaint.strokeWidth = 3f
-            canvas.drawRoundRect(tempRect, 20f, 20f, strokePaint)
+            canvas.drawPath(hudPath, strokePaint)
             strokePaint.alpha = 255
 
-            textPaint.color = engine.bannerColor
-            textPaint.alpha = alpha
-            textPaint.textSize = 32f
-            canvas.drawText(engine.bannerText!!, w * 0.5f, by + 40f, textPaint)
-
+            drawShadowedText(canvas, engine.bannerText!!, w * 0.5f, by + 40f, 32f, engine.bannerColor, alpha)
             engine.bannerSubText?.let { sub ->
-                textPaint.color = Color.WHITE
-                textPaint.alpha = alpha
-                textPaint.textSize = 22f
-                canvas.drawText(sub, w * 0.5f, by + 72f, textPaint)
+                drawShadowedText(canvas, sub, w * 0.5f, by + 73f, 22f, Color.WHITE, alpha)
             }
-            textPaint.alpha = 255
+        }
+
+        // Achievement Trophy Toast Popup
+        if (engine.achToastTimer > 0f && engine.achToastTitle != null) {
+            val aAlpha = (min(1f, engine.achToastTimer * 1.5f) * 245).toInt()
+            val ty = topY + 236f
+            buildChamferedRect(hudPath, w * 0.16f, ty, w * 0.84f, ty + 62f, 14f)
+            fillPaint.color = Color.argb((aAlpha * 0.92f).toInt(), 15, 23, 42)
+            canvas.drawPath(hudPath, fillPaint)
+            strokePaint.color = 0xFFFACC15.toInt()
+            strokePaint.alpha = aAlpha
+            strokePaint.strokeWidth = 3f
+            canvas.drawPath(hudPath, strokePaint)
+            strokePaint.alpha = 255
+            drawShadowedText(canvas, engine.achToastTitle!!, w * 0.5f, ty + 40f, 22f, 0xFFFEF08A.toInt(), aAlpha)
         }
     }
 
     private fun drawHudPill(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, label: String, bg: Int) {
+        buildChamferedRect(hudPath, x, y, x + w, y + h, 10f)
         fillPaint.color = bg
-        tempRect.set(x, y, x + w, y + h)
-        canvas.drawRoundRect(tempRect, 14f, 14f, fillPaint)
-        strokePaint.color = 0x4406B6D4
+        canvas.drawPath(hudPath, fillPaint)
+        strokePaint.color = 0x6638BDF8
         strokePaint.strokeWidth = 2f
-        canvas.drawRoundRect(tempRect, 14f, 14f, strokePaint)
+        canvas.drawPath(hudPath, strokePaint)
 
-        textPaint.color = Color.WHITE
-        textPaint.textSize = 22f
-        canvas.drawText(label, x + w * 0.5f, y + h * 0.66f, textPaint)
+        drawShadowedText(canvas, label, x + w * 0.5f, y + h * 0.66f, 22f, Color.WHITE)
+    }
+
+    private fun renderMiniRadar(canvas: Canvas, engine: GameEngine, cx: Float, cy: Float, r: Float) {
+        fillPaint.color = 0xBB090D16.toInt()
+        canvas.drawCircle(cx, cy, r, fillPaint)
+        strokePaint.color = 0x7706B6D4
+        strokePaint.strokeWidth = 2f
+        canvas.drawCircle(cx, cy, r, strokePaint)
+        strokePaint.color = 0x2806B6D4
+        canvas.drawCircle(cx, cy, r * 0.5f, strokePaint)
+
+        fillPaint.color = 0xFF06B6D4.toInt()
+        canvas.drawCircle(cx, cy, 3.5f, fillPaint)
+
+        val scale = r / 1200f
+        for (e in engine.enemies) {
+            if (e.type != EnemyType.MINI_BOSS && e.type != EnemyType.MEGA_BOSS && e.type != EnemyType.TREASURE_DRONE && !e.isElite) continue
+            val dx = (e.x - engine.playerX) * scale
+            val dy = (e.y - engine.playerY) * scale
+            val d = hypot(dx, dy)
+            val px = if (d > r - 5f) cx + (dx / d) * (r - 5f) else cx + dx
+            val py = if (d > r - 5f) cy + (dy / d) * (r - 5f) else cy + dy
+            fillPaint.color = if (e.type == EnemyType.TREASURE_DRONE || e.isElite) 0xFFFACC15.toInt() else 0xFFEF4444.toInt()
+            canvas.drawCircle(px, py, 4f, fillPaint)
+        }
+
+        for (prop in engine.arenaProps) {
+            val dx = (prop.x - engine.playerX) * scale
+            val dy = (prop.y - engine.playerY) * scale
+            val d = hypot(dx, dy)
+            val px = if (d > r - 5f) cx + (dx / d) * (r - 5f) else cx + dx
+            val py = if (d > r - 5f) cy + (dy / d) * (r - 5f) else cy + dy
+            fillPaint.color = 0xFF38BDF8.toInt()
+            canvas.drawCircle(px, py, 3f, fillPaint)
+        }
     }
 }
