@@ -6,7 +6,6 @@ import com.unexus.voidcore.game.ArenaProp
 import com.unexus.voidcore.game.Enemy
 import com.unexus.voidcore.game.EnemyBullet
 import com.unexus.voidcore.game.EnemyType
-import com.unexus.voidcore.game.FloatingText
 import com.unexus.voidcore.game.GameEngine
 import com.unexus.voidcore.game.GridRipple
 import com.unexus.voidcore.game.LightningArc
@@ -98,8 +97,6 @@ class ShowcaseScreenshotTest {
             engine.lightningArcs.add(LightningArc(listOf(0f to 0f, -160f to -260f, -95f to -310f, 40f to -390f), color = 0xFFF59E0B.toInt()))
             engine.pickups.add(Pickup(-110f, 120f, isGold = false, value = 5))
             engine.pickups.add(Pickup(95f, 140f, isGold = true, value = 10))
-            engine.floatingTexts.add(FloatingText(-95f, -345f, -60f, "148!", 0xFFF59E0B.toInt(), 0.45f, 0.55f, true))
-            engine.floatingTexts.add(FloatingText(210f, 170f, -60f, "64", 0xFFFFFFFF.toInt(), 0.45f, 0.55f, false))
             engine.particles.add(Particle(-160f, -260f, 0f, 0f, 110f, 0xFFF59E0B.toInt(), 0.22f, 0.35f, isRing = true))
             engine.gridRipples.add(GridRipple(0f, 0f, 280f, 0.25f, 0.42f))
 
@@ -156,7 +153,6 @@ class ShowcaseScreenshotTest {
             }
             engine.particles.add(Particle(0f, -320f, 0f, 0f, 260f, 0xFFEF4444.toInt(), 0.24f, 0.40f, isRing = true))
             engine.gridRipples.add(GridRipple(0f, -320f, 380f, 0.24f, 0.42f))
-            engine.floatingTexts.add(FloatingText(0f, -410f, -60f, "420!", 0xFFF59E0B.toInt(), 0.45f, 0.55f, true))
 
             val bmp = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
