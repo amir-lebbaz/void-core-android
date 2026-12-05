@@ -5,6 +5,7 @@ import com.unexus.voidcore.game.Enemy
 import com.unexus.voidcore.game.EnemyType
 import com.unexus.voidcore.game.GameEngine
 import com.unexus.voidcore.game.LocalCoopManager
+import com.unexus.voidcore.game.MysteryWeapon
 import com.unexus.voidcore.game.ProceduralAudio
 import com.unexus.voidcore.game.PropType
 import com.unexus.voidcore.game.UpgradeSystem
@@ -136,7 +137,8 @@ class ExplosionSafetyTest {
     fun verifyBuildCapAndMaxedFallback() {
         val context = RuntimeEnvironment.getApplication()
         val upgrades = UpgradeSystem(context)
-        for (w in MysteryWeapon.entries) upgrades.grantWeapon(w)
+        upgrades.recordRunEnd(50_000, 10, 100)
+        for (w in MysteryWeapon.entries) upgrades.buyWeaponUnlock(w)
 
         // 3 Active Weapons (all Lv 5) + 3 Passives (all Lv 5)
         val fullWeapons = mapOf(
