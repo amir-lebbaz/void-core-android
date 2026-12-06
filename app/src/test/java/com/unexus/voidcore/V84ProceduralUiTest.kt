@@ -99,7 +99,7 @@ class V84ProceduralUiTest {
 
         val up = UpgradeSystem(context)
         assertEquals(35, up.codexLoreTotalCount())
-        up.addVoidShards(100)
+        up.addVoidShards(500)
         assertTrue(up.unlockLore("BOSS_${BossArchetype.JUGGERNAUT.name}", isBoss = true))
         assertTrue(UpgradeSystem(context).isLoreUnlocked("BOSS_${BossArchetype.JUGGERNAUT.name}"))
 
