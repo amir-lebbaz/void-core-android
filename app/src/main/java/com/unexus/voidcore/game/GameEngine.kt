@@ -10,6 +10,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 enum class EnemyType(
+    val era: Int,
     val color: Int,
     val baseHp: Float,
     val baseSpeed: Float,
@@ -20,48 +21,106 @@ enum class EnemyType(
     val threatAr: String,
     val tipAr: String
 ) {
+    // ERA I — THE SWARM (Bosses 1–3)
     SWARMER(
-        0xFFEF4444.toInt(), 32f, 185f, 20f, 1, 0.25f,
+        1, 0xFFEF4444.toInt(), 30f, 185f, 19f, 1, 0.25f,
         "المهاجم السريع", "★☆☆☆☆", "يتحرك في أسراب سريعة — استخدم الأسلحة المدارية لصدّه"
     ),
-    DASHER(
-        0xFFF59E0B.toInt(), 54f, 145f, 24f, 2, 0.35f,
-        "دبور البلازما", "★★☆☆☆", "يرسم خط ليزر أحمر قبل الانقضاض — تحرك جانبياً فوراً"
+    SPITTER(
+        1, 0xFF84CC16.toInt(), 42f, 125f, 22f, 2, 0.35f,
+        "الباصق الحمضي", "★★☆☆☆", "يبقي مسافة متوسطة ويطلق مقذوفات بطيئة"
     ),
-    TANK(
-        0xFFA855F7.toInt(), 165f, 88f, 34f, 3, 0.85f,
-        "المدرّع الثقيل", "★★★☆☆", "درع سميك وبطيء يسقط كميات كبيرة من الذهب عند تدميره"
+    BRUTE(
+        1, 0xFFA855F7.toInt(), 165f, 86f, 34f, 3, 0.80f,
+        "المدرّع الغاشم", "★★★☆☆", "مدرّع ثقيل وبطيء يسقط كميات كبيرة من الذهب"
     ),
-    SPLITTER(
-        0xFF06B6D4.toInt(), 72f, 128f, 28f, 2, 0.45f,
-        "الخلية المنقسمة", "★★☆☆☆", "ينشطر إلى 3 شظايا سريعة عند الموت — ابقَ على مسافة آمنة"
+    VOLATILE_RUNNER(
+        1, 0xFFF43F5E.toInt(), 52f, 175f, 22f, 2, 0.40f,
+        "العدّاء المتفجر", "★★★★☆", "ينقض قربك وينفجر بعد تحذير أحمر قصير"
     ),
-    MINI_SHARD(
-        0xFF22D3EE.toInt(), 20f, 225f, 13f, 1, 0.15f,
-        "شظية البلازما", "★☆☆☆☆", "شظايا سريعة جداً لكن صحتها منخفضة للغاية"
+
+    // ERA II — TACTICAL PRECISION (Bosses 4–6)
+    LASER_SNIPER(
+        2, 0xFFFB923C.toInt(), 56f, 108f, 23f, 2, 0.45f,
+        "قناص الليزر", "★★★☆☆", "يتتبعك 0.8ث ثم يثبّت التصويب 0.25ث قبل إطلاق طلقة خارقة"
     ),
-    SNIPER(
-        0xFFFB923C.toInt(), 46f, 110f, 23f, 2, 0.40f,
-        "قناص الليزر", "★★★☆☆", "يبقي مسافة بعيدة ويشحن شعاع تصويب قبل إطلاق كرات قاتلة"
+    SHIELD_LANCER(
+        2, 0xFF38BDF8.toInt(), 98f, 114f, 27f, 3, 0.55f,
+        "حامل الدرع", "★★★☆☆", "درعه الأمامي يصد الطلقات — هاجمه من الجوانب أو الخلف"
     ),
-    SHIELDBEARER(
-        0xFF38BDF8.toInt(), 92f, 108f, 27f, 3, 0.55f,
-        "حارس الدرع", "★★★☆☆", "يصد الطلقات الأمامية بدرعه السداسي — التف حوله أو استخدم الصواعق"
+    MINE_LAYER(
+        2, 0xFFF59E0B.toInt(), 76f, 118f, 25f, 2, 0.50f,
+        "زارع الألغام", "★★★☆☆", "يسقط ألغاماً متوهجة تنفجر عند الاقتراب منها"
     ),
-    BOMBER(
-        0xFFF43F5E.toInt(), 64f, 150f, 24f, 3, 0.45f,
-        "اللغم العنكبوتي", "★★★★☆", "ينفجر في دائرة واسعة عند الاقتراب — استخدم الاندفاع للخروج"
+    FIELD_MEDIC(
+        2, 0xFF10B981.toInt(), 72f, 112f, 24f, 3, 0.50f,
+        "المسعف الميداني", "★★★☆☆", "يبعث نبضات خضراء تشفي الأعداء المحيطين به"
     ),
+
+    // ERA III — TECH & REPLICATION (Bosses 7–9)
+    MITOSIS_SPLITTER(
+        3, 0xFF06B6D4.toInt(), 92f, 128f, 28f, 2, 0.45f,
+        "الخلية المنقسمة", "★★★☆☆", "ينقسم لنسختين أضعف عند الموت (جيل واحد فقط)"
+    ),
+    STRIKER_DRONE(
+        3, 0xFF60A5FA.toInt(), 68f, 160f, 22f, 2, 0.45f,
+        "درون الضربة", "★★★☆☆", "يدور حولك على مسافة متوسطة ويطلق رشقات طاقة"
+    ),
+    ARC_PYLON(
+        3, 0xFF22D3EE.toInt(), 110f, 95f, 27f, 3, 0.55f,
+        "برج الصعق", "★★★★☆", "يتوقف ويشحن منطقة صعق كهربائي محذّرة حوله"
+    ),
+    MICRO_MISSILE_MECH(
+        3, 0xFFF97316.toInt(), 145f, 94f, 32f, 3, 0.65f,
+        "آلي الصواريخ", "★★★★☆", "يطلق صواريخ موجهة بطيئة يمكن تفاديها بالحركة"
+    ),
+
+    // ERA IV — PHASE & ILLUSION (Bosses 10–12)
+    BLINK_STALKER(
+        4, 0xFFC084FC.toInt(), 88f, 148f, 24f, 3, 0.50f,
+        "مطارد الوميض", "★★★★☆", "ينتقل آنياً بعد تحذير أرضي 0.8ث وبمسافة آمنة"
+    ),
+    CLOAK_PHANTOM(
+        4, 0xFF818CF8.toInt(), 78f, 168f, 23f, 3, 0.50f,
+        "الشبح المتخفي", "★★★★☆", "يتخفى أثناء الالتفاف ويظهر قبل الهجوم"
+    ),
+    GRAVITY_ANCHOR(
+        4, 0xFFA855F7.toInt(), 155f, 88f, 32f, 3, 0.65f,
+        "مرساة الجاذبية", "★★★★☆", "يولّد حقل سحب خفيف يجذبك نحوه"
+    ),
+    RING_CASTER(
+        4, 0xFFE879F9.toInt(), 94f, 118f, 26f, 3, 0.55f,
+        "قاصف الحلقات", "★★★★☆", "يطلق حلقات طاقة هندسية ذات فجوات واضحة للمراوغة"
+    ),
+
+    // ERA V — THE ABYSS (Bosses 13–15)
+    ABYSSAL_VANGUARD(
+        5, 0xFFDC2626.toInt(), 185f, 155f, 32f, 3, 0.70f,
+        "طليعة الهاوية", "★★★★★", "مدرّع سريع يندفع بعد تحذير أحمر خاطف"
+    ),
+    VOID_RAILGUNNER(
+        5, 0xFFF59E0B.toInt(), 120f, 115f, 26f, 3, 0.65f,
+        "قناص الفراغ المزدوج", "★★★★★", "يصوّب بشعاعين (0.8ث تتبع + 0.25ث تثبيت) قبل الإطلاق"
+    ),
+    RIFT_SUMMONER(
+        5, 0xFF9333EA.toInt(), 135f, 110f, 28f, 3, 0.65f,
+        "مستدعي الصدع", "★★★★★", "ينتقل لمسافة آمنة ويطلق شظايا فراغ شعاعية"
+    ),
+    OBLIVION_REAVER(
+        5, 0xFFEF4444.toInt(), 165f, 185f, 29f, 3, 0.75f,
+        "حاصد العدم", "★★★★★", "نخبة فائقة السرعة تجمع بين الوميض والرشق الكثيف"
+    ),
+
     MINI_BOSS(
-        0xFFA855F7.toInt(), 1450f, 94f, 64f, 18, 1.0f,
+        0, 0xFFA855F7.toInt(), 1450f, 94f, 64f, 18, 1.0f,
         "الزعيم الفرعي", "★★★★☆", "يطلق حلقات حلزونية من البلازما ويسقط نواة قمة مؤكدة"
     ),
     MEGA_BOSS(
-        0xFFF59E0B.toInt(), 3200f, 86f, 86f, 35, 1.0f,
+        0, 0xFFF59E0B.toInt(), 3200f, 86f, 86f, 35, 1.0f,
         "الزعيم الأعظم", "★★★★★", "يدخل مرحلة الغضب تحت 50% صحة مضاعفاً هجماته"
     ),
     TREASURE_DRONE(
-        0xFFFACC15.toInt(), 210f, 190f, 26f, 12, 1.0f,
+        0, 0xFFFACC15.toInt(), 210f, 190f, 26f, 12, 1.0f,
         "درون الكنز", "★★☆☆☆", "يهرب عبر الساحة حاملاً ثروة ضخمة — طارده بالاندفاع فوراً"
     )
 }
@@ -164,7 +223,33 @@ class Enemy(
     var bossAoeX = 0f
     var bossAoeY = 0f
     var bossAoeRadius = 130f
+
+    // v7.1 Era, Fairness & Mutation state
+    var splitGeneration = 0
+    var mutationAura = 0 // 0=none, 1=Green Splitter, 2=Blue Phase-Shifter, 3=Red Volatile
+    var cloakAlpha = 1f
+    var isTelegraphingTeleport = false
+    var teleportCooldown = 2.6f + Random.nextFloat() * 1.4f
 }
+
+class ProximityMine(
+    val x: Float,
+    val y: Float,
+    var life: Float = 10f,
+    val radius: Float = 52f,
+    var armTimer: Float = 0.45f,
+    val damage: Float = 20f
+)
+
+class VolatileBlast(
+    val x: Float,
+    val y: Float,
+    var timer: Float = 1.0f,
+    val maxTimer: Float = 1.0f,
+    val radius: Float = 115f,
+    val damage: Float = 24f,
+    val color: Int = 0xFFEF4444.toInt()
+)
 
 class Projectile(
     var x: Float,
@@ -479,7 +564,27 @@ class GameEngine(
     private var tookDamageDuringBossPhase = false
     var nextBossKillMilestone = 100
     var bossKillMilestoneIndex = 0
-    val introducedEnemyTypes = HashSet<EnemyType>(12)
+    val introducedEnemyTypes = HashSet<EnemyType>(24)
+
+    // v7.1 Era, Escalation & Cinematic Boss Entrance
+    var escalationCombatTime = 0f
+    val combatMinutes: Int get() = (escalationCombatTime / 60f).toInt()
+    val currentEra: Int get() = (bossesSlainThisRun / 3 + 1).coerceIn(1, 5)
+    var bossIntroTimer = 0f
+    var bossIntroName = ""
+    var bossIntroTitle = ""
+    var bossIntroEraText = ""
+    var bossIntroColor = 0xFFF59E0B.toInt()
+    val mines = ArrayList<ProximityMine>(24)
+    val volatileBlasts = ArrayList<VolatileBlast>(16)
+
+    private val eraRosters = arrayOf(
+        arrayOf(EnemyType.SWARMER, EnemyType.SPITTER, EnemyType.BRUTE, EnemyType.VOLATILE_RUNNER),
+        arrayOf(EnemyType.LASER_SNIPER, EnemyType.SHIELD_LANCER, EnemyType.MINE_LAYER, EnemyType.FIELD_MEDIC),
+        arrayOf(EnemyType.MITOSIS_SPLITTER, EnemyType.STRIKER_DRONE, EnemyType.ARC_PYLON, EnemyType.MICRO_MISSILE_MECH),
+        arrayOf(EnemyType.BLINK_STALKER, EnemyType.CLOAK_PHANTOM, EnemyType.GRAVITY_ANCHOR, EnemyType.RING_CASTER),
+        arrayOf(EnemyType.ABYSSAL_VANGUARD, EnemyType.VOID_RAILGUNNER, EnemyType.RIFT_SUMMONER, EnemyType.OBLIVION_REAVER)
+    )
 
     val biomeIndex: Int get() = ((wave - 1) / 5).coerceIn(0, 2)
 
@@ -720,6 +825,10 @@ class GameEngine(
         tookDamageDuringBossPhase = false
         bossKillMilestoneIndex = 0
         nextBossKillMilestone = if (bossRush) 15 else computeBossKillMilestone(0)
+        escalationCombatTime = 0f
+        bossIntroTimer = 0f
+        mines.clear()
+        volatileBlasts.clear()
         introducedEnemyTypes.clear()
         introducedEnemyTypes.add(EnemyType.SWARMER)
 
@@ -962,13 +1071,25 @@ class GameEngine(
         }
 
         barrelsDetonatedThisTick = 0
-        elapsedRunTime += dt
+        val inBossIntro = bossIntroTimer > 0f
+        if (inBossIntro) {
+            bossIntroTimer -= dt
+            if (bossIntroTimer <= 0f) {
+                bossIntroTimer = 0f
+                invulnTimer = max(invulnTimer, 0.8f) // 0.8s post-intro protection
+            }
+        }
+        val simDt = if (inBossIntro) dt * 0.25f else dt
+        elapsedRunTime += simDt
+        if (!isBossPhaseActive && !inBossIntro) {
+            escalationCombatTime += simDt
+        }
         if (bannerTimer > 0f) bannerTimer -= dt
         if (achToastTimer > 0f) achToastTimer -= dt
         if (invulnTimer > 0f) invulnTimer -= dt
         if (playerHitFlash > 0f) playerHitFlash -= dt
-        if (cannonRecoil > 0f) cannonRecoil = max(0f, cannonRecoil - dt * 6.5f)
-        if (muzzleFlashTimer > 0f) muzzleFlashTimer = max(0f, muzzleFlashTimer - dt)
+        if (cannonRecoil > 0f) cannonRecoil = max(0f, cannonRecoil - simDt * 6.5f)
+        if (muzzleFlashTimer > 0f) muzzleFlashTimer = max(0f, muzzleFlashTimer - simDt)
         if (shakeIntensity > 0f) shakeIntensity = max(0f, shakeIntensity - dt * 36f)
         if (damageVignetteTimer > 0f) damageVignetteTimer = max(0f, damageVignetteTimer - dt)
 
@@ -1035,20 +1156,20 @@ class GameEngine(
             }
         }
 
-        updateWaveDirector(dt)
-        updateWeatherAndZones(dt)
-        updateProps(dt)
-        updatePlayer(dt)
-        if (isCoopActive && isCoopHost) updateCoopP2(dt)
-        updateDrone(dt)
-        updateShadowClones(dt)
-        updateWeapons(dt)
-        updateEnemies(dt)
-        updateProjectiles(dt)
-        updateEnemyBullets(dt)
-        updatePickups(dt)
+        updateWaveDirector(simDt)
+        updateWeatherAndZones(simDt)
+        updateProps(simDt)
+        updatePlayer(simDt)
+        if (isCoopActive && isCoopHost) updateCoopP2(simDt)
+        updateDrone(simDt)
+        updateShadowClones(simDt)
+        updateWeapons(simDt)
+        updateEnemies(simDt)
+        updateProjectiles(simDt)
+        updateEnemyBullets(simDt)
+        updatePickups(simDt)
         flushPendingRemovals()
-        updateEffects(dt)
+        updateEffects(simDt)
 
         val camLerp = 1f - kotlin.math.exp(-10f * dt)
         camX += (playerX - camX) * camLerp
@@ -1435,6 +1556,18 @@ class GameEngine(
                 BossArchetype.ABYSSAL_GOD -> "إله الهاوية — دوامات فراغ وليزرات مميتة!"
             }
             showBanner("زعيم عملاق: ${archetype.nameAr}!", subText, archetype.color, 3.2f)
+            if (!isDemoMode) {
+                bossIntroTimer = 1.3f
+                bossIntroName = archetype.nameAr
+                bossIntroTitle = subText
+                val eraNum = currentEra
+                val roman = when (eraNum) {
+                    1 -> "I"; 2 -> "II"; 3 -> "III"; 4 -> "IV"; else -> "V"
+                }
+                bossIntroEraText = "ERA $roman • BOSS ${bossesSlainThisRun + 1}"
+                bossIntroColor = archetype.color
+                audio.playBossEntrance()
+            }
         }
         if (!isDemoMode) {
             audio.notifyBossPhaseStart()
@@ -1446,6 +1579,7 @@ class GameEngine(
         isBossPhaseActive = false
         bossVictoryRestTimer = 2.5f
         waveTimer = 0f
+        val prevEra = currentEra
         bossesSlainThisRun++
         bossKillMilestoneIndex++
         nextBossKillMilestone = if (isBossRushRun) {
@@ -1463,7 +1597,18 @@ class GameEngine(
             audio.notifyBossPhaseEnd()
             audio.notifyMenuOrRestState(true)
         }
-        showBanner("تم القضاء على الزعيم!", "الهدف التالي: $nextBossKillMilestone قتلة", 0xFF10B981.toInt(), 2.5f)
+        val newEra = currentEra
+        if (newEra > prevEra) {
+            val eraBanner = when (newEra) {
+                2 -> "ERA II — الدقة التكتيكية"
+                3 -> "ERA III — التقنية والتكاثر"
+                4 -> "ERA IV — الطيف والوهم"
+                else -> "ERA V — الهاوية المطلقة"
+            }
+            showBanner(eraBanner, "تم تقاعد أعداء الحقبة السابقة نهائياً!", 0xFFF59E0B.toInt(), 2.0f)
+        } else {
+            showBanner("تم القضاء على الزعيم!", "الهدف التالي: $nextBossKillMilestone قتلة", 0xFF10B981.toInt(), 2.5f)
+        }
     }
 
     private fun advanceToNextWave() {
@@ -1524,7 +1669,7 @@ class GameEngine(
                 spawnTimer -= dt
                 if (spawnTimer <= 0f) {
                     spawnTimer = 3.4f
-                    spawnEnemy(EnemyType.SWARMER, allowElite = false)
+                    spawnEnemy(pickEnemyTypeForWave(), allowElite = false)
                 }
             }
             return
@@ -1561,14 +1706,16 @@ class GameEngine(
 
         val spawnInterval = when {
             elapsedRunTime < 10f -> 1.45f
-            else -> max(0.24f, 1.15f - wave * 0.065f)
+            else -> max(0.20f, 1.15f - wave * 0.055f - combatMinutes * 0.08f)
         }
 
         spawnTimer -= dt
-        if (spawnTimer <= 0f && enemies.size < 95) {
+        val activeNonBossCount = enemies.count { !it.isDead && !it.isBoss }
+        if (spawnTimer <= 0f && activeNonBossCount < 45) {
             spawnTimer = spawnInterval
             val packCount = if (elapsedRunTime < 10f) 1 else 1 + (wave / 4).coerceAtMost(3)
             for (i in 0 until packCount) {
+                if (enemies.count { !it.isDead && !it.isBoss } >= 45) break
                 spawnEnemy(pickEnemyTypeForWave())
             }
         }
@@ -1642,37 +1789,12 @@ class GameEngine(
         }
     }
 
-    private fun pickEnemyTypeForWave(): EnemyType {
-        if (isDailyChallengeRun && dailyModIndex == 0 && (elapsedRunTime >= 35f || kills >= 35) && Random.nextFloat() < 0.40f) {
-            return EnemyType.BOMBER
-        }
-        if (isDailyChallengeRun && dailyModIndex == 2 && (elapsedRunTime >= 15f || kills >= 15) && Random.nextFloat() < 0.45f) {
-            return EnemyType.DASHER
-        }
-        // Staged Enemy Introduction based on elapsed time & kills
-        val roster = mutableListOf(EnemyType.SWARMER, EnemyType.SWARMER, EnemyType.SWARMER)
-        if (elapsedRunTime >= 15f || kills >= 15) {
-            roster.add(EnemyType.DASHER); roster.add(EnemyType.DASHER)
-        }
-        if (elapsedRunTime >= 40f || kills >= 45) {
-            roster.add(EnemyType.SNIPER); roster.add(EnemyType.SNIPER)
-        }
-        if (elapsedRunTime >= 65f || kills >= 80) {
-            roster.add(EnemyType.TANK)
-        }
-        if (elapsedRunTime >= 90f || kills >= 130) {
-            roster.add(EnemyType.SPLITTER)
-        }
-        if (elapsedRunTime >= 115f || kills >= 180) {
-            roster.add(EnemyType.SHIELDBEARER)
-        }
-        if (elapsedRunTime >= 140f || kills >= 240) {
-            roster.add(EnemyType.BOMBER)
-        }
+    fun pickEnemyTypeForWave(): EnemyType {
+        val roster = eraRosters[(currentEra - 1).coerceIn(0, 4)]
         return roster[Random.nextInt(roster.size)]
     }
 
-    private fun spawnEnemy(
+    fun spawnEnemy(
         type: EnemyType,
         allowElite: Boolean = true,
         forcedArchetype: BossArchetype? = null
@@ -1680,19 +1802,24 @@ class GameEngine(
         if ((type == EnemyType.MINI_BOSS || type == EnemyType.MEGA_BOSS) && enemies.any { !it.isDead && it.isBoss }) {
             return
         }
+        val isBossSpawn = type == EnemyType.MINI_BOSS || type == EnemyType.MEGA_BOSS
+        if (!isBossSpawn && enemies.count { !it.isDead && !it.isBoss } >= 45) {
+            return
+        }
         val angle = Random.nextFloat() * (2f * PI.toFloat())
         val dist = max(viewWidth, viewHeight) * 0.62f + 80f
         val ex = playerX + cos(angle) * dist
         val ey = playerY + sin(angle) * dist
 
-        // Sub-linear dynamic scaling based on BOTH elapsed time AND player level/upgrades
+        // Sub-linear dynamic scaling + Minute-by-Minute Escalation (+12% per combat minute)
         val timeFactor = Math.pow((elapsedRunTime / 60f).toDouble(), 0.75).toFloat()
         val playerFactor = (level - 1) * 0.08f + activeWeapons.values.sum() * 0.03f
         val rushMult = if (isBossRushRun) (1.35f + bossesSlainThisRun * 0.25f) else 1f
-        val hpScale = (1f + timeFactor * 0.45f + playerFactor * 0.35f) * upgrades.selectedDifficulty.enemyHpMult * rushMult
+        val minuteMult = 1f + combatMinutes * 0.12f
+        val hpScale = (1f + timeFactor * 0.45f + playerFactor * 0.35f) * upgrades.selectedDifficulty.enemyHpMult * rushMult * minuteMult
         val speedScale = 1f + min(0.45f, timeFactor * 0.12f + (level - 1) * 0.01f)
 
-        val isNormalMob = allowElite && type != EnemyType.MINI_BOSS && type != EnemyType.MEGA_BOSS && type != EnemyType.TREASURE_DRONE
+        val isNormalMob = allowElite && !isBossSpawn && type != EnemyType.TREASURE_DRONE
         val eliteChance = 0.04f + upgrades.selectedDifficulty.eliteChanceBonus + min(0.14f, elapsedRunTime / 600f + level * 0.004f)
         val makeElite = isNormalMob && (elapsedRunTime >= 25f || kills >= 25) && Random.nextFloat() < eliteChance
 
@@ -1722,6 +1849,12 @@ class GameEngine(
             val mods = arrayOf("سريع", "مغناطيسي", "منقسم")
             e.eliteMod = mods[Random.nextInt(mods.size)]
             if (e.eliteMod == "سريع") e.speed *= 1.32f
+        }
+        if (isNormalMob && combatMinutes >= 3) {
+            val mutChance = min(0.45f, 0.14f + (combatMinutes - 3) * 0.06f)
+            if (Random.nextFloat() < mutChance) {
+                e.mutationAura = 1 + Random.nextInt(3)
+            }
         }
         if (!isDemoMode && isNormalMob && introducedEnemyTypes.add(type)) {
             showBanner("عدو جديد: ${type.nameAr}", type.tipAr, type.color, 2.5f)
@@ -2323,77 +2456,56 @@ class GameEngine(
                         pendingKillCrit.add(false)
                     }
                 }
-                EnemyType.DASHER -> {
-                    when (e.actionState) {
-                        0 -> {
-                            e.x += dirX * effSpeed * dt
-                            e.y += dirY * effSpeed * dt
-                            e.angle = atan2(dy, dx)
-                            if (dist < 330f) {
-                                e.actionState = 1
-                                e.stateTimer = 0.70f
-                                e.targetX = playerX
-                                e.targetY = playerY
-                            }
-                        }
-                        1 -> {
-                            e.stateTimer -= dt
-                            e.angle = atan2(e.targetY - e.y, e.targetX - e.x)
-                            if (e.stateTimer <= 0f) {
-                                e.actionState = 2
-                                e.stateTimer = 0.38f
-                                val ld = max(0.01f, hypot(e.targetX - e.x, e.targetY - e.y))
-                                e.vx = ((e.targetX - e.x) / ld) * 680f
-                                e.vy = ((e.targetY - e.y) / ld) * 680f
-                            }
-                        }
-                        2 -> {
-                            e.x += e.vx * dt
-                            e.y += e.vy * dt
-                            e.stateTimer -= dt
-                            if (e.stateTimer <= 0f) e.actionState = 0
-                        }
-                    }
-                }
-                EnemyType.SNIPER -> {
+                EnemyType.SPITTER -> {
                     e.angle = atan2(dy, dx)
-                    if (dist > 390f) {
+                    if (dist > 340f) {
                         e.x += dirX * effSpeed * dt
                         e.y += dirY * effSpeed * dt
-                    } else if (dist < 260f) {
-                        e.x -= dirX * effSpeed * 0.7f * dt
-                        e.y -= dirY * effSpeed * 0.7f * dt
+                    } else if (dist < 210f) {
+                        e.x -= dirX * effSpeed * 0.6f * dt
+                        e.y -= dirY * effSpeed * 0.6f * dt
                     }
                     e.shootCooldown -= dt
                     if (e.shootCooldown <= 0f) {
-                        e.shootCooldown = 2.4f
+                        e.shootCooldown = 2.6f
                         e.cannonRecoil = 1f
-                        enemyBullets.add(EnemyBullet(e.x, e.y, dirX * 330f, dirY * 330f, 12f + wave * 1.2f))
+                        enemyBullets.add(EnemyBullet(e.x, e.y, dirX * 235f, dirY * 235f, (10f + wave) * (1f + combatMinutes * 0.12f), 8f, color = e.type.color))
                     }
                 }
-                EnemyType.SHIELDBEARER -> {
-                    e.x += dirX * effSpeed * dt
-                    e.y += dirY * effSpeed * dt
-                    e.shieldAngle += 1.4f * dt
-                    e.angle = e.shieldAngle
-                }
-                EnemyType.BOMBER -> {
+                EnemyType.VOLATILE_RUNNER, EnemyType.ABYSSAL_VANGUARD -> {
+                    val isVanguard = e.type == EnemyType.ABYSSAL_VANGUARD
                     if (e.actionState == 0) {
                         e.x += dirX * effSpeed * dt
                         e.y += dirY * effSpeed * dt
-                        e.angle += 3f * dt
-                        if (dist < 115f) {
+                        e.angle = atan2(dy, dx)
+                        val triggerDist = if (isVanguard) 300f else 115f
+                        if (dist < triggerDist) {
                             e.actionState = 1
-                            e.stateTimer = 0.85f
+                            e.stateTimer = if (isVanguard) 0.55f else 0.75f
+                            e.targetX = playerX; e.targetY = playerY
                         }
+                    } else if (isVanguard && e.actionState == 1) {
+                        e.stateTimer -= dt
+                        e.angle = atan2(e.targetY - e.y, e.targetX - e.x)
+                        if (e.stateTimer <= 0f) {
+                            e.actionState = 2
+                            e.stateTimer = 0.35f
+                            val ld = max(0.01f, hypot(e.targetX - e.x, e.targetY - e.y))
+                            e.vx = ((e.targetX - e.x) / ld) * 740f
+                            e.vy = ((e.targetY - e.y) / ld) * 740f
+                        }
+                    } else if (isVanguard && e.actionState == 2) {
+                        e.x += e.vx * dt; e.y += e.vy * dt
+                        e.stateTimer -= dt
+                        if (e.stateTimer <= 0f) e.actionState = 0
                     } else {
                         e.stateTimer -= dt
                         if (e.stateTimer <= 0f) {
-                            addParticle(Particle(e.x, e.y, 0f, 0f, 155f, 0xFFF43F5E.toInt(), 0.30f, 0.30f, isRing = true))
-                            addRipple(e.x, e.y, 240f)
-                            spawnParticles(e.x, e.y, 0xFFF43F5E.toInt(), 12, 240f)
-                            if (hypot(playerX - e.x, playerY - e.y) <= 155f + playerRadius) {
-                                damagePlayer(22f + wave * 1.5f)
+                            addParticle(Particle(e.x, e.y, 0f, 0f, 145f, 0xFFF43F5E.toInt(), 0.30f, 0.30f, isRing = true))
+                            addRipple(e.x, e.y, 220f)
+                            spawnParticles(e.x, e.y, 0xFFF43F5E.toInt(), 10, 220f)
+                            if (hypot(playerX - e.x, playerY - e.y) <= 145f + playerRadius) {
+                                damagePlayer((20f + wave * 1.4f) * (1f + combatMinutes * 0.12f))
                             }
                             audio.playShatter()
                             e.isDead = true
@@ -2401,6 +2513,217 @@ class GameEngine(
                             pendingKillCrit.add(false)
                             continue
                         }
+                    }
+                }
+                EnemyType.LASER_SNIPER, EnemyType.VOID_RAILGUNNER -> {
+                    val isDual = e.type == EnemyType.VOID_RAILGUNNER
+                    when (e.actionState) {
+                        0 -> {
+                            e.angle = atan2(dy, dx)
+                            if (dist > 440f) {
+                                e.x += dirX * effSpeed * dt; e.y += dirY * effSpeed * dt
+                            } else if (dist < 280f) {
+                                e.x -= dirX * effSpeed * 0.65f * dt; e.y -= dirY * effSpeed * 0.65f * dt
+                            }
+                            e.shootCooldown -= dt
+                            if (e.shootCooldown <= 0f) {
+                                e.actionState = 1
+                                e.stateTimer = 0.80f // 0.8s tracking red laser
+                                e.targetX = playerX; e.targetY = playerY
+                            }
+                        }
+                        1 -> {
+                            e.stateTimer -= dt
+                            e.targetX = playerX; e.targetY = playerY
+                            e.angle = atan2(e.targetY - e.y, e.targetX - e.x)
+                            if (e.stateTimer <= 0f) {
+                                e.actionState = 2
+                                e.stateTimer = 0.25f // 0.25s locked stationary aim
+                            }
+                        }
+                        else -> {
+                            e.stateTimer -= dt
+                            if (e.stateTimer <= 0f) {
+                                e.actionState = 0
+                                e.shootCooldown = if (isDual) 2.2f else 2.8f
+                                e.cannonRecoil = 1f
+                                val shotA = e.angle
+                                val bDmg = (if (isDual) 20f else 16f + wave * 1.1f) * (1f + combatMinutes * 0.12f)
+                                if (isDual) {
+                                    for (off in -1..1 step 2) {
+                                        val px = -sin(shotA) * 14f * off
+                                        val py = cos(shotA) * 14f * off
+                                        enemyBullets.add(EnemyBullet(e.x + px, e.y + py, cos(shotA) * 560f, sin(shotA) * 560f, bDmg, 8f, color = e.type.color))
+                                    }
+                                } else {
+                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(shotA) * 520f, sin(shotA) * 520f, bDmg, 8f, color = e.type.color))
+                                }
+                            }
+                        }
+                    }
+                }
+                EnemyType.SHIELD_LANCER -> {
+                    e.x += dirX * effSpeed * dt
+                    e.y += dirY * effSpeed * dt
+                    e.shieldAngle = atan2(dy, dx)
+                    e.angle = e.shieldAngle
+                }
+                EnemyType.MINE_LAYER -> {
+                    e.x += dirX * effSpeed * dt
+                    e.y += dirY * effSpeed * dt
+                    e.angle = atan2(dy, dx)
+                    e.shootCooldown -= dt
+                    if (e.shootCooldown <= 0f) {
+                        e.shootCooldown = 3.2f
+                        if (mines.size < 20) {
+                            mines.add(ProximityMine(e.x, e.y, damage = (18f + wave) * (1f + combatMinutes * 0.12f)))
+                        }
+                    }
+                }
+                EnemyType.FIELD_MEDIC -> {
+                    e.x += dirX * effSpeed * dt
+                    e.y += dirY * effSpeed * dt
+                    e.angle = atan2(dy, dx)
+                    e.shootCooldown -= dt
+                    if (e.shootCooldown <= 0f) {
+                        e.shootCooldown = 3.0f
+                        addParticle(Particle(e.x, e.y, 0f, 0f, 180f, 0xFF10B981.toInt(), 0.35f, 0.35f, isRing = true))
+                        for (ally in enemies) {
+                            if (!ally.isDead && !ally.isBoss && hypot(ally.x - e.x, ally.y - e.y) <= 185f) {
+                                ally.hp = min(ally.maxHp, ally.hp + ally.maxHp * 0.16f)
+                            }
+                        }
+                    }
+                }
+                EnemyType.STRIKER_DRONE -> {
+                    val perpX = -dirY; val perpY = dirX
+                    val radial = if (dist > 300f) 0.7f else if (dist < 220f) -0.5f else 0f
+                    e.x += (dirX * radial + perpX * 0.85f) * effSpeed * dt
+                    e.y += (dirY * radial + perpY * 0.85f) * effSpeed * dt
+                    e.angle = atan2(dy, dx)
+                    e.shootCooldown -= dt
+                    if (e.shootCooldown <= 0f) {
+                        e.shootCooldown = 2.0f
+                        val bDmg = (12f + wave) * (1f + combatMinutes * 0.12f)
+                        enemyBullets.add(EnemyBullet(e.x, e.y, dirX * 320f, dirY * 320f, bDmg, 7f, color = e.type.color))
+                    }
+                }
+                EnemyType.ARC_PYLON -> {
+                    if (e.actionState == 0) {
+                        e.x += dirX * effSpeed * dt
+                        e.y += dirY * effSpeed * dt
+                        e.angle += 1.5f * dt
+                        e.shootCooldown -= dt
+                        if (e.shootCooldown <= 0f && dist < 340f) {
+                            e.actionState = 1
+                            e.stateTimer = 0.9f
+                            if (volatileBlasts.size < 16) {
+                                volatileBlasts.add(VolatileBlast(e.x, e.y, 0.9f, 0.9f, 125f, (20f + wave) * (1f + combatMinutes * 0.12f), 0xFF22D3EE.toInt()))
+                            }
+                        }
+                    } else {
+                        e.stateTimer -= dt
+                        if (e.stateTimer <= 0f) {
+                            e.actionState = 0
+                            e.shootCooldown = 3.0f
+                        }
+                    }
+                }
+                EnemyType.MICRO_MISSILE_MECH -> {
+                    e.x += dirX * effSpeed * dt
+                    e.y += dirY * effSpeed * dt
+                    e.angle = atan2(dy, dx)
+                    e.shootCooldown -= dt
+                    if (e.shootCooldown <= 0f) {
+                        e.shootCooldown = 2.8f
+                        val aim = atan2(dy, dx)
+                        val bDmg = (15f + wave) * (1f + combatMinutes * 0.12f)
+                        for (k in -1..1 step 2) {
+                            val a = aim + k * 0.25f
+                            enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 215f, sin(a) * 215f, bDmg, 9f, color = e.type.color))
+                        }
+                    }
+                }
+                EnemyType.BLINK_STALKER, EnemyType.RIFT_SUMMONER, EnemyType.OBLIVION_REAVER -> {
+                    val isRift = e.type == EnemyType.RIFT_SUMMONER
+                    val isReaver = e.type == EnemyType.OBLIVION_REAVER
+                    if (!e.isTelegraphingTeleport) {
+                        e.x += dirX * effSpeed * dt
+                        e.y += dirY * effSpeed * dt
+                        e.angle = atan2(dy, dx)
+                        e.teleportCooldown -= dt
+                        if (e.teleportCooldown <= 0f && dist < 440f) {
+                            val ta = Random.nextFloat() * 2f * PI.toFloat()
+                            val tDist = 200f + Random.nextFloat() * 110f // >= 180f safe distance
+                            e.targetX = playerX + cos(ta) * tDist
+                            e.targetY = playerY + sin(ta) * tDist
+                            e.isTelegraphingTeleport = true
+                            e.stateTimer = 0.80f // 0.8s ground flash warning
+                        }
+                    } else {
+                        e.stateTimer -= dt
+                        if (e.stateTimer <= 0f) {
+                            e.isTelegraphingTeleport = false
+                            e.teleportCooldown = if (isReaver) 2.2f else 3.2f
+                            // Enforce >= 180f safe distance from player
+                            val tdx = e.targetX - playerX
+                            val tdy = e.targetY - playerY
+                            val td = hypot(tdx, tdy)
+                            if (td < 180f && td > 0.01f) {
+                                e.x = playerX + (tdx / td) * 195f
+                                e.y = playerY + (tdy / td) * 195f
+                            } else if (td <= 0.01f) {
+                                e.x = playerX + 200f; e.y = playerY
+                            } else {
+                                e.x = e.targetX; e.y = e.targetY
+                            }
+                            addParticle(Particle(e.x, e.y, 0f, 0f, 48f, e.type.color, 0.25f, 0.25f, isRing = true))
+                            val bDmg = (14f + wave) * (1f + combatMinutes * 0.12f)
+                            if (isRift) {
+                                for (k in 0 until 6) {
+                                    val a = k * (2f * PI.toFloat() / 6f)
+                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 270f, sin(a) * 270f, bDmg, 8f, color = e.type.color))
+                                }
+                            } else if (isReaver) {
+                                val aim = atan2(playerY - e.y, playerX - e.x)
+                                for (k in -1..1) {
+                                    val a = aim + k * 0.20f
+                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 350f, sin(a) * 350f, bDmg, 8f, color = e.type.color))
+                                }
+                            }
+                        }
+                    }
+                }
+                EnemyType.CLOAK_PHANTOM -> {
+                    e.x += dirX * effSpeed * dt
+                    e.y += dirY * effSpeed * dt
+                    e.angle = atan2(dy, dx)
+                    e.cloakAlpha = if (dist > 190f) 0.28f else 1.0f
+                }
+                EnemyType.GRAVITY_ANCHOR -> {
+                    e.x += dirX * effSpeed * dt
+                    e.y += dirY * effSpeed * dt
+                    e.angle += 1.8f * dt
+                    if (dist in 80f..340f) {
+                        playerX -= dirX * 48f * dt
+                        playerY -= dirY * 48f * dt
+                    }
+                }
+                EnemyType.RING_CASTER -> {
+                    e.x += dirX * effSpeed * dt
+                    e.y += dirY * effSpeed * dt
+                    e.angle += 1.4f * dt
+                    e.shootCooldown -= dt
+                    if (e.shootCooldown <= 0f) {
+                        e.shootCooldown = 2.7f
+                        val count = 8
+                        val bDmg = (14f + wave) * (1f + combatMinutes * 0.12f)
+                        for (k in 0 until count) {
+                            if (k == 0 || k == 4) continue // clear gaps for dodging
+                            val a = e.spiralPhase + k * (2f * PI.toFloat() / count)
+                            enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 240f, sin(a) * 240f, bDmg, 8f, color = e.type.color))
+                        }
+                        e.spiralPhase += 0.45f
                     }
                 }
                 EnemyType.MINI_BOSS, EnemyType.MEGA_BOSS -> {
@@ -2574,7 +2897,7 @@ class GameEngine(
                                             val ca = (if (c == 0) 1f else -1f) * 1.1f + playerAngle
                                             val cx = playerX + cos(ca) * 240f
                                             val cy = playerY + sin(ca) * 240f
-                                            val clone = Enemy(nextEnemyId++, EnemyType.SNIPER, cx, cy, 24f + wave * 4f, 24f + wave * 4f, 110f, 22f)
+                                            val clone = Enemy(nextEnemyId++, EnemyType.SWARMER, cx, cy, 24f + wave * 4f, 24f + wave * 4f, 110f, 22f)
                                             clone.shootCooldown = 0.35f
                                             enemies.add(clone)
                                         }
@@ -2691,7 +3014,7 @@ class GameEngine(
                                 e.shootCooldown = if (e.enraged) 1.4f else 2.7f
                                 val minions = if (e.enraged) 4 else 2
                                 if (enemies.count { !it.isDead && !it.isBoss } < 28) {
-                                    for (m in 0 until minions) spawnEnemy(EnemyType.DASHER, allowElite = false)
+                                    for (m in 0 until minions) spawnEnemy(pickEnemyTypeForWave(), allowElite = false)
                                 }
                                 val aim = atan2(dy, dx)
                                 val spread = if (e.enraged) 5 else 3
@@ -2857,13 +3180,74 @@ class GameEngine(
                 }
             }
 
+            // Blue Mutation (Phase-Shifter): periodic 0.8s telegraphed teleport >= 180f from player
+            if (e.mutationAura == 2 && !e.isBoss && e.type != EnemyType.BLINK_STALKER && e.type != EnemyType.RIFT_SUMMONER && e.type != EnemyType.OBLIVION_REAVER) {
+                if (!e.isTelegraphingTeleport) {
+                    e.teleportCooldown -= dt
+                    if (e.teleportCooldown <= 0f && dist < 460f) {
+                        val ta = Random.nextFloat() * 2f * PI.toFloat()
+                        val td = 200f + Random.nextFloat() * 90f
+                        e.targetX = playerX + cos(ta) * td
+                        e.targetY = playerY + sin(ta) * td
+                        e.isTelegraphingTeleport = true
+                        e.stateTimer = 0.80f
+                    }
+                } else {
+                    e.stateTimer -= dt
+                    if (e.stateTimer <= 0f) {
+                        e.isTelegraphingTeleport = false
+                        e.teleportCooldown = 3.4f
+                        val tdx = e.targetX - playerX
+                        val tdy = e.targetY - playerY
+                        val td = hypot(tdx, tdy)
+                        if (td < 180f && td > 0.01f) {
+                            e.x = playerX + (tdx / td) * 195f
+                            e.y = playerY + (tdy / td) * 195f
+                        } else {
+                            e.x = e.targetX; e.y = e.targetY
+                        }
+                    }
+                }
+            }
+
             if (e.type != EnemyType.TREASURE_DRONE && !p1Downed && hypot(playerX - e.x, playerY - e.y) < playerRadius + e.radius * 0.85f) {
-                val dmg = if (e.isBoss) 32f else 18f
+                val dmg = (if (e.isBoss) 32f else 18f) * (1f + combatMinutes * 0.12f)
                 damagePlayer(dmg + wave * 1.1f)
             }
             if (isCoopActive && isCoopHost && !p2Downed && e.type != EnemyType.TREASURE_DRONE && hypot(p2X - e.x, p2Y - e.y) < playerRadius + e.radius * 0.85f) {
-                val dmg = if (e.isBoss) 24f else 14f
+                val dmg = (if (e.isBoss) 24f else 14f) * (1f + combatMinutes * 0.12f)
                 damageCoopP2(dmg + wave * 0.9f)
+            }
+        }
+
+        // Update Proximity Mines (Era 2 Mine Layer)
+        for (i in mines.indices.reversed()) {
+            val m = mines[i]
+            m.life -= dt
+            if (m.armTimer > 0f) m.armTimer -= dt
+            if (m.life <= 0f) {
+                mines.removeAt(i)
+                continue
+            }
+            if (m.armTimer <= 0f && hypot(playerX - m.x, playerY - m.y) <= m.radius + playerRadius) {
+                addParticle(Particle(m.x, m.y, 0f, 0f, 110f, 0xFFF59E0B.toInt(), 0.28f, 0.28f, isRing = true))
+                damagePlayer(m.damage)
+                audio.playShatter()
+                mines.removeAt(i)
+            }
+        }
+
+        // Update Volatile Post-Death / Arc Pylon Telegraphed Blasts (1.0s)
+        for (i in volatileBlasts.indices.reversed()) {
+            val vb = volatileBlasts[i]
+            vb.timer -= dt
+            if (vb.timer <= 0f) {
+                addParticle(Particle(vb.x, vb.y, 0f, 0f, vb.radius, vb.color, 0.30f, 0.30f, isRing = true))
+                if (hypot(playerX - vb.x, playerY - vb.y) <= vb.radius + playerRadius) {
+                    damagePlayer(vb.damage)
+                }
+                audio.playShatter()
+                volatileBlasts.removeAt(i)
             }
         }
     }
@@ -2921,7 +3305,7 @@ class GameEngine(
                 if (hypot(p.x - e.x, p.y - e.y) <= e.radius + p.radius) {
                     p.hitIds.add(e.id)
 
-                    if (e.type == EnemyType.SHIELDBEARER) {
+                    if (e.type == EnemyType.SHIELD_LANCER) {
                         val hitAngle = atan2(p.y - e.y, p.x - e.x)
                         var diff = hitAngle - e.shieldAngle
                         while (diff > PI) diff -= (2f * PI).toFloat()
@@ -3006,7 +3390,7 @@ class GameEngine(
         if (frostSlow) e.slowTimer = 2.0f
         weaponDamageMap[weaponTag] = (weaponDamageMap[weaponTag] ?: 0f) + finalDmg
 
-        val knockScale = if (e.type == EnemyType.TANK || e.isBoss) 0.25f else 1f
+        val knockScale = if (e.type == EnemyType.BRUTE || e.isBoss) 0.25f else 1f
         e.x += knockX * knockScale * 0.06f
         e.y += knockY * knockScale * 0.06f
 
@@ -3104,23 +3488,32 @@ class GameEngine(
             }
         }
 
-        if (e.type == EnemyType.SPLITTER || (e.isElite && e.eliteMod == "منقسم")) {
-            for (k in 0 until 3) {
-                val a = (2f * PI.toFloat() / 3f) * k + Random.nextFloat() * 0.5f
-                val shardHp = EnemyType.MINI_SHARD.baseHp * (1f + (wave - 1) * 0.18f)
+        // Splitter Cap: ONLY splitGeneration == 0 may split into 2 weaker splitGeneration = 1 copies
+        if ((e.type == EnemyType.MITOSIS_SPLITTER || e.mutationAura == 1 || (e.isElite && e.eliteMod == "منقسم")) && e.splitGeneration == 0) {
+            for (k in 0 until 2) {
+                val a = k * PI.toFloat() + Random.nextFloat() * 0.6f
+                val childHp = e.maxHp * 0.38f
                 enemies.add(
                     Enemy(
                         id = nextEnemyId++,
-                        type = EnemyType.MINI_SHARD,
-                        x = e.x + cos(a) * 18f,
-                        y = e.y + sin(a) * 18f,
-                        hp = shardHp,
-                        maxHp = shardHp,
-                        speed = EnemyType.MINI_SHARD.baseSpeed,
-                        radius = EnemyType.MINI_SHARD.radius
-                    )
+                        type = e.type,
+                        x = e.x + cos(a) * 20f,
+                        y = e.y + sin(a) * 20f,
+                        hp = childHp,
+                        maxHp = childHp,
+                        speed = e.speed * 1.15f,
+                        radius = e.radius * 0.72f
+                    ).apply {
+                        splitGeneration = 1
+                        mutationAura = 0
+                    }
                 )
             }
+        }
+
+        // Red Mutation (Volatile): 1.0s telegraphed AoE explosion after death
+        if (e.mutationAura == 3 && volatileBlasts.size < 16) {
+            volatileBlasts.add(VolatileBlast(e.x, e.y, 1.0f, 1.0f, 115f, (22f + wave) * (1f + combatMinutes * 0.12f)))
         }
 
         addPickup(Pickup(e.x, e.y, isGold = false, value = e.type.xpValue))
@@ -3150,7 +3543,7 @@ class GameEngine(
                 resolveBossPhase()
             }
         } else if (Random.nextFloat() < e.type.goldChance) {
-            val gVal = if (e.type == EnemyType.TANK) 8 else 3
+            val gVal = if (e.type == EnemyType.BRUTE) 8 else 3
             pickups.add(Pickup(e.x + 10f, e.y + 8f, isGold = true, value = gVal))
         }
     }

@@ -202,8 +202,8 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
         val slow = e.slowTimer > 0f
 
         // Ground Telegraphs (0% -> 100% smooth fill)
-        if (e.type == EnemyType.DASHER && e.actionState == 1) {
-            val prog = (1f - (e.stateTimer / 0.70f)).coerceIn(0f, 1f)
+        if (e.type == EnemyType.ABYSSAL_VANGUARD && e.actionState == 1) {
+            val prog = (1f - (e.stateTimer / 0.55f)).coerceIn(0f, 1f)
             telegraphFill.color = Color.argb((45 + prog * 105).toInt(), 239, 68, 68)
             val dx = e.targetX - e.x
             val dy = e.targetY - e.y
@@ -219,12 +219,34 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
             canvas.drawPath(pathA, telegraphFill)
             telegraphStroke.color = 0xFFEF4444.toInt()
             canvas.drawLine(e.x, e.y, e.targetX, e.targetY, telegraphStroke)
-        } else if (e.type == EnemyType.BOMBER && e.actionState == 1) {
-            val prog = (1f - (e.stateTimer / 0.85f)).coerceIn(0f, 1f)
+        } else if (e.type == EnemyType.VOLATILE_RUNNER && e.actionState == 1) {
+            val prog = (1f - (e.stateTimer / 0.75f)).coerceIn(0f, 1f)
             telegraphFill.color = Color.argb((35 + prog * 95).toInt(), 239, 68, 68)
-            canvas.drawCircle(e.x, e.y, 155f * prog, telegraphFill)
+            canvas.drawCircle(e.x, e.y, 145f * prog, telegraphFill)
             telegraphStroke.color = 0xFFEF4444.toInt()
-            canvas.drawCircle(e.x, e.y, 155f, telegraphStroke)
+            canvas.drawCircle(e.x, e.y, 145f, telegraphStroke)
+        } else if ((e.type == EnemyType.LASER_SNIPER || e.type == EnemyType.VOID_RAILGUNNER) && (e.actionState == 1 || e.actionState == 2)) {
+            // 0.8s tracking thin red laser -> 0.25s locked stationary bright red laser
+            val locked = e.actionState == 2
+            telegraphStroke.color = if (locked) 0xFFFF2A2A.toInt() else 0xAAEF4444.toInt()
+            telegraphStroke.strokeWidth = if (locked) 4.5f else 2.0f
+            val rx = e.x + cos(e.angle) * 780f
+            val ry = e.y + sin(e.angle) * 780f
+            if (e.type == EnemyType.VOID_RAILGUNNER) {
+                val px = -sin(e.angle) * 14f
+                val py = cos(e.angle) * 14f
+                canvas.drawLine(e.x + px, e.y + py, rx + px, ry + py, telegraphStroke)
+                canvas.drawLine(e.x - px, e.y - py, rx - px, ry - py, telegraphStroke)
+            } else {
+                canvas.drawLine(e.x, e.y, rx, ry, telegraphStroke)
+            }
+        } else if (e.isTelegraphingTeleport) {
+            // 0.8s glowing destination ring on ground
+            val prog = (1f - (e.stateTimer / 0.80f)).coerceIn(0f, 1f)
+            drawAdditiveBloom(canvas, e.targetX, e.targetY, e.radius * (1.2f + prog * 0.5f), e.type.color, 175)
+            telegraphStroke.color = e.type.color
+            telegraphStroke.strokeWidth = 3f
+            canvas.drawCircle(e.targetX, e.targetY, e.radius * (1.3f - prog * 0.4f), telegraphStroke)
         } else if (e.isBoss && e.bossArchetype == BossArchetype.JUGGERNAUT && e.actionState == 1) {
             val prog = (1f - (e.stateTimer / 1.0f)).coerceIn(0f, 1f)
             telegraphFill.color = Color.argb((45 + prog * 115).toInt(), 239, 68, 68)
@@ -302,17 +324,38 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
             else -> bmpPaint
         }
 
+        // Mutation Aura (Minute 3+: 1=Green Splitter, 2=Blue Phase-Shifter, 3=Red Volatile)
+        if (e.mutationAura > 0) {
+            val mutCol = when (e.mutationAura) {
+                1 -> 0xFF10B981.toInt()
+                2 -> 0xFF38BDF8.toInt()
+                else -> 0xFFEF4444.toInt()
+            }
+            drawAdditiveBloom(canvas, e.x, e.y, e.radius * 1.45f, mutCol, 150)
+            stroke.color = mutCol
+            stroke.strokeWidth = 2.6f
+            canvas.drawCircle(e.x, e.y, e.radius * 1.18f, stroke)
+        }
+
+        val prevAlpha = spritePaint.alpha
+        if (e.type == EnemyType.CLOAK_PHANTOM) {
+            spritePaint.alpha = (e.cloakAlpha * 255f).toInt().coerceIn(45, 255)
+        }
+
         when (e.type) {
-            EnemyType.SWARMER, EnemyType.MINI_SHARD -> drawSwarmer(canvas, e, spritePaint, flash)
-            EnemyType.DASHER -> drawDasher(canvas, e, spritePaint, flash)
-            EnemyType.TANK -> drawTank(canvas, e, spritePaint, flash)
-            EnemyType.SPLITTER -> drawSplitter(canvas, e, flash, slow)
-            EnemyType.SNIPER -> drawSniper(canvas, e, spritePaint, flash)
-            EnemyType.SHIELDBEARER -> drawShieldbearer(canvas, e, spritePaint, flash, timeSec)
-            EnemyType.BOMBER -> drawBomber(canvas, e, spritePaint, flash, timeSec)
+            EnemyType.SWARMER -> drawSwarmer(canvas, e, spritePaint, flash)
+            EnemyType.SPITTER, EnemyType.STRIKER_DRONE, EnemyType.RING_CASTER -> drawDasher(canvas, e, spritePaint, flash)
+            EnemyType.BRUTE, EnemyType.MICRO_MISSILE_MECH, EnemyType.GRAVITY_ANCHOR -> drawTank(canvas, e, spritePaint, flash)
+            EnemyType.MITOSIS_SPLITTER, EnemyType.FIELD_MEDIC, EnemyType.RIFT_SUMMONER -> drawSplitter(canvas, e, flash, slow)
+            EnemyType.LASER_SNIPER, EnemyType.VOID_RAILGUNNER -> drawSniper(canvas, e, spritePaint, flash)
+            EnemyType.SHIELD_LANCER, EnemyType.ABYSSAL_VANGUARD -> drawShieldbearer(canvas, e, spritePaint, flash, timeSec)
+            EnemyType.VOLATILE_RUNNER, EnemyType.MINE_LAYER, EnemyType.ARC_PYLON,
+            EnemyType.BLINK_STALKER, EnemyType.CLOAK_PHANTOM, EnemyType.OBLIVION_REAVER -> drawBomber(canvas, e, spritePaint, flash, timeSec)
             EnemyType.MINI_BOSS, EnemyType.MEGA_BOSS -> drawBoss(canvas, e, spritePaint, flash, timeSec)
             EnemyType.TREASURE_DRONE -> drawTreasureDrone(canvas, e, spritePaint, timeSec)
         }
+
+        spritePaint.alpha = prevAlpha
 
         canvas.restore()
 

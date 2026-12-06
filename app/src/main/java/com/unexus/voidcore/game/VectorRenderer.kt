@@ -268,6 +268,29 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             canvas.drawPath(polyPath, strokePaint)
         }
 
+        // Proximity Mines (Era 2 Mine Layer)
+        for (m in engine.mines) {
+            if (m.x < cullL - 60f || m.x > cullR + 60f || m.y < cullT - 60f || m.y > cullB + 60f) continue
+            val pulse = 1f + sin(timeSec * 10f) * 0.14f
+            models.drawAdditiveBloom(canvas, m.x, m.y, 26f * pulse, 0xFFF59E0B.toInt(), 165)
+            fillPaint.color = 0xFFF59E0B.toInt()
+            canvas.drawCircle(m.x, m.y, 10f * pulse, fillPaint)
+            strokePaint.color = 0x66EF4444
+            strokePaint.strokeWidth = 2f
+            canvas.drawCircle(m.x, m.y, m.radius, strokePaint)
+        }
+
+        // Volatile Post-Death / Arc Pylon Telegraphed Blasts
+        for (vb in engine.volatileBlasts) {
+            if (vb.x < cullL - vb.radius || vb.x > cullR + vb.radius || vb.y < cullT - vb.radius || vb.y > cullB + vb.radius) continue
+            val prog = (1f - (vb.timer / vb.maxTimer)).coerceIn(0f, 1f)
+            fillPaint.color = Color.argb((35 + prog * 95).toInt(), Color.red(vb.color), Color.green(vb.color), Color.blue(vb.color))
+            canvas.drawCircle(vb.x, vb.y, vb.radius * prog, fillPaint)
+            strokePaint.color = vb.color
+            strokePaint.strokeWidth = 2.8f
+            canvas.drawCircle(vb.x, vb.y, vb.radius, strokePaint)
+        }
+
         // Enemies (Multi-Part Shaded SpriteModels, culled off-screen)
         for (e in engine.enemies) {
             val pad = e.radius + 140f
@@ -894,6 +917,30 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             canvas.drawPath(hudPath, strokePaint)
             strokePaint.alpha = 255
             drawShadowedText(canvas, engine.achToastTitle!!, w * 0.5f, ty + 40f, 22f, 0xFFFEF08A.toInt(), aAlpha)
+        }
+
+        // 1.3s Cinematic Boss Entrance Vignette & Centered Banner
+        if (engine.bossIntroTimer > 0f) {
+            val fade = min(1f, engine.bossIntroTimer * 2.5f)
+            val vigAlpha = (fade * 140).toInt()
+            fillPaint.color = Color.argb(vigAlpha, 3, 5, 12)
+            canvas.drawRect(0f, 0f, w, h * 0.22f, fillPaint)
+            canvas.drawRect(0f, h * 0.78f, w, h, fillPaint)
+
+            val cy = h * 0.42f
+            buildChamferedRect(hudPath, w * 0.08f, cy - 86f, w * 0.92f, cy + 86f, 22f)
+            fillPaint.color = Color.argb((fade * 235).toInt(), 9, 13, 24)
+            canvas.drawPath(hudPath, fillPaint)
+            strokePaint.color = engine.bossIntroColor
+            strokePaint.alpha = (fade * 255).toInt()
+            strokePaint.strokeWidth = 4f
+            canvas.drawPath(hudPath, strokePaint)
+            strokePaint.alpha = 255
+
+            val txtAlpha = (fade * 255).toInt()
+            drawShadowedText(canvas, engine.bossIntroEraText, w * 0.5f, cy - 42f, 22f, 0xFFFACC15.toInt(), txtAlpha)
+            drawShadowedText(canvas, engine.bossIntroName, w * 0.5f, cy + 6f, 40f, engine.bossIntroColor, txtAlpha)
+            drawShadowedText(canvas, engine.bossIntroTitle, w * 0.5f, cy + 52f, 22f, Color.WHITE, txtAlpha)
         }
     }
 

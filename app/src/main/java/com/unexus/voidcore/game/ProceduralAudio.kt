@@ -486,6 +486,12 @@ class ProceduralAudio(context: Context) {
         hapticBoss()
     }
 
+    fun playBossEntrance() {
+        safePlay(sfxBoss, 1.0f, 5)
+        safePlay(sfxNova, 0.75f, 3)
+        hapticBoss()
+    }
+
     fun playUnlock() {
         safePlay(sfxUnlock, 0.90f, 4)
         hapticLevelUp()

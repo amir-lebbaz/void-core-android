@@ -253,4 +253,71 @@ class ExplosionSafetyTest {
         assertTrue(engine.isClassAwakened)
         audio.release()
     }
+
+    @Test
+    fun verifyFiveErasSplitterCapEnemyCapAndBossIntro() {
+        val context = RuntimeEnvironment.getApplication()
+        val upgrades = UpgradeSystem(context)
+        val audio = ProceduralAudio(context)
+        val engine = GameEngine(upgrades, audio)
+        engine.startNewRun()
+
+        // 1. Era Retirement: 20 Era enemies (4 per Era), strictly filtered by currentEra
+        assertEquals(20, EnemyType.entries.count { it.era in 1..5 })
+        for (era in 1..5) {
+            engine.bossesSlainThisRun = (era - 1) * 3
+            assertEquals(era, engine.currentEra)
+            for (trial in 0 until 20) {
+                val picked = engine.pickEnemyTypeForWave()
+                assertEquals("Era $era must only spawn Era $era enemies", era, picked.era)
+            }
+        }
+
+        // 2. 45-Enemy Cap
+        engine.bossesSlainThisRun = 0
+        for (i in 0 until 60) {
+            engine.spawnEnemy(EnemyType.SWARMER, allowElite = false)
+        }
+        assertTrue("Active non-boss enemies must never exceed 45", engine.enemies.count { !it.isDead && !it.isBoss } <= 45)
+
+        // 3. 1-Generation Splitter Cap
+        engine.enemies.clear()
+        val parent = Enemy(9001, EnemyType.MITOSIS_SPLITTER, 200f, 0f, 10f, 50f, 120f, 28f)
+        engine.enemies.add(parent)
+        // Kill parent via huge damage -> should spawn 2 splitGeneration = 1 copies
+        val method = GameEngine::class.java.getDeclaredMethod(
+            "damageEnemy",
+            Enemy::class.java, Float::class.javaPrimitiveType, Boolean::class.javaPrimitiveType,
+            Float::class.javaPrimitiveType, Float::class.javaPrimitiveType, String::class.java
+        )
+        method.isAccessible = true
+        method.invoke(engine, parent, 999f, false, 0f, 0f, "test")
+        engine.update(0.016f)
+        val gen1Children = engine.enemies.filter { !it.isDead && it.type == EnemyType.MITOSIS_SPLITTER && it.splitGeneration == 1 }
+        assertEquals("Gen-0 splitter must spawn 2 Gen-1 copies", 2, gen1Children.size)
+
+        // Kill Gen-1 child -> must NEVER split again
+        val child = gen1Children.first()
+        method.invoke(engine, child, 999f, false, 0f, 0f, "test")
+        engine.update(0.016f)
+        assertEquals("Gen-1 splitter must never split again", 1, engine.enemies.count { !it.isDead && it.type == EnemyType.MITOSIS_SPLITTER })
+
+        // 4. Minute-timer freeze during Boss Phase & 1.3s Boss Intro + 0.8s Post-Intro Invulnerability
+        val beforeFreeze = engine.escalationCombatTime
+        engine.isBossPhaseActive = true
+        engine.update(0.5f)
+        assertEquals("Minute timer must freeze during Boss Phase", beforeFreeze, engine.escalationCombatTime, 0.001f)
+
+        engine.isBossPhaseActive = false
+        engine.bossIntroTimer = 1.3f
+        engine.invulnTimer = 0f
+        engine.update(0.5f)
+        assertEquals("Minute timer must freeze during Boss Intro", beforeFreeze, engine.escalationCombatTime, 0.001f)
+        assertTrue(engine.bossIntroTimer > 0f)
+        engine.update(0.9f)
+        assertEquals(0f, engine.bossIntroTimer, 0.001f)
+        assertTrue("Post-intro 0.8s invulnerability must be granted", engine.invulnTimer >= 0.79f)
+
+        audio.release()
+    }
 }

@@ -240,7 +240,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             demoEngine.enemies.add(
                 Enemy(
                     id = 500 + i,
-                    type = if (i % 3 == 0) EnemyType.DASHER else if (i % 4 == 0) EnemyType.SPLITTER else EnemyType.SWARMER,
+                    type = if (i % 3 == 0) EnemyType.SPITTER else if (i % 4 == 0) EnemyType.VOLATILE_RUNNER else EnemyType.SWARMER,
                     x = cos(a) * 340f,
                     y = sin(a) * 340f,
                     hp = 45f,

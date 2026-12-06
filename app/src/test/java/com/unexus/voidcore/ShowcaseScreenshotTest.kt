@@ -77,19 +77,19 @@ class ShowcaseScreenshotTest {
             // Populate diverse articulated enemies
             engine.enemies.add(Enemy(1, EnemyType.SWARMER, -160f, -260f, 30f, 40f, 165f, 20f).apply { angle = 0.9f })
             engine.enemies.add(Enemy(2, EnemyType.SWARMER, -95f, -310f, 35f, 40f, 165f, 20f).apply { angle = 1.1f; hitFlash = 0.05f })
-            engine.enemies.add(Enemy(3, EnemyType.DASHER, 220f, -220f, 60f, 60f, 125f, 24f).apply {
+            engine.enemies.add(Enemy(3, EnemyType.ABYSSAL_VANGUARD, 220f, -220f, 60f, 60f, 125f, 24f).apply {
                 actionState = 1; stateTimer = 0.25f; targetX = 10f; targetY = -10f; angle = 2.4f
             })
-            engine.enemies.add(Enemy(4, EnemyType.TANK, -240f, 180f, 90f, 220f, 75f, 38f).apply {
+            engine.enemies.add(Enemy(4, EnemyType.BRUTE, -240f, 180f, 90f, 220f, 75f, 38f).apply {
                 angle = -0.6f
                 isElite = true
             })
-            engine.enemies.add(Enemy(5, EnemyType.SPLITTER, 210f, 210f, 75f, 90f, 110f, 28f).apply {
+            engine.enemies.add(Enemy(5, EnemyType.MITOSIS_SPLITTER, 210f, 210f, 75f, 90f, 110f, 28f).apply {
                 spawnAnim = 0.22f
             })
             engine.scorchDecals.add(ScorchDecal(-120f, -180f, 54f, 0xFFFB923C.toInt(), 3.2f, 4.2f))
-            engine.enemies.add(Enemy(6, EnemyType.SHIELDBEARER, 40f, -390f, 90f, 110f, 95f, 27f).apply { shieldAngle = 1.57f })
-            engine.enemies.add(Enemy(7, EnemyType.SNIPER, -310f, -90f, 50f, 60f, 95f, 23f).apply { shootCooldown = 0.25f })
+            engine.enemies.add(Enemy(6, EnemyType.SHIELD_LANCER, 40f, -390f, 90f, 110f, 95f, 27f).apply { shieldAngle = 1.57f })
+            engine.enemies.add(Enemy(7, EnemyType.LASER_SNIPER, -310f, -90f, 50f, 60f, 95f, 23f).apply { shootCooldown = 0.25f })
 
             engine.arenaProps.add(ArenaProp(1, PropType.PLASMA_BARREL, 150f, -60f))
             engine.projectiles.add(Projectile(20f, -55f, 240f, -700f, 48f, 9f, 1, 0, true, color = 0xFFF59E0B.toInt()))
@@ -141,7 +141,7 @@ class ShowcaseScreenshotTest {
                 cannonRecoil = 0.7f
             }
             engine.enemies.add(boss)
-            engine.enemies.add(Enemy(101, EnemyType.BOMBER, -220f, 40f, 80f, 80f, 135f, 24f).apply {
+            engine.enemies.add(Enemy(101, EnemyType.VOLATILE_RUNNER, -220f, 40f, 80f, 80f, 135f, 24f).apply {
                 actionState = 1; stateTimer = 0.30f
             })
             engine.enemies.add(Enemy(102, EnemyType.SWARMER, 250f, -60f, 45f, 45f, 165f, 20f).apply { angle = 2.1f })
