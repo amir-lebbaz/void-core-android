@@ -114,18 +114,18 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             }
         }
 
-        // 4. Plasma Aura
-        val auraLvl = engine.activeWeapons[MysteryWeapon.PLASMA_AURA] ?: 0
+        // 4. Nova Staff aura
+        val auraLvl = engine.activeWeapons[MysteryWeapon.NOVA_STAFF] ?: 0
         if (auraLvl > 0) {
-            models.drawAdditiveBloom(canvas, engine.playerX, engine.playerY, engine.auraRadius * 1.05f, 0xFF10B981.toInt(), 65)
-            strokePaint.color = 0x9910B981.toInt()
+            models.drawAdditiveBloom(canvas, engine.playerX, engine.playerY, engine.auraRadius * 1.05f, 0xFFA855F7.toInt(), 65)
+            strokePaint.color = 0x99A855F7.toInt()
             strokePaint.strokeWidth = 3f
             canvas.drawCircle(engine.playerX, engine.playerY, engine.auraRadius, strokePaint)
         }
 
-        // Reflector Aegis / Immortal Bastion ring
-        val isBastion = engine.evolvedWeapons.contains(WeaponEvolution.IMMORTAL_BASTION)
-        val refLvl = engine.activeWeapons[MysteryWeapon.REFLECTOR_AEGIS] ?: 0
+        // Aegis Bastion / Laser Drone ring
+        val isBastion = engine.evolvedWeapons.contains(WeaponEvolution.AEGIS_BASTION)
+        val refLvl = engine.activeWeapons[MysteryWeapon.LASER_DRONE] ?: 0
         if (refLvl > 0 || isBastion) {
             val rr = if (isBastion) 98f else 68f + refLvl * 5f
             val rCol = if (isBastion) 0xFFF59E0B.toInt() else 0xFF38BDF8.toInt()
@@ -283,22 +283,31 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         if (engine.droneLevel > 0) {
             models.drawCompanionDrone(canvas, engine, timeSec)
         }
+        // Shadow Clones (Apex Relic AI Allies)
+        for (clone in engine.shadowClones) {
+            models.drawAdditiveBloom(canvas, clone.x, clone.y, 44f, 0xFFC084FC.toInt(), 165)
+            fillPaint.color = 0xCC7C3AED.toInt()
+            drawPolygon(canvas, clone.x, clone.y, 20f, 3, clone.angle, fillPaint)
+            strokePaint.color = 0xFFE9D5FF.toInt()
+            strokePaint.strokeWidth = 2.2f
+            canvas.drawPath(polyPath, strokePaint)
+        }
 
-        // Orbiting Blades / Sawstorm Evolution
-        val isSawstorm = engine.evolvedWeapons.contains(WeaponEvolution.SAWSTORM)
-        val bladesLvl = engine.activeWeapons[MysteryWeapon.ORBITING_BLADES] ?: 0
-        if (bladesLvl > 0 || isSawstorm) {
-            val count = if (isSawstorm) 8 else (1 + bladesLvl)
-            val orbitR = if (isSawstorm) 128f else 108f
-            val bladeCol = if (isSawstorm) 0xFFF59E0B.toInt() else 0xFF06B6D4.toInt()
-            val bladeFill = if (isSawstorm) 0xFFFEF08A.toInt() else 0xFFE0F2FE.toInt()
+        // Aegis Orbitals / Aegis Bastion Evolution
+        val isBastionOrbs = engine.evolvedWeapons.contains(WeaponEvolution.AEGIS_BASTION)
+        val bladesLvl = engine.activeWeapons[MysteryWeapon.AEGIS_ORBITALS] ?: 0
+        if (bladesLvl > 0 || isBastionOrbs) {
+            val count = if (isBastionOrbs) 8 else (2 + bladesLvl)
+            val orbitR = if (isBastionOrbs) 132f else 112f
+            val bladeCol = if (isBastionOrbs) 0xFFF59E0B.toInt() else 0xFF06B6D4.toInt()
+            val bladeFill = if (isBastionOrbs) 0xFFFEF08A.toInt() else 0xFFE0F2FE.toInt()
             for (i in 0 until count) {
                 val a = engine.bladeAngle + (2f * PI.toFloat() / count) * i
                 val bx = engine.playerX + cos(a) * orbitR
                 val by = engine.playerY + sin(a) * orbitR
-                models.drawAdditiveBloom(canvas, bx, by, if (isSawstorm) 36f else 26f, bladeCol, 215)
+                models.drawAdditiveBloom(canvas, bx, by, if (isBastionOrbs) 36f else 26f, bladeCol, 215)
                 fillPaint.color = bladeFill
-                drawPolygon(canvas, bx, by, if (isSawstorm) 18f else 14f, if (isSawstorm) 4 else 3, a + timeSec * 12f, fillPaint)
+                drawPolygon(canvas, bx, by, if (isBastionOrbs) 18f else 14f, if (isBastionOrbs) 4 else 3, a + timeSec * 12f, fillPaint)
             }
         }
 
@@ -664,6 +673,41 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             cx,
             cy + 8f,
             23f,
+            Color.WHITE
+        )
+    }
+
+    fun renderUltimateButton(canvas: Canvas, engine: GameEngine, w: Float, h: Float) {
+        if (engine.ultimateLevel <= 0) return
+        val cx = w - 226f
+        val cy = h - 104f
+        val r = 46f
+        val ready = engine.ultimateCooldown <= 0f
+
+        if (ready) {
+            models.drawAdditiveBloom(canvas, cx, cy, 68f, 0xFFF59E0B.toInt(), 185)
+        }
+        fillPaint.color = if (ready) 0xDDD97706.toInt() else 0xBB0F172A.toInt()
+        canvas.drawCircle(cx, cy, r, fillPaint)
+
+        strokePaint.color = if (ready) 0xFFFEF08A.toInt() else 0xFF475569.toInt()
+        strokePaint.strokeWidth = 3f
+        canvas.drawCircle(cx, cy, r, strokePaint)
+
+        if (!ready) {
+            val prog = 1f - (engine.ultimateCooldown / engine.ultimateMaxCooldown).coerceIn(0f, 1f)
+            tempRect.set(cx - r, cy - r, cx + r, cy + r)
+            strokePaint.color = 0xFFF59E0B.toInt()
+            strokePaint.strokeWidth = 5f
+            canvas.drawArc(tempRect, -90f, 360f * prog, false, strokePaint)
+        }
+
+        drawShadowedText(
+            canvas,
+            if (ready) "ألتيمت" else String.format("%.0f", engine.ultimateCooldown),
+            cx,
+            cy + 7f,
+            19f,
             Color.WHITE
         )
     }

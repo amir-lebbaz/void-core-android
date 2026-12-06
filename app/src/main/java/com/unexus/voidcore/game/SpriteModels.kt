@@ -130,11 +130,13 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
         // Independent Banking Wings Layer (rolls laterally & compresses slightly on turns)
         val bank = engine.bankAmount
         val wingBmp = when (engine.playerClass) {
-            HeroClass.PHANTOM -> atlas.phantomWings
-            HeroClass.VALKYRIE -> atlas.valkyrieWings
-            HeroClass.TITAN -> atlas.titanWings
-            HeroClass.NOVA -> atlas.novaWings
-            HeroClass.VANGUARD -> atlas.vanguardWings
+            HeroClass.PHANTOM_STRIKER -> atlas.phantomWings
+            HeroClass.VOID_ARCANIST -> atlas.valkyrieWings
+            HeroClass.MECH_ARTIFICER -> atlas.titanWings
+            HeroClass.CYBER_VANGUARD -> atlas.vanguardWings
+        }
+        if (engine.isClassAwakened) {
+            drawAdditiveBloom(canvas, 0f, 0f, 66f, 0xFFFBBF24.toInt(), 0.35f)
         }
         canvas.save()
         canvas.translate(0f, -bank * 4.5f)
@@ -145,11 +147,10 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
 
         // Shaded Multi-Faceted Chassis Layer
         val chassisBmp = when (engine.playerClass) {
-            HeroClass.PHANTOM -> atlas.phantomChassis
-            HeroClass.VALKYRIE -> atlas.valkyrieChassis
-            HeroClass.TITAN -> atlas.titanChassis
-            HeroClass.NOVA -> atlas.novaChassis
-            HeroClass.VANGUARD -> atlas.vanguardChassis
+            HeroClass.PHANTOM_STRIKER -> atlas.phantomChassis
+            HeroClass.VOID_ARCANIST -> atlas.valkyrieChassis
+            HeroClass.MECH_ARTIFICER -> atlas.titanChassis
+            HeroClass.CYBER_VANGUARD -> atlas.vanguardChassis
         }
         rectA.set(-34f, -34f, 34f, 34f)
         canvas.drawBitmap(chassisBmp, null, rectA, activePaint)
@@ -893,25 +894,25 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
         fill.color = col
 
         when (mw) {
-            MysteryWeapon.ORBITING_BLADES -> {
+            MysteryWeapon.AEGIS_ORBITALS -> {
                 canvas.drawCircle(cx, cy, r * 0.52f, stroke)
                 canvas.drawCircle(cx + r * 0.52f, cy, 4f, fill)
                 canvas.drawCircle(cx - r * 0.52f, cy, 4f, fill)
             }
-            MysteryWeapon.CHAIN_LIGHTNING -> {
+            MysteryWeapon.CHAIN_LIGHTNING, MysteryWeapon.TESLA_COIL -> {
                 canvas.drawLine(cx - r * 0.4f, cy - r * 0.5f, cx + r * 0.2f, cy, stroke)
                 canvas.drawLine(cx + r * 0.2f, cy, cx - r * 0.2f, cy + r * 0.1f, stroke)
                 canvas.drawLine(cx - r * 0.2f, cy + r * 0.1f, cx + r * 0.4f, cy + r * 0.55f, stroke)
             }
-            MysteryWeapon.NOVA_PULSE -> {
+            MysteryWeapon.NOVA_STAFF, MysteryWeapon.SEISMIC_HAMMER -> {
                 canvas.drawCircle(cx, cy, r * 0.65f, stroke)
                 canvas.drawCircle(cx, cy, r * 0.30f, fill)
             }
-            MysteryWeapon.PIERCING_RAILGUN -> {
+            MysteryWeapon.RAIL_SNIPER, MysteryWeapon.ION_LANCE -> {
                 canvas.drawLine(cx - r * 0.6f, cy + r * 0.4f, cx + r * 0.6f, cy - r * 0.4f, stroke)
                 canvas.drawCircle(cx + r * 0.6f, cy - r * 0.4f, 4f, fill)
             }
-            MysteryWeapon.HOMING_MISSILES -> {
+            MysteryWeapon.ARCANE_MISSILES, MysteryWeapon.MICRO_MISSILES -> {
                 pathA.reset()
                 pathA.moveTo(cx + r * 0.55f, cy - r * 0.55f)
                 pathA.lineTo(cx, cy + r * 0.4f)
@@ -919,23 +920,23 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
                 pathA.close()
                 canvas.drawPath(pathA, fill)
             }
-            MysteryWeapon.PLASMA_AURA -> {
-                canvas.drawCircle(cx, cy, r * 0.55f, stroke)
-                canvas.drawCircle(cx, cy, r * 0.25f, stroke)
-            }
-            MysteryWeapon.GRAVITY_SINGULARITY -> {
+            MysteryWeapon.SINGULARITY_ORB -> {
                 fill.color = col
                 canvas.drawCircle(cx, cy, r * 0.38f, fill)
                 canvas.drawCircle(cx, cy, r * 0.65f, stroke)
             }
-            MysteryWeapon.METEOR_BARRAGE -> {
+            MysteryWeapon.CLUSTER_GRENADES -> {
                 canvas.drawCircle(cx, cy, r * 0.48f, fill)
                 canvas.drawLine(cx - r * 0.55f, cy - r * 0.55f, cx, cy, stroke)
             }
-            MysteryWeapon.REFLECTOR_AEGIS -> {
+            MysteryWeapon.PLASMA_BROADSWORD, MysteryWeapon.RAZOR_WHIP -> {
                 rectA.set(cx - r * 0.55f, cy - r * 0.55f, cx + r * 0.55f, cy + r * 0.55f)
                 canvas.drawArc(rectA, -60f, 120f, false, stroke)
                 canvas.drawArc(rectA, 120f, 120f, false, stroke)
+            }
+            else -> {
+                canvas.drawCircle(cx, cy, r * 0.52f, stroke)
+                canvas.drawCircle(cx, cy, r * 0.22f, fill)
             }
         }
     }

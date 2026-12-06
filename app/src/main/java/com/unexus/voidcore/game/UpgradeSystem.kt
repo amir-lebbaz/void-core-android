@@ -48,45 +48,37 @@ enum class HeroClass(
     val unlockGold: Int,
     val accentColor: Int
 ) {
-    VANGUARD(
+    CYBER_VANGUARD(
         "vanguard",
-        "المتوازنة",
-        "نواة متوازنة لجميع أساليب القتال",
+        "الحارس السيبراني",
+        "دبابة واشتباك • +40% صحة ودرع • أسلحة صدمة وصد",
         0,
         0,
         0xFF06B6D4.toInt()
     ),
-    PHANTOM(
-        "phantom",
-        "الشبح",
-        "+30% سرعة • +15% حرجة • اندفاع أسرع 50% • -25% صحة",
-        5,
-        450,
-        0xFF38BDF8.toInt()
-    ),
-    VALKYRIE(
-        "valkyrie",
-        "فالكيري",
-        "درونان مساندان تلقائياً + تجدد صحة مستمر (+3/ث)",
-        7,
-        650,
-        0xFF10B981.toInt()
-    ),
-    TITAN(
-        "titan",
-        "العملاق",
-        "+60% صحة • درع إضافي • موجة صدمة عند تلقي الضرر",
-        10,
-        900,
+    VOID_ARCANIST(
+        "arcanist",
+        "ساحر الفراغ",
+        "ساحر عناصر • صواريخ أركين وصواعق وثقوب سوداء",
+        0,
+        0,
         0xFFA855F7.toInt()
     ),
-    NOVA(
-        "nova",
-        "نوفا",
-        "طلقات بلازما متفجرة + مسار ناري حارق عند الاندفاع",
-        12,
-        1200,
-        0xFFFB923C.toInt()
+    PHANTOM_STRIKER(
+        "striker",
+        "المهاجم الشبح",
+        "سفاح سريع • +30% سرعة و+15% حرجة • خناجر وليزر",
+        0,
+        0,
+        0xFF38BDF8.toInt()
+    ),
+    MECH_ARTIFICER(
+        "artificer",
+        "المهندس الآلي",
+        "تقني وأبراج • درونات مزدوجة ومدافع وقنابل",
+        0,
+        0,
+        0xFF10B981.toInt()
     )
 }
 
@@ -132,84 +124,40 @@ enum class Achievement(
 
 enum class MysteryWeapon(
     val id: String,
+    val ownerClass: HeroClass,
     val nameAr: String,
     val descAr: String,
     val unlockWave: Int,
     val unlockGold: Int,
     val color: Int
 ) {
-    ORBITING_BLADES(
-        "blades",
-        "الشفرات المدارية",
-        "شفرات طاقة تدور حول النواة وتقطع الأعداء",
-        2,
-        250,
-        0xFF06B6D4.toInt()
-    ),
-    CHAIN_LIGHTNING(
-        "lightning",
-        "البرق المتسلسل",
-        "صاعقة تقفز بين عدة أعداء متقاربين",
-        4,
-        600,
-        0xFF38BDF8.toInt()
-    ),
-    NOVA_PULSE(
-        "nova",
-        "موجة الصدمة",
-        "انفجار دوري يدفع الأعداء ويلحق ضرراً واسعاً",
-        6,
-        1100,
-        0xFFA855F7.toInt()
-    ),
-    PIERCING_RAILGUN(
-        "railgun",
-        "المدفع المخترق",
-        "شعاع فائق السرعة يخترق كل الأعداء في مساره",
-        8,
-        1800,
-        0xFFF59E0B.toInt()
-    ),
-    HOMING_MISSILES(
-        "missiles",
-        "صواريخ التتبع",
-        "صواريخ ذكية تلاحق أخطر الأهداف وتنفجر",
-        10,
-        2600,
-        0xFFEF4444.toInt()
-    ),
-    PLASMA_AURA(
-        "aura",
-        "هالة البلازما",
-        "حقل حراري مستمر يحرق كل من يقترب منك",
-        12,
-        3600,
-        0xFF10B981.toInt()
-    ),
-    GRAVITY_SINGULARITY(
-        "singularity",
-        "الثقب الأسود",
-        "يجذب الأعداء نحو المركز ويسحقهم بجاذبية فائقة",
-        14,
-        4500,
-        0xFFC084FC.toInt()
-    ),
-    METEOR_BARRAGE(
-        "meteor",
-        "النيازك الحارقة",
-        "يمطر نيازك متفجرة فوق تجمعات الأعداء",
-        16,
-        5500,
-        0xFFFB923C.toInt()
-    ),
-    REFLECTOR_AEGIS(
-        "reflector",
-        "الدرع العاكس",
-        "يعكس طلقات الأعداء نحوهم بضرر 3 أضعاف",
-        18,
-        6500,
-        0xFF38BDF8.toInt()
-    )
+    // 1. CYBER_VANGUARD (5 Exclusive Weapons)
+    PLASMA_BROADSWORD("v_broadsword", HeroClass.CYBER_VANGUARD, "سيف البلازما العريض", "ضربة قوسية عريضة تقطع الأعداء أمامك", 0, 0, 0xFF06B6D4.toInt()),
+    AEGIS_ORBITALS("v_aegis", HeroClass.CYBER_VANGUARD, "دروع إيجيس المدارية", "دروع دوارة تصد الطلقات وتسحق المقتربين", 0, 0, 0xFF38BDF8.toInt()),
+    KINETIC_SHOTGUN("v_shotgun", HeroClass.CYBER_VANGUARD, "البندقية الحركية", "مروحة طلقات ثقيلة تدفع الأعداء للخلف", 0, 0, 0xFF22D3EE.toInt()),
+    SEISMIC_HAMMER("v_hammer", HeroClass.CYBER_VANGUARD, "المطرقة الزلزالية", "موجة صدمة أرضية تبطئ وتسحق المحيطين", 0, 0, 0xFF60A5FA.toInt()),
+    ION_LANCE("v_lance", HeroClass.CYBER_VANGUARD, "رمح الأيون المخترق", "طعنة طاقة بعيدة المدى تخترق صفوف الأعداء", 0, 0, 0xFF0EA5E9.toInt()),
+
+    // 2. VOID_ARCANIST (5 Exclusive Weapons)
+    ARCANE_MISSILES("a_missiles", HeroClass.VOID_ARCANIST, "صواريخ الأركين", "مقذوفات سحرية ذكية تلاحق الأعداء تلقائياً", 0, 0, 0xFFA855F7.toInt()),
+    NOVA_STAFF("a_novastaff", HeroClass.VOID_ARCANIST, "عصا السوبرنوفا", "انفجار كوني متوسع يحرق الساحة حولك", 0, 0, 0xFFC084FC.toInt()),
+    CHAIN_LIGHTNING("a_lightning", HeroClass.VOID_ARCANIST, "البرق المتسلسل", "صواعق تقفز بين الأعداء وتصعقهم", 0, 0, 0xFF818CF8.toInt()),
+    SINGULARITY_ORB("a_singularity", HeroClass.VOID_ARCANIST, "كرة الثقب الأسود", "دوامة جاذبية تسحب الأعداء وتسحقهم", 0, 0, 0xFFE879F9.toInt()),
+    FROST_SPIRE("a_frostspire", HeroClass.VOID_ARCANIST, "مسلّة الصقيع", "شظايا جليدية تبطئ الأعداء 45% وتجمدهم", 0, 0, 0xFF38BDF8.toInt()),
+
+    // 3. PHANTOM_STRIKER (5 Exclusive Weapons)
+    TWIN_DAGGERS("s_daggers", HeroClass.PHANTOM_STRIKER, "الخناجر المزدوجة", "رشقات سريعة جداً بفرصة ضربة حرجة مضاعفة", 0, 0, 0xFF38BDF8.toInt()),
+    SHURIKEN_FAN("s_shuriken", HeroClass.PHANTOM_STRIKER, "مروحة الشوريكن", "نجوم نينجا حادة تنطلق في 5 اتجاهات", 0, 0, 0xFF22D3EE.toInt()),
+    SHADOW_KUNAI("s_kunai", HeroClass.PHANTOM_STRIKER, "كوناي الظل المرتد", "خناجر ترتد بين الأعداء بدقة قاتلة", 0, 0, 0xFF818CF8.toInt()),
+    RAIL_SNIPER("s_railsniper", HeroClass.PHANTOM_STRIKER, "قناص الليزر الفائق", "شعاع فوري عالي الحرجة يخترق الجميع", 0, 0, 0xFFF59E0B.toInt()),
+    RAZOR_WHIP("s_whip", HeroClass.PHANTOM_STRIKER, "سوط الشفرات", "ضربات قاطعة يميناً ويساراً بمدى واسع", 0, 0, 0xFFF43F5E.toInt()),
+
+    // 4. MECH_ARTIFICER (5 Exclusive Weapons)
+    AUTO_TURRET("m_turret", HeroClass.MECH_ARTIFICER, "منصة المدفع الآلي", "تطلق وابلاً مستمراً من طلقات البلازما", 0, 0, 0xFF10B981.toInt()),
+    MICRO_MISSILES("m_micromissile", HeroClass.MECH_ARTIFICER, "سرب الصواريخ الدقيقة", "صواريخ متفجرة صغيرة تلاحق التجمعات", 0, 0, 0xFFF59E0B.toInt()),
+    LASER_DRONE("m_drone", HeroClass.MECH_ARTIFICER, "درون الليزر القتالي", "درون متطور يطلق أشعة ليزر مساندة", 0, 0, 0xFF34D399.toInt()),
+    TESLA_COIL("m_tesla", HeroClass.MECH_ARTIFICER, "برج تسلا الأرضي", "نبضات كهربائية تصعق كل من يقترب", 0, 0, 0xFF22D3EE.toInt()),
+    CLUSTER_GRENADES("m_grenade", HeroClass.MECH_ARTIFICER, "قنابل عنقودية", "قذائف تنفجر في دوائر لهب متتالية", 0, 0, 0xFFFB923C.toInt())
 }
 
 enum class WeaponEvolution(
@@ -219,48 +167,10 @@ enum class WeaponEvolution(
     val nameAr: String,
     val descAr: String
 ) {
-    SAWSTORM(
-        "evo_sawstorm",
-        MysteryWeapon.ORBITING_BLADES,
-        "rate_up",
-        "عاصفة المنشار",
-        "تطور أسطوري: حلقة مستمرة من المناشير الدوارة فائقة السرعة"
-    ),
-    TESLA_STORM(
-        "evo_tesla",
-        MysteryWeapon.CHAIN_LIGHTNING,
-        "crit_up",
-        "عاصفة تسلا",
-        "تطور أسطوري: صواعق تشمل الساحة وتصعق الأعداء لحظياً"
-    ),
-    VOID_LASER(
-        "evo_voidlaser",
-        MysteryWeapon.PIERCING_RAILGUN,
-        "pierce_up",
-        "شعاع الفويد",
-        "تطور أسطوري: شعاع بلازما عريض يبيد صفوف الأعداء"
-    ),
-    SUPERNOVA(
-        "evo_supernova",
-        MysteryWeapon.GRAVITY_SINGULARITY,
-        "magnet_up",
-        "المستعر الأعظم",
-        "تطور أسطوري: ثقب أسود عملاق ينفجر كل 3 ثوانٍ"
-    ),
-    ARMAGEDDON(
-        "evo_armageddon",
-        MysteryWeapon.METEOR_BARRAGE,
-        "dmg_up",
-        "نهاية العالم",
-        "تطور أسطوري: عاصفة نيازك مستمرة تحرق الساحة"
-    ),
-    IMMORTAL_BASTION(
-        "evo_bastion",
-        MysteryWeapon.REFLECTOR_AEGIS,
-        "shield_regen",
-        "الحصن المنيع",
-        "تطور أسطوري: حاجز عاكس 360° مع نبضة شفاء دورية"
-    )
+    AEGIS_BASTION("evo_bastion", MysteryWeapon.AEGIS_ORBITALS, "titan_plating", "حصن إيجيس المطلق", "تطور الحارس: 8 دروع عاكسة عملاقة"),
+    VOID_SUPERNOVA("evo_supernova", MysteryWeapon.SINGULARITY_ORB, "astral_resonance", "المستعر الأعظم", "تطور الساحر: ثقب أسود عملاق يفجر الساحة"),
+    PHANTOM_RAIL("evo_voidlaser", MysteryWeapon.RAIL_SNIPER, "lethal_precision", "شعاع الفويد القاتل", "تطور الشبح: شعاع ليزر عريض بحرجة 100%"),
+    MECH_ARMAGEDDON("evo_armageddon", MysteryWeapon.CLUSTER_GRENADES, "overclocked_circuits", "قصف نهاية العالم", "تطور المهندس: عاصفة قذائف مدارية متواصلة")
 }
 
 enum class ArmoryUpgrade(
@@ -293,12 +203,28 @@ enum class ArmoryUpgrade(
     }
 }
 
+enum class ApexRelicType {
+    SUMMON_CLONE,
+    CLASS_ULTIMATE,
+    AWAKEN_OR_RECLASS
+}
+
+data class ApexRelicOption(
+    val type: ApexRelicType,
+    val titleAr: String,
+    val descAr: String,
+    val icon: String,
+    val accentColor: Int,
+    val switchToClass: HeroClass? = null
+)
+
 data class InRunUpgrade(
     val id: String,
     val titleAr: String,
     val descAr: String,
     val rarity: Rarity,
     val iconTag: String,
+    val ownerClass: HeroClass? = null,
     val weapon: MysteryWeapon? = null,
     val evolution: WeaponEvolution? = null
 )
@@ -363,7 +289,7 @@ class UpgradeSystem(context: Context) {
     var totalBarrelsExploded: Int = 0
         private set
 
-    var selectedClass: HeroClass = HeroClass.VANGUARD
+    var selectedClass: HeroClass = HeroClass.CYBER_VANGUARD
         private set
     var selectedDifficulty: DifficultyTier = DifficultyTier.NORMAL
         private set
@@ -371,8 +297,8 @@ class UpgradeSystem(context: Context) {
         private set
 
     private val armoryLevels = mutableMapOf<String, Int>()
-    private val unlockedWeapons = mutableSetOf<String>()
-    private val unlockedClasses = mutableSetOf(HeroClass.VANGUARD.id)
+    private val unlockedWeapons = MysteryWeapon.entries.map { it.id }.toMutableSet()
+    private val unlockedClasses = HeroClass.entries.map { it.id }.toMutableSet()
     private val unlockedSkins = mutableSetOf(ShipSkin.CYAN_PLASMA.id)
     private val unlockedRelics = mutableSetOf<String>()
     val equippedRelics = mutableListOf<SpaceRelic>()
@@ -767,7 +693,8 @@ class UpgradeSystem(context: Context) {
         ownedPassives: Set<String> = emptySet(),
         evolvedWeapons: Set<WeaponEvolution> = emptySet(),
         banishedIds: Set<String> = emptySet(),
-        ownedPassiveLevels: Map<String, Int> = emptyMap()
+        ownedPassiveLevels: Map<String, Int> = emptyMap(),
+        playerClass: HeroClass = selectedClass
     ): List<InRunUpgrade> {
         val effectivePassiveLevels: Map<String, Int> = if (ownedPassiveLevels.isNotEmpty()) {
             ownedPassiveLevels
@@ -777,33 +704,38 @@ class UpgradeSystem(context: Context) {
         val passivesFull = effectivePassiveLevels.size >= MAX_PASSIVE_SLOTS
         val weaponsFull = activeWeaponLevels.size >= MAX_ACTIVE_WEAPONS
 
-        val basePassives = mutableListOf(
-            InRunUpgrade("dmg_up", "قلب الطاقة", "الضرر +25%", Rarity.COMMON, "⚔️"),
-            InRunUpgrade("rate_up", "معجّل النبض", "سرعة الإطلاق +20%", Rarity.COMMON, "⚡"),
-            InRunUpgrade("crit_up", "عدسة القنص", "الحرجة +12% • ضررها +25%", Rarity.COMMON, "💥"),
-            InRunUpgrade("magnet_up", "نواة الجذب", "مدى المغناطيس +35%", Rarity.COMMON, "🧲"),
-            InRunUpgrade("speed_up", "دافع أيوني", "سرعة الحركة +15%", Rarity.COMMON, "💨"),
-            InRunUpgrade("hp_up", "درع حيوي", "صحة قصوى +35 • شفاء +45", Rarity.COMMON, "❤️"),
-            InRunUpgrade("proj_speed", "مسرّع القذائف", "سرعة الطلقات +30%", Rarity.COMMON, "🏹"),
+        // STRICT CLASS-EXCLUSIVE PASSIVES & UPGRADES
+        val allClassPassives = listOf(
+            // CYBER_VANGUARD
+            InRunUpgrade("titan_plating", "تدريع التيتانيوم", "الدرع +3 • الصحة القصوى +45", Rarity.RARE, "🛡️", HeroClass.CYBER_VANGUARD),
+            InRunUpgrade("thorns_matrix", "مصفوفة الأشواك", "عكس 150% ضرر للمهاجمين", Rarity.LEGENDARY, "🌵", HeroClass.CYBER_VANGUARD),
+            InRunUpgrade("unstoppable_momentum", "زخم لا يوقف", "سرعة الحركة +12% • الضرر +20%", Rarity.COMMON, "⚡", HeroClass.CYBER_VANGUARD),
+            InRunUpgrade("vanguard_hp", "نواة الحارس", "صحة قصوى +50 • شفاء +60", Rarity.COMMON, "❤️", HeroClass.CYBER_VANGUARD),
+            InRunUpgrade("vanguard_cleave", "نصل البلازما", "الضرر +25% • الاختراق +1", Rarity.RARE, "⚔️", HeroClass.CYBER_VANGUARD),
 
-            InRunUpgrade("pierce_up", "رأس خارق", "اختراق الأعداء +1", Rarity.RARE, "🔱"),
-            InRunUpgrade("ricochet_up", "مرتدّ الليزر", "ارتداد الطلقات +1", Rarity.RARE, "🔁"),
-            InRunUpgrade("shield_regen", "درع الطاقة", "درع متجدد كل 12ث", Rarity.RARE, "🛡️"),
-            InRunUpgrade("frost_shot", "صقيع الفراغ", "تبطيء الأعداء 35% لمدة 2ث", Rarity.RARE, "❄️"),
-            InRunUpgrade("gold_rush", "حمى الذهب", "الذهب +25% + 8 عملات", Rarity.RARE, "🪙"),
+            // VOID_ARCANIST
+            InRunUpgrade("mana_surge", "تدفق المانا", "سرعة الإطلاق وتقليص التبريد +22%", Rarity.RARE, "🔮", HeroClass.VOID_ARCANIST),
+            InRunUpgrade("astral_resonance", "رنين نجمي", "حجم الانفجارات والهالات +25%", Rarity.LEGENDARY, "✨", HeroClass.VOID_ARCANIST),
+            InRunUpgrade("void_burn", "احتراق الفراغ", "الضرر السحري +28%", Rarity.COMMON, "🔥", HeroClass.VOID_ARCANIST),
+            InRunUpgrade("arcanist_frost", "صقيع أبدي", "تبطيء الأعداء 40% عند الإصابة", Rarity.RARE, "❄️", HeroClass.VOID_ARCANIST),
+            InRunUpgrade("arcanist_magnet", "جذب كوني", "مدى المغناطيس +40%", Rarity.COMMON, "🧲", HeroClass.VOID_ARCANIST),
 
-            InRunUpgrade("lifesteal", "امتصاص الحياة", "شفاء +4 صحة عند القتل", Rarity.LEGENDARY, "🩸"),
-            InRunUpgrade("corpse_boom", "نواة متفجرة", "انفجار الأعداء عند الموت", Rarity.LEGENDARY, "💣"),
-            InRunUpgrade("overclock", "تجاوز الحد", "سرعة الإطلاق +35% • الضرر +20%", Rarity.LEGENDARY, "🔥")
+            // PHANTOM_STRIKER
+            InRunUpgrade("lethal_precision", "دقة قاتلة", "الحرجة +12% • ضرر الحرجة +35%", Rarity.RARE, "💥", HeroClass.PHANTOM_STRIKER),
+            InRunUpgrade("adrenaline_rush", "اندفاع الأدرينالين", "سرعة الحركة +18% • الإطلاق +18%", Rarity.COMMON, "💨", HeroClass.PHANTOM_STRIKER),
+            InRunUpgrade("evasion_cloak", "عباءة المراوغة", "درع مراوغة متجدد كل 10ث", Rarity.LEGENDARY, "🥷", HeroClass.PHANTOM_STRIKER),
+            InRunUpgrade("striker_lifesteal", "نصل الدم", "شفاء +4 صحة عند القتل", Rarity.LEGENDARY, "🩸", HeroClass.PHANTOM_STRIKER),
+            InRunUpgrade("striker_ricochet", "ظل مرتد", "ارتداد الطلقات +1 • سرعة +25%", Rarity.RARE, "🔁", HeroClass.PHANTOM_STRIKER),
+
+            // MECH_ARTIFICER
+            InRunUpgrade("overclocked_circuits", "دوائر مفرطة السرعة", "سرعة إطلاق الآلات +25%", Rarity.RARE, "⚙️", HeroClass.MECH_ARTIFICER),
+            InRunUpgrade("scrap_salvage", "تجميع الخردة", "+1 مقذوف لكل رشقة", Rarity.LEGENDARY, "🔩", HeroClass.MECH_ARTIFICER),
+            InRunUpgrade("nano_repair", "إصلاح النانو", "تجدد صحة +3/ث • صحة قصوى +25", Rarity.COMMON, "🔧", HeroClass.MECH_ARTIFICER),
+            InRunUpgrade("artificer_boom", "رؤوس متفجرة", "انفجار الأعداء عند الموت", Rarity.LEGENDARY, "💣", HeroClass.MECH_ARTIFICER),
+            InRunUpgrade("artificer_gold", "حاصد المعادن", "الذهب +25% + 8 عملات", Rarity.COMMON, "🪙", HeroClass.MECH_ARTIFICER)
         )
 
-        if (multishotCount == 1) {
-            basePassives.add(InRunUpgrade("multishot", "طلقة مزدوجة", "طلقات +1 لكل رشقة (x2)", Rarity.RARE, "✨"))
-        } else if (multishotCount == 2) {
-            basePassives.add(InRunUpgrade("multishot", "طلقة ثلاثية", "طلقات +1 لكل رشقة (x3)", Rarity.LEGENDARY, "🌟"))
-        } else if (multishotCount < 5) {
-            basePassives.add(InRunUpgrade("multishot", "وابل متعدد", "طلقات +1 لكل رشقة", Rarity.LEGENDARY, "🌟"))
-        }
+        val basePassives = allClassPassives.filter { it.ownerClass == playerClass }
 
         val pool = mutableListOf<InRunUpgrade>()
         for (p in basePassives) {
@@ -815,7 +747,7 @@ class UpgradeSystem(context: Context) {
         }
 
         for (evo in WeaponEvolution.entries) {
-            if (!evolvedWeapons.contains(evo)) {
+            if (evo.baseWeapon.ownerClass == playerClass && !evolvedWeapons.contains(evo)) {
                 val baseLvl = activeWeaponLevels[evo.baseWeapon] ?: 0
                 if (baseLvl >= 5 && effectivePassiveLevels.containsKey(evo.requiredPassiveId)) {
                     pool.add(
@@ -825,6 +757,7 @@ class UpgradeSystem(context: Context) {
                             descAr = evo.descAr,
                             rarity = Rarity.LEGENDARY,
                             iconTag = "👑",
+                            ownerClass = playerClass,
                             evolution = evo
                         )
                     )
@@ -833,13 +766,13 @@ class UpgradeSystem(context: Context) {
         }
 
         for (w in MysteryWeapon.entries) {
-            if (isWeaponUnlocked(w)) {
+            if (w.ownerClass == playerClass) {
                 val lvl = activeWeaponLevels[w] ?: 0
                 if (lvl >= 5) continue
                 if (weaponsFull && lvl == 0) continue
                 val rarity = if (lvl == 0) Rarity.LEGENDARY else Rarity.RARE
                 val title = if (lvl == 0) "تفعيل: ${w.nameAr}" else "${w.nameAr} (م${lvl + 1})"
-                pool.add(InRunUpgrade("weapon_${w.id}", title, w.descAr, rarity, "🛸", weapon = w))
+                pool.add(InRunUpgrade("weapon_${w.id}", title, w.descAr, rarity, "⚔️", ownerClass = playerClass, weapon = w))
             }
         }
 
@@ -1042,8 +975,13 @@ class UpgradeSystem(context: Context) {
             totalBarrelsExploded = root.optInt("barrelsExploded", 0)
             completedDailyKey = root.optString("completedDaily", "")
 
-            val selId = root.optString("selectedClass", HeroClass.VANGUARD.id)
-            selectedClass = HeroClass.entries.firstOrNull { it.id == selId } ?: HeroClass.VANGUARD
+            val selId = root.optString("selectedClass", HeroClass.CYBER_VANGUARD.id)
+            selectedClass = HeroClass.entries.firstOrNull { it.id == selId }
+                ?: when (selId) {
+                    "phantom" -> HeroClass.PHANTOM_STRIKER
+                    "valkyrie", "nova" -> HeroClass.MECH_ARTIFICER
+                    else -> HeroClass.CYBER_VANGUARD
+                }
 
             val diffId = root.optString("selectedDiff", DifficultyTier.NORMAL.id)
             selectedDifficulty = DifficultyTier.entries.firstOrNull { it.id == diffId } ?: DifficultyTier.NORMAL

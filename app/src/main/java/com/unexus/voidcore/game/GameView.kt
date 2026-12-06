@@ -27,6 +27,7 @@ enum class GameState {
     PLAYING,
     LEVEL_UP,
     CHEST_ROULETTE,
+    APEX_RELIC,
     PAUSED,
     GAME_OVER
 }
@@ -77,6 +78,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         private const val ACT_BUY_HERO_SHARDS = 35
         private const val ACT_JOIN_DISCOVERED_ROOM = 36
         private const val ACT_UPGRADE_DECRYPT = 37
+        private const val ACT_PICK_APEX_RELIC = 38
     }
 
     private enum class DecryptOrbKind { SHARD, GLITCH, JACKPOT, SHIELD, MAGNET, SLOW }
@@ -124,6 +126,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private var chestDroppedRelic: SpaceRelic? = null
     private var chestGold = 0
     private var chestAnimTimer = 0f
+    private var apexRelicOptions: List<ApexRelicOption> = emptyList()
     private val rouletteSpinLabels = arrayOf(
         "⚡ سرعة فائقة",
         "💥 ضرر حرج",
@@ -201,6 +204,14 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             state = GameState.CHEST_ROULETTE
         }
 
+        engine.onApexCoreOpened = { opts ->
+            apexRelicOptions = opts
+            joyActive = false
+            engine.inputX = 0f
+            engine.inputY = 0f
+            state = GameState.APEX_RELIC
+        }
+
         engine.onGameOver = { wave, kills, gold, unlocked ->
             lastWave = wave
             lastKills = kills
@@ -221,8 +232,8 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         demoEngine.multishot = 3
         demoEngine.droneLevel = 2
         demoEngine.hasSecondDrone = true
-        demoEngine.activeWeapons[MysteryWeapon.ORBITING_BLADES] = 3
-        demoEngine.activeWeapons[MysteryWeapon.CHAIN_LIGHTNING] = 2
+        demoEngine.activeWeapons[MysteryWeapon.AEGIS_ORBITALS] = 3
+        demoEngine.activeWeapons[MysteryWeapon.PLASMA_BROADSWORD] = 2
         demoEngine.bannerTimer = 0f
         for (i in 0 until 8) {
             val a = (i * 0.78f)
@@ -571,6 +582,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             GameState.PLAYING -> {
                 renderer.renderJoystick(canvas, joyActive, joyBaseX, joyBaseY, joyKnobX, joyKnobY)
                 renderer.renderDashButton(canvas, engine, w, h)
+                renderer.renderUltimateButton(canvas, engine, w, h)
                 renderer.renderHud(canvas, engine, w, safeTop, audio)
                 registerHudHitBoxes()
             }
@@ -581,6 +593,10 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             GameState.CHEST_ROULETTE -> {
                 renderer.renderHud(canvas, engine, w, safeTop, audio)
                 drawChestRouletteModal(canvas, w, h)
+            }
+            GameState.APEX_RELIC -> {
+                renderer.renderHud(canvas, engine, w, safeTop, audio)
+                drawApexRelicModal(canvas, w, h)
             }
             GameState.PAUSED -> {
                 renderer.renderHud(canvas, engine, w, safeTop, audio)
@@ -628,7 +644,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         val clsTop = h * 0.23f
         val clsW = min(680f, w - 48f)
         val clsLeft = (w - clsW) * 0.5f
-        val hc = HeroClass.entries.getOrElse(previewClassIdx) { HeroClass.VANGUARD }
+        val hc = HeroClass.entries.getOrElse(previewClassIdx) { HeroClass.CYBER_VANGUARD }
         val unlocked = upgrades.isClassUnlocked(hc)
         val selected = upgrades.selectedClass == hc
 
@@ -637,7 +653,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         val midW = clsW - 156f
         val shipLabel = when {
-            selected -> "✓ المركبة: ${hc.nameAr} (${previewClassIdx + 1}/5)"
+            selected -> "✓ الفئة: ${hc.nameAr} (${previewClassIdx + 1}/${HeroClass.entries.size})"
             unlocked -> "اختيار: ${hc.nameAr} (${previewClassIdx + 1}/5)"
             else -> "🔒 ${hc.nameAr} — فتح 🪙${hc.unlockGold} (أو م${hc.unlockWave})"
         }
@@ -1382,6 +1398,35 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         }
     }
 
+    private fun drawApexRelicModal(canvas: Canvas, w: Float, h: Float) {
+        uiFill.color = 0xE6050811.toInt()
+        canvas.drawRect(0f, 0f, w, h, uiFill)
+
+        val cardW = min(680f, w - 44f)
+        val cardLeft = (w - cardW) * 0.5f
+        val top = h * 0.14f
+
+        renderer.models.drawAdditiveBloom(canvas, w * 0.5f, top + 60f, 180f, 0xFFF59E0B.toInt(), 160)
+        renderer.drawShadowedText(canvas, "نواة الزعيم الأسطورية!", w * 0.5f, top + 56f, 38f, 0xFFF59E0B.toInt())
+        renderer.drawShadowedText(canvas, "اختر أثراً ملحمياً واحداً — يغيّر مجرى المعركة", w * 0.5f, top + 98f, 21f, 0xFFCBD5E1.toInt())
+
+        for (i in apexRelicOptions.indices) {
+            val opt = apexRelicOptions[i]
+            val cTop = top + 132f + i * 164f
+            val cBot = cTop + 144f
+            renderer.buildChamferedRect(panelPath, cardLeft, cTop, cardLeft + cardW, cBot, 18f)
+            uiFill.color = 0xEE0F172A.toInt()
+            canvas.drawPath(panelPath, uiFill)
+            uiStroke.color = opt.accentColor
+            uiStroke.strokeWidth = 3.2f
+            canvas.drawPath(panelPath, uiStroke)
+
+            renderer.drawShadowedText(canvas, opt.titleAr, w * 0.5f, cTop + 56f, 27f, opt.accentColor)
+            renderer.drawShadowedText(canvas, opt.descAr, w * 0.5f, cTop + 104f, 20f, Color.WHITE)
+            registerHitBox(cardLeft, cTop, cardLeft + cardW, cBot, ACT_PICK_APEX_RELIC, i)
+        }
+    }
+
     private fun drawPauseModal(canvas: Canvas, w: Float, h: Float) {
         uiFill.color = 0xDC050811.toInt()
         canvas.drawRect(0f, 0f, w, h, uiFill)
@@ -1762,6 +1807,12 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 audio.hapticTick()
                 state = GameState.PLAYING
             }
+            ACT_PICK_APEX_RELIC -> {
+                val opt = apexRelicOptions.getOrNull(argIndex) ?: return
+                audio.hapticTick()
+                engine.applyApexRelic(opt)
+                state = GameState.PLAYING
+            }
             ACT_RESUME_GAME -> state = GameState.PLAYING
             ACT_END_RUN -> {
                 audio.notifyMenuOrRestState(true)
@@ -1839,12 +1890,18 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         val dashCx = width - 96f
         val dashCy = height - 116f
+        val ultCx = width - 226f
+        val ultCy = height - 104f
 
         when (action) {
             MotionEvent.ACTION_DOWN -> {
                 if (triggerHitBox(event.x, event.y)) return true
                 if (hypot(event.x - dashCx, event.y - dashCy) <= 68f) {
                     engine.triggerDash()
+                    return true
+                }
+                if (engine.ultimateLevel > 0 && hypot(event.x - ultCx, event.y - ultCy) <= 56f) {
+                    engine.triggerUltimate()
                     return true
                 }
                 joyActive = true
@@ -1862,6 +1919,8 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 val py = event.getY(pIdx)
                 if (hypot(px - dashCx, py - dashCy) <= 68f) {
                     engine.triggerDash()
+                } else if (engine.ultimateLevel > 0 && hypot(px - ultCx, py - ultCy) <= 56f) {
+                    engine.triggerUltimate()
                 }
             }
             MotionEvent.ACTION_MOVE -> {

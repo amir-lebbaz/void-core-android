@@ -69,9 +69,9 @@ class ShowcaseScreenshotTest {
             engine.cannonRecoil = 0.6f
             engine.muzzleFlashTimer = 0.04f
             engine.shieldActive = true
-            engine.evolvedWeapons.add(WeaponEvolution.SAWSTORM)
-            engine.evolvedWeapons.add(WeaponEvolution.TESLA_STORM)
-            engine.activeWeapons[MysteryWeapon.PLASMA_AURA] = 3
+            engine.evolvedWeapons.add(WeaponEvolution.AEGIS_BASTION)
+            engine.evolvedWeapons.add(WeaponEvolution.MECH_ARMAGEDDON)
+            engine.activeWeapons[MysteryWeapon.NOVA_STAFF] = 3
             engine.auraRadius = 210f
 
             // Populate diverse articulated enemies
@@ -132,7 +132,7 @@ class ShowcaseScreenshotTest {
             engine.camY = 0f
             engine.playerAngle = -1.57f
             engine.cannonAngle = -1.57f
-            engine.evolvedWeapons.add(WeaponEvolution.VOID_LASER)
+            engine.evolvedWeapons.add(WeaponEvolution.VOID_SUPERNOVA)
 
             val boss = Enemy(100, EnemyType.MEGA_BOSS, 0f, -320f, 1950f, 4900f, 72f, 76f).apply {
                 enraged = true

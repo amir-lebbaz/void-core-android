@@ -50,17 +50,17 @@ class SpriteAtlas {
     private val additiveGlowCache = HashMap<Int, Bitmap>(16)
 
     init {
-        vanguardWings = bakeHeroWings(HeroClass.VANGUARD)
-        phantomWings = bakeHeroWings(HeroClass.PHANTOM)
-        valkyrieWings = bakeHeroWings(HeroClass.VALKYRIE)
-        titanWings = bakeHeroWings(HeroClass.TITAN)
-        novaWings = bakeHeroWings(HeroClass.NOVA)
+        vanguardWings = bakeHeroWings(HeroClass.CYBER_VANGUARD)
+        phantomWings = bakeHeroWings(HeroClass.PHANTOM_STRIKER)
+        valkyrieWings = bakeHeroWings(HeroClass.VOID_ARCANIST)
+        titanWings = bakeHeroWings(HeroClass.MECH_ARTIFICER)
+        novaWings = valkyrieWings
 
-        vanguardChassis = bakeHeroChassis(HeroClass.VANGUARD)
-        phantomChassis = bakeHeroChassis(HeroClass.PHANTOM)
-        valkyrieChassis = bakeHeroChassis(HeroClass.VALKYRIE)
-        titanChassis = bakeHeroChassis(HeroClass.TITAN)
-        novaChassis = bakeHeroChassis(HeroClass.NOVA)
+        vanguardChassis = bakeHeroChassis(HeroClass.CYBER_VANGUARD)
+        phantomChassis = bakeHeroChassis(HeroClass.PHANTOM_STRIKER)
+        valkyrieChassis = bakeHeroChassis(HeroClass.VOID_ARCANIST)
+        titanChassis = bakeHeroChassis(HeroClass.MECH_ARTIFICER)
+        novaChassis = valkyrieChassis
 
         dualTurretPod = bakeDualTurret()
         thrusterPlume = bakeThrusterPlume()
@@ -133,7 +133,7 @@ class SpriteAtlas {
         fill.shader = metalGrad
 
         when (cls) {
-            HeroClass.VANGUARD -> {
+            HeroClass.CYBER_VANGUARD -> {
                 for (dir in -1..1 step 2) {
                     path.reset()
                     path.moveTo(cx + 22f, cy + dir * 24f)
@@ -157,7 +157,7 @@ class SpriteAtlas {
                     c.drawLine(cx - 48f, cy + dir * 90f, cx - 72f, cy + dir * 68f, stroke)
                 }
             }
-            HeroClass.PHANTOM -> {
+            HeroClass.PHANTOM_STRIKER -> {
                 for (dir in -1..1 step 2) {
                     path.reset()
                     path.moveTo(cx + 54f, cy + dir * 16f)
@@ -176,7 +176,7 @@ class SpriteAtlas {
                     c.drawLine(cx + 24f, cy + dir * 28f, cx - 72f, cy + dir * 102f, stroke)
                 }
             }
-            HeroClass.TITAN -> {
+            HeroClass.MECH_ARTIFICER -> {
                 for (dir in -1..1 step 2) {
                     val top = if (dir < 0) cy - 106f else cy + 36f
                     val bot = if (dir < 0) cy - 36f else cy + 106f
@@ -195,7 +195,7 @@ class SpriteAtlas {
                     fill.shader = metalGrad
                 }
             }
-            HeroClass.VALKYRIE -> {
+            HeroClass.VOID_ARCANIST -> {
                 // Seraphim dual-feathered emerald carrier wings
                 for (dir in -1..1 step 2) {
                     path.reset()
@@ -216,28 +216,6 @@ class SpriteAtlas {
                     stroke.color = cls.accentColor
                     stroke.strokeWidth = 4.5f
                     c.drawLine(cx + 12f, cy + dir * 32f, cx - 42f, cy + dir * 94f, stroke)
-                }
-            }
-            HeroClass.NOVA -> {
-                // Aggressive forward-swept solar X-strike wings
-                for (dir in -1..1 step 2) {
-                    path.reset()
-                    path.moveTo(cx + 12f, cy + dir * 22f)
-                    path.lineTo(cx + 68f, cy + dir * 98f)
-                    path.lineTo(cx + 34f, cy + dir * 106f)
-                    path.lineTo(cx - 44f, cy + dir * 56f)
-                    path.lineTo(cx - 74f, cy + dir * 72f)
-                    path.lineTo(cx - 52f, cy + dir * 20f)
-                    path.close()
-                    c.drawPath(path, fill)
-
-                    stroke.color = 0xFFFFEDD5.toInt()
-                    stroke.strokeWidth = 3.2f
-                    c.drawPath(path, stroke)
-
-                    stroke.color = cls.accentColor
-                    stroke.strokeWidth = 5f
-                    c.drawLine(cx + 58f, cy + dir * 94f, cx - 34f, cy + dir * 52f, stroke)
                 }
             }
         }
@@ -272,7 +250,7 @@ class SpriteAtlas {
         )
         path.reset()
         when (cls) {
-            HeroClass.PHANTOM -> {
+            HeroClass.PHANTOM_STRIKER -> {
                 path.moveTo(cx + 98f, cy)
                 path.lineTo(cx + 22f, cy + 38f)
                 path.lineTo(cx - 62f, cy + 32f)
@@ -280,7 +258,7 @@ class SpriteAtlas {
                 path.lineTo(cx - 62f, cy - 32f)
                 path.lineTo(cx + 22f, cy - 38f)
             }
-            HeroClass.TITAN -> {
+            HeroClass.MECH_ARTIFICER -> {
                 path.moveTo(cx + 86f, cy - 18f)
                 path.lineTo(cx + 86f, cy + 18f)
                 path.lineTo(cx + 34f, cy + 54f)
@@ -289,7 +267,7 @@ class SpriteAtlas {
                 path.lineTo(cx - 64f, cy - 48f)
                 path.lineTo(cx + 34f, cy - 54f)
             }
-            HeroClass.VANGUARD -> {
+            HeroClass.CYBER_VANGUARD -> {
                 path.moveTo(cx + 92f, cy)
                 path.lineTo(cx + 28f, cy + 46f)
                 path.lineTo(cx - 56f, cy + 40f)
@@ -297,23 +275,13 @@ class SpriteAtlas {
                 path.lineTo(cx - 56f, cy - 40f)
                 path.lineTo(cx + 28f, cy - 46f)
             }
-            HeroClass.VALKYRIE -> {
+            HeroClass.VOID_ARCANIST -> {
                 path.moveTo(cx + 96f, cy)
                 path.lineTo(cx + 42f, cy + 34f)
                 path.lineTo(cx - 52f, cy + 38f)
                 path.lineTo(cx - 70f, cy)
                 path.lineTo(cx - 52f, cy - 38f)
                 path.lineTo(cx + 42f, cy - 34f)
-            }
-            HeroClass.NOVA -> {
-                path.moveTo(cx + 90f, cy - 12f)
-                path.lineTo(cx + 102f, cy)
-                path.lineTo(cx + 90f, cy + 12f)
-                path.lineTo(cx + 24f, cy + 50f)
-                path.lineTo(cx - 60f, cy + 42f)
-                path.lineTo(cx - 72f, cy)
-                path.lineTo(cx - 60f, cy - 42f)
-                path.lineTo(cx + 24f, cy - 50f)
             }
         }
         path.close()

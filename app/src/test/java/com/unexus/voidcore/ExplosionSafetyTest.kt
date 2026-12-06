@@ -143,16 +143,16 @@ class ExplosionSafetyTest {
         upgrades.recordRunEnd(50_000, 10, 100)
         for (w in MysteryWeapon.entries) upgrades.buyWeaponUnlock(w)
 
-        // 3 Active Weapons (all Lv 5) + 3 Passives (all Lv 5)
+        // 3 Active Weapons (all Lv 5) + 3 Passives (all Lv 5) for CYBER_VANGUARD
         val fullWeapons = mapOf(
-            MysteryWeapon.ORBITING_BLADES to 5,
-            MysteryWeapon.CHAIN_LIGHTNING to 5,
-            MysteryWeapon.PIERCING_RAILGUN to 5
+            MysteryWeapon.PLASMA_BROADSWORD to 5,
+            MysteryWeapon.AEGIS_ORBITALS to 5,
+            MysteryWeapon.KINETIC_SHOTGUN to 5
         )
         val fullPassives = mapOf(
-            "dmg_up" to 5,
-            "rate_up" to 5,
-            "speed_up" to 5
+            "titan_plating" to 5,
+            "thorns_matrix" to 5,
+            "unstoppable_momentum" to 5
         )
 
         val maxedDraft = upgrades.rollDraftOptions(
@@ -161,7 +161,8 @@ class ExplosionSafetyTest {
             ownedPassives = fullPassives.keys,
             evolvedWeapons = WeaponEvolution.entries.toSet(),
             banishedIds = emptySet(),
-            ownedPassiveLevels = fullPassives
+            ownedPassiveLevels = fullPassives,
+            playerClass = HeroClass.CYBER_VANGUARD
         )
         assertEquals("Maxed-out build must still return 3 fallback cards", 3, maxedDraft.size)
         assertTrue(
@@ -171,14 +172,14 @@ class ExplosionSafetyTest {
 
         // 3 Weapons (Lv 1) + 3 Passives (Lv 1) -> must never offer a 4th weapon or 4th passive
         val partialFullWeapons = mapOf(
-            MysteryWeapon.ORBITING_BLADES to 1,
-            MysteryWeapon.CHAIN_LIGHTNING to 1,
-            MysteryWeapon.PIERCING_RAILGUN to 1
+            MysteryWeapon.PLASMA_BROADSWORD to 1,
+            MysteryWeapon.AEGIS_ORBITALS to 1,
+            MysteryWeapon.KINETIC_SHOTGUN to 1
         )
         val partialFullPassives = mapOf(
-            "dmg_up" to 1,
-            "rate_up" to 1,
-            "speed_up" to 1
+            "titan_plating" to 1,
+            "thorns_matrix" to 1,
+            "unstoppable_momentum" to 1
         )
         for (trial in 0 until 25) {
             val cards = upgrades.rollDraftOptions(
@@ -187,7 +188,8 @@ class ExplosionSafetyTest {
                 ownedPassives = partialFullPassives.keys,
                 evolvedWeapons = WeaponEvolution.entries.toSet(),
                 banishedIds = emptySet(),
-                ownedPassiveLevels = partialFullPassives
+                ownedPassiveLevels = partialFullPassives,
+                playerClass = HeroClass.CYBER_VANGUARD
             )
             assertEquals(3, cards.size)
             for (c in cards) {
@@ -198,5 +200,53 @@ class ExplosionSafetyTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun verifyStrictClassExclusivityAndApexRelics() {
+        val context = RuntimeEnvironment.getApplication()
+        val upgrades = UpgradeSystem(context)
+        upgrades.recordRunEnd(50_000, 10, 100)
+        for (w in MysteryWeapon.entries) upgrades.buyWeaponUnlock(w)
+
+        for (cls in HeroClass.entries) {
+            for (trial in 0 until 20) {
+                val cards = upgrades.rollDraftOptions(
+                    activeWeaponLevels = emptyMap(),
+                    multishotCount = 1,
+                    ownedPassives = emptySet(),
+                    evolvedWeapons = emptySet(),
+                    banishedIds = emptySet(),
+                    ownedPassiveLevels = emptyMap(),
+                    playerClass = cls
+                )
+                for (c in cards) {
+                    c.weapon?.let { assertEquals("Weapon ${it.name} leaked into ${cls.name}", cls, it.ownerClass) }
+                    c.evolution?.let { assertEquals("Evolution ${it.name} leaked into ${cls.name}", cls, it.ownerClass) }
+                    if (c.ownerClass != null) {
+                        assertEquals("Passive ${c.id} leaked into ${cls.name}", cls, c.ownerClass)
+                    }
+                }
+            }
+        }
+
+        val audio = ProceduralAudio()
+        val engine = GameEngine(upgrades, audio)
+        engine.startNewRun()
+        assertEquals(15, BossArchetype.entries.size)
+
+        // Test Apex Relics: Shadow Clone, Ultimate, Awakening
+        engine.applyApexRelic(ApexRelicOption(ApexRelicType.SHADOW_CLONE, "Clone", "Desc", 0xFF8B5CF6.toInt()))
+        assertEquals(1, engine.shadowClones.size)
+        engine.applyApexRelic(ApexRelicOption(ApexRelicType.SHADOW_CLONE, "Clone 2", "Desc", 0xFF8B5CF6.toInt()))
+        assertEquals(2, engine.shadowClones.size)
+
+        engine.applyApexRelic(ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, "Ult", "Desc", 0xFFF59E0B.toInt()))
+        assertEquals(1, engine.ultimateLevel)
+        assertTrue(engine.triggerUltimate())
+
+        engine.applyApexRelic(ApexRelicOption(ApexRelicType.CLASS_AWAKENING, "Awaken", "Desc", 0xFF10B981.toInt()))
+        assertTrue(engine.isClassAwakened)
+        audio.release()
     }
 }

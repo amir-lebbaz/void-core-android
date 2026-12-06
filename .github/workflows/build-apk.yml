@@ -48,21 +48,21 @@ jobs:
 
       - name: Rename APK output
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v6.3.apk
-          ls -lh VOID-CORE-v6.3.apk
+          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v7.0.apk
+          ls -lh VOID-CORE-v7.0.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VOID-CORE-v6.3
-          path: VOID-CORE-v6.3.apk
+          name: VOID-CORE-v7.0
+          path: VOID-CORE-v7.0.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v6.3-${{ github.run_number }}
-          name: VOID CORE v6.3 (Build #${{ github.run_number }})
+          tag_name: v7.0-${{ github.run_number }}
+          name: VOID CORE v7.0 (Build #${{ github.run_number }})
           body: |
-            Automated native Android APK build for **VOID CORE v6.3** (`com.unexus.voidcore`) — Native MP3 BGM (`bgm_rest/combat/boss.mp3`), 5 Giant Bosses (Phantom & Solar Titan), Upgraded VOID DECRYPT (Fever, Powerups, Jackpots, Firewall Surge, Upgrades), Rare Drops & Co-op Summary.
-            Download `VOID-CORE-v6.3.apk` and install directly on any Android 7.0+ device.
-          files: VOID-CORE-v6.3.apk
+            Automated native Android APK build for **VOID CORE v7.0** (`com.unexus.voidcore`) — Hardcore Overhaul: 4 Strict Classes (20 Exclusive Weapons + Exclusive Passives), Apex Boss Relics (Shadow Clones, Class Ultimates, Awakening / Re-Class), Hardcore XP & Enemy Pacing, and 15 Giant Bosses with Enraged Phases.
+            Download `VOID-CORE-v7.0.apk` and install directly on any Android 7.0+ device.
+          files: VOID-CORE-v7.0.apk
