@@ -1072,11 +1072,13 @@ class GameEngine(
 
         barrelsDetonatedThisTick = 0
         val inBossIntro = bossIntroTimer > 0f
+        var justFinishedBossIntro = false
         if (inBossIntro) {
             bossIntroTimer -= dt
             if (bossIntroTimer <= 0f) {
                 bossIntroTimer = 0f
                 invulnTimer = max(invulnTimer, 0.8f) // 0.8s post-intro protection
+                justFinishedBossIntro = true
             }
         }
         val simDt = if (inBossIntro) dt * 0.25f else dt
@@ -1086,7 +1088,7 @@ class GameEngine(
         }
         if (bannerTimer > 0f) bannerTimer -= dt
         if (achToastTimer > 0f) achToastTimer -= dt
-        if (invulnTimer > 0f) invulnTimer -= dt
+        if (!justFinishedBossIntro && invulnTimer > 0f) invulnTimer -= dt
         if (playerHitFlash > 0f) playerHitFlash -= dt
         if (cannonRecoil > 0f) cannonRecoil = max(0f, cannonRecoil - simDt * 6.5f)
         if (muzzleFlashTimer > 0f) muzzleFlashTimer = max(0f, muzzleFlashTimer - simDt)
