@@ -921,13 +921,14 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
 
         // 1.3s Cinematic Boss Entrance Vignette & Centered Banner
         if (engine.bossIntroTimer > 0f) {
+            val screenH = canvas.height.toFloat()
             val fade = min(1f, engine.bossIntroTimer * 2.5f)
             val vigAlpha = (fade * 140).toInt()
             fillPaint.color = Color.argb(vigAlpha, 3, 5, 12)
-            canvas.drawRect(0f, 0f, w, h * 0.22f, fillPaint)
-            canvas.drawRect(0f, h * 0.78f, w, h, fillPaint)
+            canvas.drawRect(0f, 0f, w, screenH * 0.22f, fillPaint)
+            canvas.drawRect(0f, screenH * 0.78f, w, screenH, fillPaint)
 
-            val cy = h * 0.42f
+            val cy = screenH * 0.42f
             buildChamferedRect(hudPath, w * 0.08f, cy - 86f, w * 0.92f, cy + 86f, 22f)
             fillPaint.color = Color.argb((fade * 235).toInt(), 9, 13, 24)
             canvas.drawPath(hudPath, fillPaint)
