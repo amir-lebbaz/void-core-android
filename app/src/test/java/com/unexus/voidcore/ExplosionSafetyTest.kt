@@ -649,7 +649,7 @@ class ExplosionSafetyTest {
         assertTrue(upgrades.unlockLore(EnemyType.SWARMER.name, isBoss = false))
         assertTrue(upgrades.unlockLore("BOSS_${BossArchetype.JUGGERNAUT.name}", isBoss = true))
         assertEquals(2, upgrades.codexLoreUnlockedCount())
-        assertEquals(1.0f, upgrades.getLoreDamageMultiplier(EnemyType.SWARMER), 0.001f)
+        assertEquals(1.0f, upgrades.getLoreDamageMultiplier(EnemyType.SWARMER, null), 0.001f)
         assertEquals(1.0f, upgrades.getLoreDamageMultiplier(EnemyType.MEGA_BOSS, BossArchetype.JUGGERNAUT), 0.001f)
 
         val reloaded = UpgradeSystem(context)
