@@ -959,7 +959,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             canvas.drawBitmap(previewBmp, null, tempRect, null)
 
             val title = if (isBossTab) {
-                "👑 ${bosses[i].nameAr} • الحقبة ${bosses[i].era}"
+                "👑 ${bosses[i].nameAr} • زعيم حقبة"
             } else {
                 val t = codexEraEnemies[i]
                 "${t.nameAr} • الحقبة ${t.era} • ${t.threatAr}"
@@ -967,8 +967,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             renderer.drawShadowedText(canvas, if (unlocked) title else "🔒 ملف مشفّر ($title)", cardLeft + cardW - 24f, cy + 36f, 20f, accentCol, align = Paint.Align.RIGHT)
 
             val statsLine = if (isBossTab) {
-                val b = bosses[i]
-                "مضاعف الصحة: x${b.hpScale} • قتل: ${upgrades.getBossKills(b)} • ${b.mechanicAr}"
+                "كيان قيادي عملاق • يسقط نواة الأبيكس الحصرية عند هزيمته"
             } else {
                 val t = codexEraEnemies[i]
                 "صحة: ${t.baseHp.toInt()} • سرعة: ${t.baseSpeed.toInt()} • قتل: ${upgrades.getBestiaryKills(t)} • ${t.tipAr}"
