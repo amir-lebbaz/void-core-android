@@ -538,4 +538,75 @@ class ExplosionSafetyTest {
         bmp.recycle()
         audio.release()
     }
+
+    @Test
+    fun verifyV78BossOnlyApex3PillarClassMechanics20EnemiesAndSpotlight() {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("void_core_save_v1", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        val upgrades = UpgradeSystem(context)
+        val audio = ProceduralAudio(context)
+        val engine = GameEngine(upgrades, audio)
+
+        // 1. All 20 Era Enemies map to 20 distinct silhouette IDs
+        val eraEnemies = EnemyType.entries.filter { it.era in 1..5 }
+        assertEquals(20, eraEnemies.size)
+        assertEquals(20, eraEnemies.map { SpriteCache.enemySilhouetteId(it) }.toSet().size)
+
+        // 2. Boss-only Apex Core drop rule (Elites NEVER drop BossChest)
+        engine.startNewRun()
+        val elite = Enemy(9101, EnemyType.BRUTE, 50f, 0f, 1f, 50f, 80f, 34f).apply { isElite = true }
+        engine.enemies.add(elite)
+        val dmgMethod = GameEngine::class.java.getDeclaredMethod(
+            "damageEnemy", Enemy::class.java, Float::class.java, Boolean::class.java,
+            Float::class.java, Float::class.java, String::class.java
+        )
+        dmgMethod.isAccessible = true
+        dmgMethod.invoke(engine, elite, 500f, false, 0f, 0f, "test")
+        engine.update(0.05f)
+        assertEquals("Elite must NEVER drop Apex Core", 0, engine.bossChests.size)
+
+        val boss = Enemy(9102, EnemyType.MEGA_BOSS, 50f, 0f, 1f, 1000f, 80f, 80f).apply {
+            bossArchetype = BossArchetype.JUGGERNAUT
+        }
+        engine.enemies.add(boss)
+        dmgMethod.invoke(engine, boss, 5000f, true, 0f, 0f, "test")
+        engine.update(0.05f)
+        assertEquals("Boss MUST drop Apex Core exclusively", 1, engine.bossChests.size)
+
+        // 3. 3-Pillar Strategic Menu + Instant Evolution + Overclock Core
+        engine.activeWeapons[MysteryWeapon.AEGIS_ORBITALS] = 4
+        val pillars = engine.buildApexRelicOptions()
+        assertEquals(3, pillars.size)
+        assertEquals(ApexRelicType.CLASS_ULTIMATE, pillars[0].type)
+        assertEquals(ApexRelicType.INSTANT_EVOLUTION, pillars[1].type)
+        assertEquals(ApexRelicType.CURSED_DEAL, pillars[2].type)
+        engine.applyApexRelic(pillars[1])
+        assertTrue(engine.evolvedWeapons.contains(WeaponEvolution.AEGIS_BASTION))
+
+        engine.applyApexRelic(
+            ApexRelicOption(ApexRelicType.CURSED_DEAL, "OC", "", "⚡", 0xFFFF2A4B.toInt(), cursedDeal = CursedDealType.OVERCLOCK_CORE)
+        )
+        assertEquals(1.60f, engine.skillRechargeMult, 0.01f)
+
+        // 4. First-encounter viewport trigger + once-per-account persistence
+        var spottedCount = 0
+        engine.onNewThreatDetected = { _, _ -> spottedCount++ }
+        upgrades.resetSeenEnemies()
+        val offscreen = Enemy(9201, EnemyType.SPITTER, 5000f, 5000f, 100f, 100f, 0f, 22f)
+        engine.enemies.add(offscreen)
+        engine.update(0.05f)
+        assertEquals("Off-screen enemy must not trigger spotlight", 0, spottedCount)
+        assertFalse(upgrades.hasSeenEnemy(EnemyType.SPITTER))
+
+        offscreen.x = engine.camX + 40f
+        offscreen.y = engine.camY + 40f
+        engine.update(0.05f)
+        assertEquals("Viewport entry must trigger spotlight once", 1, spottedCount)
+        assertTrue(upgrades.hasSeenEnemy(EnemyType.SPITTER))
+        assertTrue(UpgradeSystem(context).hasSeenEnemy(EnemyType.SPITTER))
+        upgrades.resetSeenEnemies()
+        assertFalse(upgrades.hasSeenEnemy(EnemyType.SPITTER))
+
+        audio.release()
+    }
 }

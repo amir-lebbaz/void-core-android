@@ -27,6 +27,32 @@ class SpriteCache {
         const val BOSS_SIZE = 192
         const val XP_ORB_SIZE = 36
         const val INNER_CORE_COLOR = 0xFFF4FAFF.toInt()
+
+        fun enemySilhouetteId(type: EnemyType): String = when (type) {
+            EnemyType.SWARMER -> "E1_SWARMER_ARROWHEAD"
+            EnemyType.SPITTER -> "E1_SPITTER_FUNNEL"
+            EnemyType.BRUTE -> "E1_BRUTE_HEX_SHOULDERS"
+            EnemyType.VOLATILE_RUNNER -> "E1_VOLATILE_NAVAL_MINE"
+            EnemyType.LASER_SNIPER -> "E2_SNIPER_LONG_BARREL"
+            EnemyType.SHIELD_LANCER -> "E2_LANCER_BUCKLER"
+            EnemyType.MINE_LAYER -> "E2_MINELAYER_CARRIER"
+            EnemyType.FIELD_MEDIC -> "E2_MEDIC_CROSS"
+            EnemyType.MITOSIS_SPLITTER -> "E3_MITOSIS_DUMBBELL"
+            EnemyType.STRIKER_DRONE -> "E3_DRONE_XQUAD"
+            EnemyType.ARC_PYLON -> "E3_PYLON_3PRONG"
+            EnemyType.MICRO_MISSILE_MECH -> "E3_MECH_MISSILE_PODS"
+            EnemyType.BLINK_STALKER -> "E4_BLINK_DIAMOND_ECHO"
+            EnemyType.CLOAK_PHANTOM -> "E4_CLOAK_CRESCENT"
+            EnemyType.GRAVITY_ANCHOR -> "E4_GRAVITY_3HOOKS"
+            EnemyType.RING_CASTER -> "E4_RING_TORUS"
+            EnemyType.ABYSSAL_VANGUARD -> "E5_VANGUARD_HORNED_SPEAR"
+            EnemyType.VOID_RAILGUNNER -> "E5_RAILGUNNER_H_TWIN"
+            EnemyType.RIFT_SUMMONER -> "E5_SUMMONER_PYRAMID_ORBS"
+            EnemyType.OBLIVION_REAVER -> "E5_REAVER_SCYTHE_WINGS"
+            EnemyType.MINI_BOSS -> "UTIL_MINI_BOSS"
+            EnemyType.MEGA_BOSS -> "UTIL_MEGA_BOSS"
+            EnemyType.TREASURE_DRONE -> "UTIL_TREASURE_DRONE"
+        }
     }
 
     private val skinBitmaps = EnumMap<ShipSkin, Bitmap>(ShipSkin::class.java)
@@ -209,14 +235,107 @@ class SpriteCache {
         canvas.save()
         canvas.translate(cx, cy)
 
-        val sides = when {
-            type.era == 1 -> 3
-            type.era == 2 -> 4
-            type.era == 3 -> 5
-            type.era == 4 -> 6
-            else -> 8
+        // Build each of the 20 Era Enemies with an unmistakable unique silhouette
+        path.reset()
+        when (type) {
+            // Ch.1
+            EnemyType.SWARMER -> { // Sleek 3-pronged swept insect arrowhead
+                path.moveTo(r * 1.15f, 0f); path.lineTo(-r * 0.85f, r * 0.78f)
+                path.lineTo(-r * 0.35f, 0f); path.lineTo(-r * 0.85f, -r * 0.78f); path.close()
+            }
+            EnemyType.SPITTER -> { // Pear/funnel cannon mouth + glowing rear sac
+                path.moveTo(r * 1.05f, -r * 0.25f); path.lineTo(r * 1.05f, r * 0.25f)
+                path.lineTo(0f, r * 0.45f); path.lineTo(-r * 0.8f, r * 0.75f)
+                path.lineTo(-r * 1.05f, 0f); path.lineTo(-r * 0.8f, -r * 0.75f)
+                path.lineTo(0f, -r * 0.45f); path.close()
+            }
+            EnemyType.BRUTE -> { // Wide heavy hexagon with flat armored shoulders
+                path.moveTo(r * 0.75f, -r * 0.85f); path.lineTo(r * 1.05f, 0f)
+                path.lineTo(r * 0.75f, r * 0.85f); path.lineTo(-r * 0.75f, r * 0.95f)
+                path.lineTo(-r * 1.0f, 0f); path.lineTo(-r * 0.75f, -r * 0.95f); path.close()
+            }
+            EnemyType.VOLATILE_RUNNER -> { // Spiked naval-mine star with pulsing orange core
+                buildStarOrPoly(path, 16, r * 1.18f, r * 0.54f)
+            }
+            // Ch.2
+            EnemyType.LASER_SNIPER -> { // Elongated narrow rail-hull + long protruding rifle barrel
+                path.moveTo(r * 1.45f, -3.5f); path.lineTo(r * 1.45f, 3.5f)
+                path.lineTo(r * 0.1f, 5f); path.lineTo(-r * 0.95f, r * 0.48f)
+                path.lineTo(-r * 0.75f, 0f); path.lineTo(-r * 0.95f, -r * 0.48f)
+                path.lineTo(r * 0.1f, -5f); path.close()
+            }
+            EnemyType.SHIELD_LANCER -> { // Compact rectangle behind wide curved front buckler shield
+                path.addRect(-r * 0.7f, -r * 0.45f, r * 0.2f, r * 0.45f, Path.Direction.CW)
+            }
+            EnemyType.MINE_LAYER -> { // Wide square carrier with rear drop chute & 4 side struts
+                path.addRect(-r * 0.72f, -r * 0.72f, r * 0.72f, r * 0.72f, Path.Direction.CW)
+            }
+            EnemyType.FIELD_MEDIC -> { // Geometric medical cross +
+                val w = r * 0.34f; val l = r * 0.96f
+                path.moveTo(-w, -l); path.lineTo(w, -l); path.lineTo(w, -w); path.lineTo(l, -w)
+                path.lineTo(l, w); path.lineTo(w, w); path.lineTo(w, l); path.lineTo(-w, l)
+                path.lineTo(-w, w); path.lineTo(-l, w); path.lineTo(-l, -w); path.lineTo(-w, -w); path.close()
+            }
+            // Ch.3
+            EnemyType.MITOSIS_SPLITTER -> { // Twin fused figure-8 / dumbbell cells
+                path.addCircle(-r * 0.45f, 0f, r * 0.56f, Path.Direction.CW)
+                path.addCircle(r * 0.45f, 0f, r * 0.56f, Path.Direction.CW)
+            }
+            EnemyType.STRIKER_DRONE -> { // X-Quad 4-arm quadcopter
+                for (i in 0 until 4) {
+                    val a = i * (PI.toFloat() / 2f) + PI.toFloat() / 4f
+                    path.addCircle(cos(a) * r * 0.85f, sin(a) * r * 0.85f, r * 0.36f, Path.Direction.CW)
+                }
+                path.addCircle(0f, 0f, r * 0.42f, Path.Direction.CW)
+            }
+            EnemyType.ARC_PYLON -> { // Vertical octagonal tower with 3 protruding electric prongs
+                buildStarOrPoly(path, 8, r * 0.78f, r * 0.78f)
+            }
+            EnemyType.MICRO_MISSILE_MECH -> { // Dual-shouldered chassis with 2 rectangular side missile pods
+                path.addRect(-r * 0.55f, -r * 0.5f, r * 0.55f, r * 0.5f, Path.Direction.CW)
+                path.addRect(-r * 0.45f, -r * 1.02f, r * 0.45f, -r * 0.62f, Path.Direction.CW)
+                path.addRect(-r * 0.45f, r * 0.62f, r * 0.45f, r * 1.02f, Path.Direction.CW)
+            }
+            // Ch.4
+            EnemyType.BLINK_STALKER -> { // Sharp forward-tilted diamond blade
+                path.moveTo(r * 1.25f, 0f); path.lineTo(0f, r * 0.55f)
+                path.lineTo(-r * 0.95f, 0f); path.lineTo(0f, -r * 0.55f); path.close()
+            }
+            EnemyType.CLOAK_PHANTOM -> { // Crescent spectral cloak with tattered tail
+                path.moveTo(r * 0.9f, 0f); path.lineTo(-r * 0.3f, r * 0.95f)
+                path.lineTo(-r * 0.95f, r * 0.4f); path.lineTo(-r * 0.35f, 0f)
+                path.lineTo(-r * 0.95f, -r * 0.4f); path.lineTo(-r * 0.3f, -r * 0.95f); path.close()
+            }
+            EnemyType.GRAVITY_ANCHOR -> { // Dark core + 3 inward-curving hooks
+                path.addCircle(0f, 0f, r * 0.52f, Path.Direction.CW)
+            }
+            EnemyType.RING_CASTER -> { // Hollow segmented geometric torus
+                path.fillType = Path.FillType.EVEN_ODD
+                path.addCircle(0f, 0f, r * 0.98f, Path.Direction.CW)
+                path.addCircle(0f, 0f, r * 0.48f, Path.Direction.CW)
+            }
+            // Ch.5
+            EnemyType.ABYSSAL_VANGUARD -> { // Heavy armored spearhead with twin side horns
+                path.moveTo(r * 1.2f, 0f); path.lineTo(r * 0.1f, r * 0.92f)
+                path.lineTo(-r * 0.95f, r * 0.55f); path.lineTo(-r * 0.65f, 0f)
+                path.lineTo(-r * 0.95f, -r * 0.55f); path.lineTo(r * 0.1f, -r * 0.92f); path.close()
+            }
+            EnemyType.VOID_RAILGUNNER -> { // H-shaped twin-rail chassis with 2 parallel sniper barrels
+                path.addRect(-r * 0.55f, -r * 0.38f, r * 0.35f, r * 0.38f, Path.Direction.CW)
+                path.addRect(-r * 0.85f, -r * 0.85f, r * 1.25f, -r * 0.48f, Path.Direction.CW)
+                path.addRect(-r * 0.85f, r * 0.48f, r * 1.25f, r * 0.85f, Path.Direction.CW)
+            }
+            EnemyType.RIFT_SUMMONER -> { // Inverted pyramid
+                path.moveTo(r * 0.95f, -r * 0.85f); path.lineTo(r * 0.95f, r * 0.85f)
+                path.lineTo(-r * 0.95f, 0f); path.close()
+            }
+            EnemyType.OBLIVION_REAVER -> { // Aggressive winged hull with twin long scythe-blades
+                path.moveTo(r * 1.25f, -r * 0.45f); path.lineTo(r * 0.5f, 0f); path.lineTo(r * 1.25f, r * 0.45f)
+                path.lineTo(-r * 0.4f, r * 1.05f); path.lineTo(-r * 1.1f, r * 0.35f)
+                path.lineTo(-r * 0.55f, 0f); path.lineTo(-r * 1.1f, -r * 0.35f); path.lineTo(-r * 0.4f, -r * 1.05f); path.close()
+            }
+            else -> buildStarOrPoly(path, 6, r, r * 0.72f)
         }
-        buildStarOrPoly(path, sides, r, if (type == EnemyType.VOLATILE_RUNNER || type == EnemyType.OBLIVION_REAVER) r * 0.52f else r)
 
         bloomPaint.color = type.color
         bloomPaint.maskFilter = BlurMaskFilter(10f, BlurMaskFilter.Blur.OUTER)
@@ -229,13 +348,44 @@ class SpriteCache {
         strokePaint.strokeWidth = 2.8f
         canvas.drawPath(path, strokePaint)
 
-        if (type == EnemyType.BRUTE || type == EnemyType.ABYSSAL_VANGUARD || type == EnemyType.GRAVITY_ANCHOR) {
-            rect.set(-r * 0.6f, -r * 0.6f, r * 0.6f, r * 0.6f)
-            canvas.drawOval(rect, strokePaint)
+        // Extra silhouette accents baked into Bitmap
+        when (type) {
+            EnemyType.SHIELD_LANCER -> {
+                rect.set(r * 0.05f, -r * 0.95f, r * 0.95f, r * 0.95f)
+                strokePaint.color = INNER_CORE_COLOR
+                canvas.drawArc(rect, -70f, 140f, false, strokePaint)
+            }
+            EnemyType.ARC_PYLON -> {
+                for (p in 0 until 3) {
+                    val pa = p * (2f * PI.toFloat() / 3f)
+                    canvas.drawLine(cos(pa) * r * 0.6f, sin(pa) * r * 0.6f, cos(pa) * r * 1.22f, sin(pa) * r * 1.22f, strokePaint)
+                }
+            }
+            EnemyType.GRAVITY_ANCHOR -> {
+                for (h in 0 until 3) {
+                    val ha = h * (2f * PI.toFloat() / 3f)
+                    rect.set(-r * 1.05f, -r * 1.05f, r * 1.05f, r * 1.05f)
+                    canvas.drawArc(rect, Math.toDegrees(ha.toDouble()).toFloat(), 55f, false, strokePaint)
+                }
+            }
+            EnemyType.RIFT_SUMMONER -> {
+                canvas.drawCircle(-r * 0.6f, -r * 0.8f, 5f, corePaint)
+                canvas.drawCircle(-r * 0.6f, r * 0.8f, 5f, corePaint)
+            }
+            EnemyType.FIELD_MEDIC -> {
+                strokePaint.color = 0xFF10B981.toInt()
+                canvas.drawCircle(0f, 0f, r * 1.15f, strokePaint)
+            }
+            else -> Unit
         }
 
-        // Bright off-white inner core
-        canvas.drawCircle(0f, 0f, 6.5f, corePaint)
+        // Bright off-white inner core (or fiery orange for Volatile Runner)
+        if (type == EnemyType.VOLATILE_RUNNER) {
+            fillPaint.color = 0xFFFF7A00.toInt()
+            canvas.drawCircle(0f, 0f, 7.5f, fillPaint)
+        } else if (type != EnemyType.RING_CASTER) {
+            canvas.drawCircle(0f, 0f, 5.5f, corePaint)
+        }
 
         canvas.restore()
         return bmp

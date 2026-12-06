@@ -255,7 +255,7 @@ enum class WeaponEvolution(
     PHANTOM_RAIL("evo_voidlaser", MysteryWeapon.RAIL_SNIPER, "lethal_precision", "شعاع الفويد القاتل", "تطور الشبح: شعاع ليزر عريض بحرجة 100%"),
     MECH_ARMAGEDDON("evo_armageddon", MysteryWeapon.CLUSTER_GRENADES, "overclocked_circuits", "قصف نهاية العالم", "تطور المهندس: عاصفة قذائف مدارية متواصلة"),
     CHRONO_PARADOX("evo_chronoparadox", MysteryWeapon.CHRONO_BLADE, "time_dilation", "مفارقة الزمن", "تطور ناسج الزمن: تجميد وضربات صدى مضاعفة"),
-    CRIMSON_ECLIPSE("evo_crimsoneclipse", MysteryWeapon.BLOOD_SCYTHE, "blood_pact", "كسوف الدم", "تطور الحاصد: مناجل قرمزية لا تتوقف")
+    CRIMSON_ECLIPSE("evo_crimsoneclipse", MysteryWeapon.BLOOD_SCYTHE, "blood_pact", "كسوف الأثير", "تطور الحاصد: مناجل أثيرية لا تتوقف")
 }
 
 enum class ArmoryUpgrade(
@@ -302,13 +302,16 @@ enum class CursedDealType(
     GLASS_CANNON("صفقة المدفع الزجاجي", "+85% ضرر الأسلحة، مقابل -50% صحة قصوى"),
     NO_RETREAT("لا تراجع", "+45% سرعة إطلاق وحركة، مقابل تعطيل الاندفاع"),
     GREED_PACT("ميثاق الطمع", "+100% شظايا وخبرة، مقابل +30% سرعة الأعداء والزعماء"),
-    BLOOD_FURY("غضب الدم", "ضرر مضاعف 2.0x تحت 40% صحة، مقابل تعطيل سقوط الصحة")
+    BLOOD_FURY("غضب الدم", "ضرر مضاعف 2.0x تحت 40% صحة، مقابل تعطيل سقوط الصحة"),
+    OVERCLOCK_CORE("نواة كسر السرعة", "+60% شحن المهارات والألتيمت، مقابل -30% درع وحماية")
 }
 
 enum class ApexRelicType {
     SUMMON_CLONE,
     CLASS_ULTIMATE,
-    CURSED_DEAL
+    CURSED_DEAL,
+    INSTANT_EVOLUTION,
+    CORE_AUGMENTATION
 }
 
 data class ApexRelicOption(
@@ -317,7 +320,9 @@ data class ApexRelicOption(
     val descAr: String,
     val icon: String,
     val accentColor: Int,
-    val cursedDeal: CursedDealType? = null
+    val cursedDeal: CursedDealType? = null,
+    val badgeTag: String? = null,
+    val evolution: WeaponEvolution? = null
 )
 
 enum class CombatBounty(
@@ -442,6 +447,20 @@ class UpgradeSystem(context: Context) {
     private val bestiaryKills = mutableMapOf<String, Int>()
     private val bountyProgress = mutableMapOf<String, Int>()
     private val claimedBounties = mutableSetOf<String>()
+    private val seenEnemyTypes = mutableSetOf<String>()
+
+    fun hasSeenEnemy(type: EnemyType): Boolean = seenEnemyTypes.contains(type.name)
+
+    fun markEnemySeen(type: EnemyType) {
+        if (seenEnemyTypes.add(type.name)) {
+            save()
+        }
+    }
+
+    fun resetSeenEnemies() {
+        seenEnemyTypes.clear()
+        save()
+    }
 
     private var completedDailyKey: String = ""
     val missions = mutableListOf<QuickMission>()
@@ -1168,6 +1187,12 @@ class UpgradeSystem(context: Context) {
         root.put("achievements", achArr)
 
         val evoArr = JSONArray()
+        for (e in discoveredEvolutions) evoArr.put(e)
+        root.put("evos", evoArr)
+
+        val seenArr = JSONArray()
+        for (s in seenEnemyTypes) seenArr.put(s)
+        root.put("seen_enemy_types", seenArr)
         for (ev in discoveredEvolutions) evoArr.put(ev)
         root.put("discoveredEvos", evoArr)
 
@@ -1272,6 +1297,11 @@ class UpgradeSystem(context: Context) {
             val relicArr = root.optJSONArray("relics")
             if (relicArr != null) {
                 for (i in 0 until relicArr.length()) unlockedRelics.add(relicArr.optString(i))
+            }
+
+            val seenArr = root.optJSONArray("seen_enemy_types")
+            if (seenArr != null) {
+                for (i in 0 until seenArr.length()) seenEnemyTypes.add(seenArr.optString(i))
             }
 
             val eqRelicArr = root.optJSONArray("eqRelics")

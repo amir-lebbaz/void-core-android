@@ -48,21 +48,21 @@ jobs:
 
       - name: Rename APK output
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v7.7.apk
-          ls -lh VOID-CORE-v7.7.apk
+          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v7.8.apk
+          ls -lh VOID-CORE-v7.8.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VOID-CORE-v7.7
-          path: VOID-CORE-v7.7.apk
+          name: VOID-CORE-v7.8
+          path: VOID-CORE-v7.8.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v7.7-${{ github.run_number }}
-          name: VOID CORE v7.7 (Build #${{ github.run_number }})
+          tag_name: v7.8-${{ github.run_number }}
+          name: VOID CORE v7.8 (Build #${{ github.run_number }})
           body: |
-            Automated native Android APK build for **VOID CORE v7.7** (`com.unexus.voidcore`) — Zero-GC 60 FPS Performance Pass: squared-distance AABB collision math, >40 XP orb merging, cached HUD strings, reusable Co-op packet StringBuilder, and all 6 Hero + 15 Boss multi-part procedural silhouettes intact.
-            Download `VOID-CORE-v7.7.apk` and install directly on any Android 7.0+ device.
-          files: VOID-CORE-v7.7.apk
+            Automated native Android APK build for **VOID CORE v7.8** (`com.unexus.voidcore`) — Boss-Only Apex Core + 3-Pillar Strategic Menu, 6 Distinct Hero Class Mechanics & Lv 5 Evolutions, 20 Unmistakable Pre-Cached Era Enemy Silhouettes, and First-Encounter "New Threat Detected" Spotlight & Pause Card.
+            Download `VOID-CORE-v7.8.apk` and install directly on any Android 7.0+ device.
+          files: VOID-CORE-v7.8.apk

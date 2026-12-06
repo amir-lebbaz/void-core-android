@@ -231,7 +231,23 @@ class Enemy(
     var cloakAlpha = 1f
     var isTelegraphingTeleport = false
     var teleportCooldown = 2.6f + Random.nextFloat() * 1.4f
+    var elemTag: Int = 0 // 0=none, 1=CRYO, 2=VOLT, 3=VOID
+    var isMarked: Boolean = false
 }
+
+class SoulWisp(
+    var x: Float = 0f,
+    var y: Float = 0f,
+    var life: Float = 0f,
+    var active: Boolean = false
+)
+
+class StrikerDecoy(
+    var x: Float = 0f,
+    var y: Float = 0f,
+    var timer: Float = 0f,
+    var active: Boolean = false
+)
 
 class ProximityMine(
     val x: Float,
@@ -445,6 +461,23 @@ class GameEngine(
     var aoeScaleMult: Float = 1f
     var thornsEnabled: Boolean = false
     var nanoRepairRate: Float = 0f
+    var skillRechargeMult: Float = 1f
+
+    // 6 Distinct Hero Class Mechanics (Zero per-frame allocations)
+    var vanguardKineticMeter: Float = 0f
+    var strikerDashResetGuard: Float = 0f
+    var mechOverclockTimer: Float = 0f
+    val chronoTrailX = FloatArray(30)
+    val chronoTrailY = FloatArray(30)
+    var chronoTrailCursor = 0
+    var chronoEchoX = 0f
+    var chronoEchoY = 0f
+    var chronoEchoFireTimer = 0f
+    val soulWisps = Array(24) { SoulWisp() }
+    var soulWispCursor = 0
+    var reaperFrenzyTimer = 0f
+    val strikerDecoys = Array(6) { StrikerDecoy() }
+    var strikerDecoyCursor = 0
     var playerX = 0f
     var playerY = 0f
     var playerVx = 0f
@@ -716,6 +749,7 @@ class GameEngine(
     var onBossChestOpened: ((List<InRunUpgrade>, Int, SpaceRelic?) -> Unit)? = null
     var onApexCoreOpened: ((List<ApexRelicOption>) -> Unit)? = null
     var onChapterCleared: ((GameChapter, Int) -> Unit)? = null
+    var onNewThreatDetected: ((EnemyType, Int) -> Unit)? = null
     var onGameOver: ((wave: Int, kills: Int, gold: Int, newlyUnlocked: List<MysteryWeapon>) -> Unit)? = null
 
     private var pendingStartLevels = 0
@@ -735,6 +769,20 @@ class GameEngine(
         healthDropsDisabledByCurse = false
         cursedGreedActive = false
         bloodFuryActive = false
+        skillRechargeMult = 1f
+        vanguardKineticMeter = 0f
+        strikerDashResetGuard = 0f
+        mechOverclockTimer = 0f
+        chronoTrailCursor = 0
+        chronoEchoX = 0f
+        chronoEchoY = 0f
+        chronoEchoFireTimer = 0f
+        for (i in chronoTrailX.indices) { chronoTrailX[i] = 0f; chronoTrailY[i] = 0f }
+        for (i in soulWisps.indices) soulWisps[i].active = false
+        soulWispCursor = 0
+        reaperFrenzyTimer = 0f
+        for (i in strikerDecoys.indices) strikerDecoys[i].active = false
+        strikerDecoyCursor = 0
         playerCornerTimer = 0f
         lastAnchorX = 0f
         lastAnchorY = 0f
@@ -1251,6 +1299,10 @@ class GameEngine(
         }
         if (bannerTimer > 0f) bannerTimer -= dt
         if (achToastTimer > 0f) achToastTimer -= dt
+        if (strikerDashResetGuard > 0f) strikerDashResetGuard = max(0f, strikerDashResetGuard - simDt)
+        if (mechOverclockTimer > 0f) mechOverclockTimer = max(0f, mechOverclockTimer - simDt)
+        if (reaperFrenzyTimer > 0f) reaperFrenzyTimer = max(0f, reaperFrenzyTimer - simDt)
+        updateClassMechanics(simDt)
         for (i in tickerQueue.indices) {
             val t = tickerQueue[i]
             if (t.active) {
@@ -2839,43 +2891,101 @@ class GameEngine(
     }
 
     fun buildApexRelicOptions(): List<ApexRelicOption> {
-        val cloneDesc = if (shadowClones.size < 2) {
-            "استدعاء نسخة AI تقاتل معك بأسلحة فئتك (${shadowClones.size + 1}/2)"
-        } else {
-            "ترقية ضرر النسخ المساعدة +45% (الحد الأقصى)"
-        }
+        // Pillar 1: Class Ascension (Ult Unlock -> Tier II / Tier III / Capstone)
         val ultName = when (playerClass) {
             HeroClass.CYBER_VANGUARD -> "مهارة القلعة المنيعة"
             HeroClass.VOID_ARCANIST -> "مهارة الثقب الأسود الأعظم"
             HeroClass.PHANTOM_STRIKER -> "مهارة وميض الزمن"
             HeroClass.MECH_ARTIFICER -> "مهارة القصف المداري"
             HeroClass.CHRONO_WEAVER -> "مهارة تجميد الزمن"
-            HeroClass.CRIMSON_REAPER -> "مهارة قمر الدم"
+            HeroClass.CRIMSON_REAPER -> "مهارة قمر الأثير"
         }
-        val ultDesc = if (ultimateLevel == 0) {
-            "فتح زر المهارة القصوى الخاصة بفئتك"
+        val tierTag = when (ultimateLevel) {
+            0 -> "ULTIMATE"
+            1 -> "TIER II"
+            2 -> "TIER III"
+            else -> "CAPSTONE"
+        }
+        val ultDesc = when (ultimateLevel) {
+            0 -> "فتح المهارة القصوى الخاصة بفئتك"
+            1 -> "ترقية للفئة الثانية: +35% ضرر وتقليص التبريد"
+            2 -> "ترقية للفئة الثالثة: مدى مضاعف وتأثير أقوى"
+            else -> "ذروة الفئة: تعزيز القوة القصوى (+25% ضرر كلي)"
+        }
+        val pillar1 = ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, ultName, ultDesc, "⚡", 0xFFA855F7.toInt(), badgeTag = tierTag)
+
+        // Pillar 2: Instant Lv 5 Evolution (if Lv 4-5 weapon eligible) OR Class-Exclusive Core Augmentation / Clone
+        var eligibleEvo: WeaponEvolution? = null
+        for (evo in WeaponEvolution.entries) {
+            if (evo.baseWeapon.ownerClass == playerClass && !evolvedWeapons.contains(evo)) {
+                val lvl = activeWeapons[evo.baseWeapon] ?: 0
+                if (lvl >= 4) {
+                    eligibleEvo = evo
+                    break
+                }
+            }
+        }
+        val pillar2 = if (eligibleEvo != null) {
+            ApexRelicOption(
+                ApexRelicType.INSTANT_EVOLUTION,
+                eligibleEvo.nameAr,
+                eligibleEvo.descAr,
+                "🌟",
+                0xFFFACC15.toInt(),
+                badgeTag = "EVOLVE",
+                evolution = eligibleEvo
+            )
+        } else if (shadowClones.size < 2) {
+            ApexRelicOption(
+                ApexRelicType.SUMMON_CLONE,
+                "نسخة مساعدة (AI)",
+                "استدعاء نسخة AI تقاتل معك بأسلحة فئتك (${shadowClones.size + 1}/2)",
+                "👥",
+                0xFF38BDF8.toInt(),
+                badgeTag = "ALLY"
+            )
         } else {
-            "ترقية المهارة القصوى (مستوى ${ultimateLevel + 1}) وتقليص التبريد"
+            ApexRelicOption(
+                ApexRelicType.CORE_AUGMENTATION,
+                "تعزيز النواة التكتيكي",
+                "+35% سرعة إطلاق و+25% ضرر للنسخ المساعدة",
+                "💠",
+                0xFF06B6D4.toInt(),
+                badgeTag = "CORE MOD"
+            )
         }
+
+        // Pillar 3: Curated High-Synergy Cursed Relic
         val deals = CursedDealType.entries
         val deal = deals[Random.nextInt(deals.size)]
-        val cursedOpt = ApexRelicOption(
+        val pillar3 = ApexRelicOption(
             ApexRelicType.CURSED_DEAL,
-            "☠️ صفقة ملعونة: ${deal.titleAr}",
+            "☠️ ${deal.titleAr}",
             deal.descAr,
             "☠️",
-            0xFFEF4444.toInt(),
-            cursedDeal = deal
+            0xFFFF2A4B.toInt(),
+            cursedDeal = deal,
+            badgeTag = "CURSED"
         )
-        return listOf(
-            ApexRelicOption(ApexRelicType.SUMMON_CLONE, "نسخة مساعدة (AI)", cloneDesc, "👥", 0xFF38BDF8.toInt()),
-            ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, ultName, ultDesc, "⚡", 0xFFA855F7.toInt()),
-            cursedOpt
-        )
+        return listOf(pillar1, pillar2, pillar3)
     }
 
     fun applyApexRelic(opt: ApexRelicOption) {
         when (opt.type) {
+            ApexRelicType.INSTANT_EVOLUTION -> {
+                val evo = opt.evolution
+                if (evo != null) {
+                    evolvedWeapons.add(evo)
+                    activeWeapons[evo.baseWeapon] = 5
+                    upgrades.recordEvolution(evo)
+                    pushTicker("تطور فوري: ${evo.nameAr}!", 0xFFFACC15.toInt())
+                }
+            }
+            ApexRelicType.CORE_AUGMENTATION -> {
+                fireRate *= 1.35f
+                cloneDamageLevel++
+                pushTicker("تعزيز النواة التكتيكي (+35% سرعة إطلاق)", 0xFF06B6D4.toInt())
+            }
             ApexRelicType.SUMMON_CLONE -> {
                 if (shadowClones.size < 2) {
                     shadowClones.add(ShadowClone(playerX + 80f, playerY, orbitOffset = shadowClones.size * 1.5f))
@@ -2886,6 +2996,7 @@ class GameEngine(
             }
             ApexRelicType.CLASS_ULTIMATE -> {
                 ultimateLevel++
+                if (ultimateLevel >= 4) damage *= 1.25f
                 ultimateCooldown = 0f
                 pushTicker("${opt.titleAr} — جاهزة بالأسفل!", 0xFFA855F7.toInt())
             }
@@ -2910,6 +3021,10 @@ class GameEngine(
                     CursedDealType.BLOOD_FURY -> {
                         bloodFuryActive = true
                         healthDropsDisabledByCurse = true
+                    }
+                    CursedDealType.OVERCLOCK_CORE -> {
+                        skillRechargeMult *= 1.60f
+                        armor *= 0.70f
                     }
                 }
                 pushTicker("${deal.titleAr}: ${deal.descAr}", 0xFFFF2A4B.toInt(), 2.5f)
@@ -2956,6 +3071,18 @@ class GameEngine(
             if (e.slowTimer > 0f) e.slowTimer -= dt
             if (e.spawnAnim > 0f) e.spawnAnim = max(0f, e.spawnAnim - dt)
             if (e.cannonRecoil > 0f) e.cannonRecoil = decayRecoil(e.cannonRecoil, dt, 5f)
+            if (!isDemoMode && !e.isBoss && !upgrades.hasSeenEnemy(e.type)) {
+                val halfW = (viewWidth * 0.46f).coerceAtLeast(220f)
+                val halfH = (viewHeight * 0.46f).coerceAtLeast(320f)
+                if (kotlin.math.abs(e.x - camX) <= halfW && kotlin.math.abs(e.y - camY) <= halfH) {
+                    upgrades.markEnemySeen(e.type)
+                    if (isCoopActive) {
+                        pushTicker("⚠️ تهديد جديد: ${e.type.nameAr} — ${e.type.tipAr}", e.type.color, 3.5f)
+                    } else {
+                        onNewThreatDetected?.invoke(e.type, e.id)
+                    }
+                }
+            }
             if (e.stunTimer > 0f) {
                 e.stunTimer -= dt
                 continue
@@ -3977,7 +4104,32 @@ class GameEngine(
         e.hitFlash = 0.05f // 50ms crisp hit-flash
         e.hitShakeTimer = 0.10f // 0.1s hit-shake vibration
         if (frostSlow) e.slowTimer = 2.0f
-        weaponDamageMap[weaponTag] = (weaponDamageMap[weaponTag] ?: 0f) + finalDmg
+        if (playerClass == HeroClass.PHANTOM_STRIKER) {
+            e.isMarked = true
+        } else if (playerClass == HeroClass.VOID_ARCANIST) {
+            val nextElem = when {
+                weaponTag.contains("صقيع") || frostSlow -> 1
+                weaponTag.contains("صاعق") || weaponTag.contains("برق") -> 2
+                else -> 3
+            }
+            if (e.elemTag != 0 && e.elemTag != nextElem && weaponTag != "انفجار عنصري") {
+                e.elemTag = 0
+                addParticle(Particle(e.x, e.y, 0f, 0f, 115f, 0xFF38BDF8.toInt(), 0.25f, 0.25f, isRing = true))
+                for (kIdx in enemies.indices) {
+                    val other = enemies[kIdx]
+                    if (!other.isDead && other.id != e.id) {
+                        val edx = other.x - e.x; val edy = other.y - e.y
+                        if (edx * edx + edy * edy <= 115f * 115f) {
+                            other.hp -= finalDmg * 0.55f
+                        }
+                    }
+                }
+            } else {
+                e.elemTag = nextElem
+            }
+        }
+        val voidBonus = if (e.elemTag == 3) 1.30f else 1.0f
+        weaponDamageMap[weaponTag] = (weaponDamageMap[weaponTag] ?: 0f) + finalDmg * voidBonus
 
         val knockScale = if (e.type == EnemyType.BRUTE || e.isBoss) 0.25f else 1f
         e.x += knockX * knockScale * 0.06f
@@ -4045,6 +4197,19 @@ class GameEngine(
             audio.hapticBoss()
         } else if (wasCrit) {
             hitStopTimer = 0.025f
+        }
+
+        if (playerClass == HeroClass.PHANTOM_STRIKER && (wasCrit || e.isMarked) && strikerDashResetGuard <= 0f) {
+            dashCooldown = 0f
+            strikerDashResetGuard = 0.40f
+            val decoy = strikerDecoys[strikerDecoyCursor]
+            strikerDecoyCursor = (strikerDecoyCursor + 1) % strikerDecoys.size
+            decoy.x = e.x; decoy.y = e.y; decoy.timer = 0.60f; decoy.active = true
+        }
+        if (playerClass == HeroClass.CRIMSON_REAPER) {
+            val wisp = soulWisps[soulWispCursor]
+            soulWispCursor = (soulWispCursor + 1) % soulWisps.size
+            wisp.x = e.x; wisp.y = e.y; wisp.life = 8.0f; wisp.active = true
         }
 
         audio.playShatter()
@@ -4117,8 +4282,7 @@ class GameEngine(
                 pickups.add(Pickup(e.x + cos(ca) * cr, e.y + sin(ca) * cr, isGold = true, value = 12, magnetized = true))
             }
         } else if (e.isElite) {
-            bossChests.add(BossChest(e.x, e.y))
-            if (!isDemoMode) upgrades.addVoidShards(3)
+            if (!isDemoMode) upgrades.addVoidShards(4)
         } else if (e.isBoss) {
             if (!isDemoMode) upgrades.addVoidShards(15)
             shakeIntensity = 18f
@@ -4479,6 +4643,105 @@ class GameEngine(
         for (i in 0 until count) {
             val a = (2f * PI.toFloat() / count) * i
             pickups.add(Pickup(playerX + cos(a) * 95f, playerY + sin(a) * 95f, isGold = true, value = 5))
+        }
+    }
+
+    private fun updateClassMechanics(dt: Float) {
+        // 1. Cyber Vanguard: Kinetic Parry & Ram (Dash reflects enemy bullets into cyan counter-shots)
+        if (playerClass == HeroClass.CYBER_VANGUARD && dashActiveTimer > 0f) {
+            for (i in enemyBullets.indices.reversed()) {
+                val b = enemyBullets[i]
+                val dx = b.x - playerX; val dy = b.y - playerY
+                if (dx * dx + dy * dy <= 76f * 76f) {
+                    enemyBullets.removeAt(i)
+                    projectiles.add(
+                        Projectile(
+                            x = b.x, y = b.y, vx = -b.vx * 1.8f, vy = -b.vy * 1.8f,
+                            damage = damage * 2.2f, radius = 9f, pierceLeft = 2, ricochetLeft = 1,
+                            isCrit = true, color = 0xFF06B6D4.toInt(), weaponTag = "صد حركي"
+                        )
+                    )
+                    vanguardKineticMeter = min(100f, vanguardKineticMeter + 25f)
+                    if (vanguardKineticMeter >= 100f) {
+                        vanguardKineticMeter = 0f
+                        addParticle(Particle(playerX, playerY, 0f, 0f, 260f, 0xFF06B6D4.toInt(), 0.35f, 0.35f, isRing = true))
+                        enemyBullets.clear()
+                    }
+                }
+            }
+        }
+        // 2. Phantom Striker: Exploding Mint Afterimage Decoys (0.6s fuse)
+        for (i in strikerDecoys.indices) {
+            val d = strikerDecoys[i]
+            if (d.active) {
+                d.timer -= dt
+                if (d.timer <= 0f) {
+                    d.active = false
+                    addParticle(Particle(d.x, d.y, 0f, 0f, 115f, 0xFF10B981.toInt(), 0.25f, 0.25f, isRing = true))
+                    for (kIdx in enemies.indices) {
+                        val e = enemies[kIdx]
+                        if (!e.isDead) {
+                            val edx = e.x - d.x; val edy = e.y - d.y
+                            if (edx * edx + edy * edy <= 115f * 115f) {
+                                damageEnemy(e, damage * 1.6f, true, 0f, 0f, "طيف الخداع")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // 3. Mech Artificer: Dash-through Overclock (+80% fire rate for 4.0s)
+        if (playerClass == HeroClass.MECH_ARTIFICER && dashActiveTimer > 0f) {
+            for (i in turrets.indices) {
+                val t = turrets[i]
+                val dx = t.x - playerX; val dy = t.y - playerY
+                if (dx * dx + dy * dy <= 95f * 95f) {
+                    mechOverclockTimer = 4.0f
+                    break
+                }
+            }
+        }
+        // 4. Chrono Weaver: 1.5s ring-buffer Time Echo Ghost firing 45% delayed echoes
+        if (playerClass == HeroClass.CHRONO_WEAVER) {
+            chronoTrailX[chronoTrailCursor] = playerX
+            chronoTrailY[chronoTrailCursor] = playerY
+            val oldestIdx = (chronoTrailCursor + 1) % chronoTrailX.size
+            chronoTrailCursor = oldestIdx
+            chronoEchoX = chronoTrailX[oldestIdx]
+            chronoEchoY = chronoTrailY[oldestIdx]
+            chronoEchoFireTimer -= dt
+            if (chronoEchoFireTimer <= 0f && enemies.isNotEmpty()) {
+                chronoEchoFireTimer = 0.55f
+                val target = findBestTarget(580f)
+                if (target != null) {
+                    val a = atan2(target.y - chronoEchoY, target.x - chronoEchoX)
+                    projectiles.add(
+                        Projectile(
+                            x = chronoEchoX, y = chronoEchoY,
+                            vx = cos(a) * projSpeed, vy = sin(a) * projSpeed,
+                            damage = damage * 0.45f, radius = 6.5f, pierceLeft = 1, ricochetLeft = 0,
+                            isCrit = false, color = 0xFFFEF08A.toInt(), weaponTag = "صدى الزمن"
+                        )
+                    )
+                }
+            }
+        }
+        // 5. Crimson Reaper: Soul Wisps pull & detonation on Dash
+        for (i in soulWisps.indices) {
+            val w = soulWisps[i]
+            if (w.active) {
+                w.life -= dt
+                if (w.life <= 0f) { w.active = false; continue }
+                if (playerClass == HeroClass.CRIMSON_REAPER && dashActiveTimer > 0f) {
+                    val dx = playerX - w.x; val dy = playerY - w.y
+                    if (dx * dx + dy * dy <= 280f * 280f) {
+                        w.active = false
+                        healPlayer(4f)
+                        reaperFrenzyTimer = 3.5f
+                        addParticle(Particle(w.x, w.y, 0f, 0f, 95f, 0xFFC084FC.toInt(), 0.25f, 0.25f, isRing = true))
+                    }
+                }
+            }
         }
     }
 

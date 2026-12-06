@@ -344,8 +344,72 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             if (e.x < cullL - pad || e.x > cullR + pad || e.y < cullT - pad || e.y > cullB + pad) continue
             if (e.isBoss) {
                 entityRenderer.drawBoss(canvas, e, timeSec)
-            } else {
+            } else if (e.type == EnemyType.TREASURE_DRONE) {
                 models.drawEnemy(canvas, e, timeSec)
+            } else {
+                // Draw pre-baked 20-Enemy distinct silhouette from SpriteCache (zero per-frame alloc)
+                val bmp = spriteCache.getEnemyBitmap(e.type)
+                val r = e.radius * 1.45f
+                val shakeX = if (e.hitShakeTimer > 0f) sin(timeSec * 120f) * 3.5f else 0f
+                val shakeY = if (e.hitShakeTimer > 0f) cos(timeSec * 140f) * 3.5f else 0f
+                canvas.save()
+                canvas.translate(e.x + shakeX, e.y + shakeY)
+                canvas.rotate(Math.toDegrees(e.angle.toDouble()).toFloat())
+                tempRect.set(-r, -r, r, r)
+                bitmapPaint.alpha = (e.cloakAlpha * 255).toInt().coerceIn(25, 255)
+                canvas.drawBitmap(bmp, null, tempRect, bitmapPaint)
+                bitmapPaint.alpha = 255
+                if (e.hitFlash > 0f) {
+                    fillPaint.color = 0xAAFFFFFF.toInt()
+                    canvas.drawCircle(0f, 0f, e.radius * 0.78f, fillPaint)
+                }
+                if (e.isMarked) {
+                    strokePaint.color = 0xFF10B981.toInt()
+                    strokePaint.strokeWidth = 2f
+                    canvas.drawCircle(0f, 0f, e.radius * 1.15f, strokePaint)
+                } else if (e.elemTag != 0) {
+                    strokePaint.color = if (e.elemTag == 1) 0xFF38BDF8.toInt() else if (e.elemTag == 2) 0xFFFACC15.toInt() else 0xFFA855F7.toInt()
+                    strokePaint.strokeWidth = 2f
+                    canvas.drawCircle(0f, 0f, e.radius * 1.12f, strokePaint)
+                }
+                canvas.restore()
+            }
+        }
+
+        // Class Mechanics Visuals (Chrono Time Echo, Reaper Soul Wisps, Striker Decoys, Mech Laser Fence)
+        if (engine.playerClass == HeroClass.CHRONO_WEAVER && (engine.chronoEchoX != 0f || engine.chronoEchoY != 0f)) {
+            entityRenderer.drawHeroClass(
+                canvas, HeroClass.CHRONO_WEAVER, engine.chronoEchoX, engine.chronoEchoY,
+                engine.playerAngle, 0.9f, 0.9f, 0f, 0.4f, false, timeSec, engine.upgrades.performanceMode, alpha = 115
+            )
+        }
+        for (i in engine.soulWisps.indices) {
+            val wisp = engine.soulWisps[i]
+            if (!wisp.active) continue
+            models.drawAdditiveBloom(canvas, wisp.x, wisp.y, 18f, 0xFFE879F9.toInt(), 185)
+            fillPaint.color = 0xFFC084FC.toInt()
+            canvas.drawCircle(wisp.x, wisp.y, 6.5f, fillPaint)
+            fillPaint.color = 0xFFF4FAFF.toInt()
+            canvas.drawCircle(wisp.x, wisp.y, 3f, fillPaint)
+        }
+        for (i in engine.strikerDecoys.indices) {
+            val dec = engine.strikerDecoys[i]
+            if (!dec.active) continue
+            models.drawAdditiveBloom(canvas, dec.x, dec.y, 34f, 0xFF10B981.toInt(), 165)
+            strokePaint.color = 0xFF10B981.toInt()
+            strokePaint.strokeWidth = 2.5f
+            canvas.drawCircle(dec.x, dec.y, 24f * (dec.timer / 0.6f), strokePaint)
+        }
+        if (engine.playerClass == HeroClass.MECH_ARTIFICER && engine.turrets.size >= 2) {
+            for (ti in 0 until engine.turrets.size - 1) {
+                val t1 = engine.turrets[ti]
+                val t2 = engine.turrets[ti + 1]
+                additiveLinePaint.color = 0xFF14B8A6.toInt()
+                additiveLinePaint.strokeWidth = 7f
+                canvas.drawLine(t1.x, t1.y, t2.x, t2.y, additiveLinePaint)
+                strokePaint.color = 0xFFF4FAFF.toInt()
+                strokePaint.strokeWidth = 2f
+                canvas.drawLine(t1.x, t1.y, t2.x, t2.y, strokePaint)
             }
         }
 

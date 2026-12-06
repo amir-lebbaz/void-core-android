@@ -29,6 +29,7 @@ enum class GameState {
     CHEST_ROULETTE,
     APEX_RELIC,
     PAUSED,
+    THREAT_SPOTLIGHT,
     VICTORY,
     GAME_OVER
 }
@@ -83,6 +84,8 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         private const val ACT_JOIN_DISCOVERED_ROOM = 44
         private const val ACT_PICK_APEX_RELIC = 45
         private const val ACT_TOGGLE_PERF_MODE = 46
+        private const val ACT_RESET_SEEN_ENEMIES = 47
+        private const val ACT_DISMISS_SPOTLIGHT = 48
     }
 
     private val audio = ProceduralAudio(context)
@@ -125,6 +128,9 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private var coopClientSkinIdx = 0
     private var victoryChapter: GameChapter = GameChapter.SECTOR_BREACH
     private var victoryBonusShards = 0
+    private var spotlightEnemyType: EnemyType? = null
+    private var spotlightEnemyId: Int = -1
+    private var spotlightGuardTimer: Float = 0f
     private val rouletteSpinLabels = arrayOf(
         "⚡ سرعة فائقة",
         "💥 ضرر حرج",
@@ -227,6 +233,16 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             engine.inputX = 0f
             engine.inputY = 0f
             state = GameState.VICTORY
+        }
+
+        engine.onNewThreatDetected = { type, eid ->
+            spotlightEnemyType = type
+            spotlightEnemyId = eid
+            spotlightGuardTimer = 0.40f
+            joyActive = false
+            engine.inputX = 0f
+            engine.inputY = 0f
+            state = GameState.THREAT_SPOTLIGHT
         }
 
         engine.onGameOver = { wave, kills, gold, unlocked ->
@@ -415,6 +431,9 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                     coop.sendHostState(engine, isPaused = true)
                 }
             }
+            GameState.THREAT_SPOTLIGHT -> {
+                if (spotlightGuardTimer > 0f) spotlightGuardTimer = max(0f, spotlightGuardTimer - dt)
+            }
             GameState.MENU, GameState.ARMORY, GameState.BESTIARY, GameState.ACHIEVEMENTS, GameState.COOP_LOBBY -> {
                 updateDemoAi(dt)
             }
@@ -465,6 +484,10 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             GameState.PAUSED -> {
                 renderer.renderHud(canvas, engine, w, safeTop, audio)
                 drawPauseModal(canvas, w, h)
+            }
+            GameState.THREAT_SPOTLIGHT -> {
+                renderer.renderHud(canvas, engine, w, safeTop, audio)
+                drawThreatSpotlightModal(canvas, w, h)
             }
             GameState.VICTORY -> drawVictoryModal(canvas, w, h)
             GameState.GAME_OVER -> drawGameOverModal(canvas, w, h)
@@ -1283,7 +1306,10 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             uiStroke.strokeWidth = 3.2f
             canvas.drawPath(panelPath, uiStroke)
 
-            renderer.drawShadowedText(canvas, opt.titleAr, w * 0.5f, cTop + 56f, 27f, opt.accentColor)
+            renderer.drawShadowedText(canvas, opt.titleAr, w * 0.5f, cTop + 56f, 26f, opt.accentColor)
+            opt.badgeTag?.let { tag ->
+                drawChamferedPill(canvas, cardLeft + 16f, cTop + 14f, 118f, 34f, tag, 0xFF0B0F1A.toInt(), opt.accentColor, 14f)
+            }
             renderer.drawShadowedText(canvas, opt.descAr, w * 0.5f, cTop + 104f, 20f, Color.WHITE)
             registerHitBox(cardLeft, cTop, cardLeft + cardW, cBot, ACT_PICK_APEX_RELIC, i)
         }
@@ -1361,7 +1387,51 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         val halfBtnW = (btnW - 12f) * 0.5f
         drawChamferedButton(canvas, btnL, top + 562f, halfBtnW, 66f, if (audio.isHapticsEnabled) "الاهتزاز: مفعل 📳" else "الاهتزاز: معطل 📴", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_TOGGLE_HAPTICS, textSize = 19f)
         drawChamferedButton(canvas, btnL + halfBtnW + 12f, top + 562f, halfBtnW, 66f, if (upgrades.performanceMode) "الأداء: سريع ⚡" else "الأداء: فائق ✨", 0xFF152238.toInt(), if (upgrades.performanceMode) 0xFF10B981.toInt() else 0xFFA855F7.toInt(), ACT_TOGGLE_PERF_MODE, textSize = 19f)
-        drawChamferedButton(canvas, btnL, top + 654f, btnW, 66f, "إنهاء الجولة", 0xFF7F1D1D.toInt(), 0xFFEF4444.toInt(), ACT_END_RUN, textSize = 23f)
+        drawChamferedButton(canvas, btnL, top + 642f, halfBtnW, 60f, "إعادة تعريف الأعداء", 0xFF152238.toInt(), 0xFFFACC15.toInt(), ACT_RESET_SEEN_ENEMIES, textSize = 16f, textColor = 0xFFFEF08A.toInt())
+        drawChamferedButton(canvas, btnL + halfBtnW + 12f, top + 642f, halfBtnW, 60f, "إنهاء الجولة", 0xFF7F1D1D.toInt(), 0xFFEF4444.toInt(), ACT_END_RUN, textSize = 20f)
+    }
+
+    private fun drawThreatSpotlightModal(canvas: Canvas, w: Float, h: Float) {
+        val type = spotlightEnemyType ?: return
+        uiFill.color = 0xB8050811.toInt()
+        canvas.drawRect(0f, 0f, w, h, uiFill)
+
+        // Highlight exact spotted enemy on screen with glowing Spotlight Ring
+        var targetEnemy: Enemy? = null
+        for (i in engine.enemies.indices) {
+            val cand = engine.enemies[i]
+            if (cand.id == spotlightEnemyId) { targetEnemy = cand; break }
+        }
+        if (targetEnemy != null) {
+            val sx = w * 0.5f + (targetEnemy.x - engine.camX) * engine.cameraZoom
+            val sy = h * 0.5f + (targetEnemy.y - engine.camY) * engine.cameraZoom
+            uiStroke.color = type.color
+            uiStroke.strokeWidth = 4.5f
+            canvas.drawCircle(sx, sy, targetEnemy.radius * 1.9f + sin(totalTimeSec * 8f) * 6f, uiStroke)
+        }
+
+        val cardW = min(620f, w - 56f)
+        val cardLeft = (w - cardW) * 0.5f
+        val top = h * 0.24f
+        renderer.buildChamferedRect(panelPath, cardLeft, top, cardLeft + cardW, top + 390f, 22f)
+        uiFill.color = 0xF20B1222.toInt()
+        canvas.drawPath(panelPath, uiFill)
+        uiStroke.color = type.color
+        uiStroke.strokeWidth = 3.5f
+        canvas.drawPath(panelPath, uiStroke)
+
+        renderer.drawShadowedText(canvas, "⚠️ تهديد جديد مرصود! • الفصل ${type.era}", w * 0.5f, top + 46f, 21f, 0xFFFACC15.toInt())
+        val bmp = renderer.spriteCache.getEnemyBitmap(type)
+        tempRect.set(w * 0.5f - 52f, top + 66f, w * 0.5f + 52f, top + 170f)
+        canvas.drawBitmap(bmp, null, tempRect, null)
+
+        renderer.drawShadowedText(canvas, type.nameAr, w * 0.5f, top + 212f, 30f, type.color)
+        renderer.drawShadowedText(canvas, "التهديد: ${type.threatAr}", w * 0.5f, top + 252f, 19f, 0xFFCBD5E1.toInt())
+        renderer.drawShadowedText(canvas, type.tipAr, w * 0.5f, top + 294f, 19f, Color.WHITE)
+
+        val readyTxt = if (spotlightGuardTimer > 0f) "استعد..." else "اضغط في أي مكان للمتابعة"
+        renderer.drawShadowedText(canvas, readyTxt, w * 0.5f, top + 354f, 18f, if (spotlightGuardTimer > 0f) 0xFF64748B.toInt() else 0xFF22D3EE.toInt())
+        registerHitBox(0f, 0f, w, h, ACT_DISMISS_SPOTLIGHT)
     }
 
     private fun drawGameOverModal(canvas: Canvas, w: Float, h: Float) {
@@ -1491,6 +1561,17 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             ACT_TOGGLE_PERF_MODE -> {
                 audio.hapticTick()
                 upgrades.togglePerformanceMode()
+            }
+            ACT_RESET_SEEN_ENEMIES -> {
+                audio.hapticTick()
+                upgrades.resetSeenEnemies()
+                engine.pushTicker("تمت إعادة تعيين شاشات تعريف الأعداء", 0xFFFACC15.toInt())
+            }
+            ACT_DISMISS_SPOTLIGHT -> {
+                if (spotlightGuardTimer <= 0f) {
+                    audio.hapticTick()
+                    state = GameState.PLAYING
+                }
             }
             ACT_PREV_CLASS -> {
                 val size = HeroClass.entries.size
