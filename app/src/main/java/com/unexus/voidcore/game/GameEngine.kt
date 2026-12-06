@@ -605,7 +605,22 @@ class GameEngine(
     // v7.1 Era, Escalation & Cinematic Boss Entrance
     var escalationCombatTime = 0f
     val combatMinutes: Int get() = (escalationCombatTime / 60f).toInt()
-    val currentEra: Int get() = (bossesSlainThisRun / 3 + 1).coerceIn(1, 5)
+    var currentChapter: GameChapter = GameChapter.SECTOR_BREACH
+    var currentDifficulty: DifficultyTier = DifficultyTier.STANDARD
+    val currentEra: Int
+        get() = if (currentChapter != GameChapter.ENDLESS) {
+            currentChapter.chapterNum.coerceIn(1, 5)
+        } else {
+            ((bossesSlainThisRun / 3) % 5) + 1
+        }
+    var activeCursedDeal: CursedDealType? = null
+    var dashDisabledByCurse = false
+    var healthDropsDisabledByCurse = false
+    var cursedGreedActive = false
+    var bloodFuryActive = false
+    private var playerCornerTimer = 0f
+    private var lastAnchorX = 0f
+    private var lastAnchorY = 0f
     var bossIntroTimer = 0f
     var bossIntroName = ""
     var bossIntroTitle = ""
@@ -684,6 +699,7 @@ class GameEngine(
     var onLevelUpNeeded: ((List<InRunUpgrade>) -> Unit)? = null
     var onBossChestOpened: ((List<InRunUpgrade>, Int, SpaceRelic?) -> Unit)? = null
     var onApexCoreOpened: ((List<ApexRelicOption>) -> Unit)? = null
+    var onChapterCleared: ((GameChapter, Int) -> Unit)? = null
     var onGameOver: ((wave: Int, kills: Int, gold: Int, newlyUnlocked: List<MysteryWeapon>) -> Unit)? = null
 
     private var pendingStartLevels = 0
@@ -696,6 +712,16 @@ class GameEngine(
     ) {
         playerClass = upgrades.selectedClass
         playerSkin = upgrades.selectedSkin
+        currentChapter = upgrades.selectedChapter
+        currentDifficulty = upgrades.selectedDifficulty
+        activeCursedDeal = null
+        dashDisabledByCurse = false
+        healthDropsDisabledByCurse = false
+        cursedGreedActive = false
+        bloodFuryActive = false
+        playerCornerTimer = 0f
+        lastAnchorX = 0f
+        lastAnchorY = 0f
         isDailyChallengeRun = dailyChallenge
         isBossRushRun = bossRush
         bossesSlainThisRun = 0
@@ -942,17 +968,19 @@ class GameEngine(
 
     fun canRerollDraft(): Boolean = freeRerollsLeft > 0 || upgrades.gold >= rerollGoldCost
 
-    fun computeXpToNext(lvl: Int): Int {
-        return (28.0 * Math.pow(1.42, lvl.coerceAtLeast(1).toDouble())).toInt()
+    fun computeXpToNext(lvl: Int): Int = when {
+        lvl <= 1 -> 14
+        lvl == 2 -> 24
+        lvl == 3 -> 36
+        else -> (36.0 * Math.pow(1.48, (lvl - 3).toDouble())).toInt()
     }
 
-    fun computeBossKillMilestone(index: Int): Int = when (index) {
-        0 -> 100
-        1 -> 300
-        2 -> 650
+    fun computeBossKillMilestone(index: Int): Int = when {
+        index in 0..2 -> currentChapter.bossTriggers[index]
         else -> {
+            val base = currentChapter.bossTriggers[2]
             val extraSteps = index - 2
-            650 + extraSteps * 450 + (extraSteps * (extraSteps - 1) / 2) * 150
+            base + extraSteps * 380 + (extraSteps * (extraSteps - 1) / 2) * 120
         }
     }
 
@@ -989,7 +1017,7 @@ class GameEngine(
             coopManager?.sendClientInput(inputX, inputY, true)
             return true
         }
-        if (dashCooldown > 0f || dashActiveTimer > 0f) return false
+        if (dashDisabledByCurse || dashCooldown > 0f || dashActiveTimer > 0f) return false
         dashCooldown = dashMaxCooldown
         dashActiveTimer = 0.18f
         invulnTimer = max(invulnTimer, 0.32f)
@@ -1679,6 +1707,10 @@ class GameEngine(
 
                     val choiceIds = if (header[35].isNotEmpty()) header[35].split("+") else emptyList()
                     coopP2PendingChoiceIds = choiceIds
+                    if (header.size >= 38) {
+                        currentChapter = GameChapter.entries.getOrElse(header[36].toIntOrNull() ?: 0) { GameChapter.SECTOR_BREACH }
+                        currentDifficulty = DifficultyTier.entries.getOrElse(header[37].toIntOrNull() ?: 0) { DifficultyTier.STANDARD }
+                    }
                     if (newModal != 0 && !coopP2Picked && (coopModalType != newModal)) {
                         coopModalType = newModal
                         onClientCoopModalNeeded?.invoke(newModal, choiceIds)
@@ -1911,6 +1943,11 @@ class GameEngine(
             }
             audio.notifyBossPhaseEnd()
             audio.notifyMenuOrRestState(true)
+            if (!isBossRushRun && currentChapter != GameChapter.ENDLESS && bossesSlainThisRun >= 3) {
+                val clearBonus = upgrades.recordChapterCleared(currentChapter, currentDifficulty)
+                onChapterCleared?.invoke(currentChapter, clearBonus)
+                return
+            }
         }
         val newEra = currentEra
         if (newEra > prevEra) {
@@ -2019,18 +2056,20 @@ class GameEngine(
             showBanner("درون الكنز!", "دمّره قبل هروبه!", 0xFFFACC15.toInt(), 2.5f)
         }
 
-        val spawnInterval = when {
+        val rawInterval = when {
             elapsedRunTime < 10f -> 1.45f
             else -> max(0.20f, 1.15f - wave * 0.055f - combatMinutes * 0.08f)
         }
+        val spawnInterval = max(0.14f, rawInterval / currentDifficulty.spawnRateMult)
+        val cap = currentDifficulty.enemyCap
 
         spawnTimer -= dt
         val activeNonBossCount = enemies.count { !it.isDead && !it.isBoss }
-        if (spawnTimer <= 0f && activeNonBossCount < 45) {
+        if (spawnTimer <= 0f && activeNonBossCount < cap) {
             spawnTimer = spawnInterval
             val packCount = if (elapsedRunTime < 10f) 1 else 1 + (wave / 4).coerceAtMost(3)
             for (i in 0 until packCount) {
-                if (enemies.count { !it.isDead && !it.isBoss } >= 45) break
+                if (enemies.count { !it.isDead && !it.isBoss } >= cap) break
                 spawnEnemy(pickEnemyTypeForWave())
             }
         }
@@ -2118,7 +2157,7 @@ class GameEngine(
             return
         }
         val isBossSpawn = type == EnemyType.MINI_BOSS || type == EnemyType.MEGA_BOSS
-        if (!isBossSpawn && enemies.count { !it.isDead && !it.isBoss } >= 45) {
+        if (!isBossSpawn && enemies.count { !it.isDead && !it.isBoss } >= currentDifficulty.enemyCap) {
             return
         }
         val angle = Random.nextFloat() * (2f * PI.toFloat())
@@ -2126,16 +2165,17 @@ class GameEngine(
         val ex = playerX + cos(angle) * dist
         val ey = playerY + sin(angle) * dist
 
-        // Sub-linear dynamic scaling + Minute-by-Minute Escalation (+12% per combat minute)
+        // Sub-linear dynamic scaling + Minute-by-Minute Escalation (+12% per combat minute) + Difficulty Tier
         val timeFactor = Math.pow((elapsedRunTime / 60f).toDouble(), 0.75).toFloat()
         val playerFactor = (level - 1) * 0.08f + activeWeapons.values.sum() * 0.03f
         val rushMult = if (isBossRushRun) (1.35f + bossesSlainThisRun * 0.25f) else 1f
         val minuteMult = 1f + combatMinutes * 0.12f
-        val hpScale = (1f + timeFactor * 0.45f + playerFactor * 0.35f) * upgrades.selectedDifficulty.enemyHpMult * rushMult * minuteMult
-        val speedScale = 1f + min(0.45f, timeFactor * 0.12f + (level - 1) * 0.01f)
+        val hpScale = (1f + timeFactor * 0.45f + playerFactor * 0.35f) * currentDifficulty.enemyHpMult * rushMult * minuteMult
+        val curseSpeedMult = if (cursedGreedActive) 1.30f else 1f
+        val speedScale = (1f + min(0.45f, timeFactor * 0.12f + (level - 1) * 0.01f)) * currentDifficulty.enemySpeedMult * curseSpeedMult
 
         val isNormalMob = allowElite && !isBossSpawn && type != EnemyType.TREASURE_DRONE
-        val eliteChance = 0.04f + upgrades.selectedDifficulty.eliteChanceBonus + min(0.14f, elapsedRunTime / 600f + level * 0.004f)
+        val eliteChance = 0.04f + currentDifficulty.eliteChanceBonus + min(0.14f, elapsedRunTime / 600f + level * 0.004f)
         val makeElite = isNormalMob && (elapsedRunTime >= 25f || kills >= 25) && Random.nextFloat() < eliteChance
 
         val bossExtra = if (forcedArchetype != null) 1.35f else 1f
@@ -2165,8 +2205,8 @@ class GameEngine(
             e.eliteMod = mods[Random.nextInt(mods.size)]
             if (e.eliteMod == "سريع") e.speed *= 1.32f
         }
-        if (isNormalMob && combatMinutes >= 3) {
-            val mutChance = min(0.45f, 0.14f + (combatMinutes - 3) * 0.06f)
+        if (isNormalMob && (combatMinutes >= 3 || currentDifficulty == DifficultyTier.UNMATCHED)) {
+            val mutChance = max(currentDifficulty.mutationChance, min(0.50f, 0.14f + (combatMinutes - 3).coerceAtLeast(0) * 0.06f))
             if (Random.nextFloat() < mutChance) {
                 e.mutationAura = 1 + Random.nextInt(3)
             }
@@ -2784,17 +2824,20 @@ class GameEngine(
         } else {
             "ترقية المهارة القصوى (مستوى ${ultimateLevel + 1}) وتقليص التبريد"
         }
-        val otherClasses = HeroClass.entries.filter { it != playerClass }
-        val altClass = otherClasses[Random.nextInt(otherClasses.size)]
-        val awakenOpt = if (!isClassAwakened) {
-            ApexRelicOption(ApexRelicType.AWAKEN_OR_RECLASS, "إيقاظ الفئة (+25% قوة)", "تعزيز دائم +25% ضرر وصحة وهالة إيقاظ ذهبية", "🌟", 0xFFF59E0B.toInt())
-        } else {
-            ApexRelicOption(ApexRelicType.AWAKEN_OR_RECLASS, "تحوّل إلى: ${altClass.nameAr}", "تبديل الفئة وأسلحتها مع الاحتفاظ بالمستوى والرتبة", "🔄", altClass.accentColor, switchToClass = altClass)
-        }
+        val deals = CursedDealType.entries
+        val deal = deals[Random.nextInt(deals.size)]
+        val cursedOpt = ApexRelicOption(
+            ApexRelicType.CURSED_DEAL,
+            "☠️ صفقة ملعونة: ${deal.titleAr}",
+            deal.descAr,
+            "☠️",
+            0xFFEF4444.toInt(),
+            cursedDeal = deal
+        )
         return listOf(
             ApexRelicOption(ApexRelicType.SUMMON_CLONE, "نسخة مساعدة (AI)", cloneDesc, "👥", 0xFF38BDF8.toInt()),
             ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, ultName, ultDesc, "⚡", 0xFFA855F7.toInt()),
-            awakenOpt
+            cursedOpt
         )
     }
 
@@ -2813,29 +2856,65 @@ class GameEngine(
                 ultimateCooldown = 0f
                 showBanner(opt.titleAr, "زر المهارة القصوى جاهز بالأسفل!", 0xFFA855F7.toInt(), 2.4f)
             }
-            ApexRelicType.AWAKEN_OR_RECLASS -> {
-                val targetCls = opt.switchToClass
-                if (targetCls != null) {
-                    playerClass = targetCls
-                    val totalWepLevels = activeWeapons.values.sum().coerceAtLeast(1)
-                    activeWeapons.clear()
-                    val firstWep = MysteryWeapon.entries.first { it.ownerClass == targetCls }
-                    activeWeapons[firstWep] = min(5, totalWepLevels)
-                    showBanner("تحوّل الفئة!", "أنت الآن: ${targetCls.nameAr}", targetCls.accentColor, 2.5f)
-                } else {
-                    isClassAwakened = true
-                    damage *= 1.25f
-                    maxHp *= 1.25f
-                    hp = maxHp
-                    moveSpeed *= 1.15f
-                    showBanner("إيقاظ الفئة!", "+25% قوة شاملة وهالة متوهجة!", 0xFFF59E0B.toInt(), 2.5f)
+            ApexRelicType.CURSED_DEAL -> {
+                val deal = opt.cursedDeal ?: CursedDealType.GLASS_CANNON
+                activeCursedDeal = deal
+                when (deal) {
+                    CursedDealType.GLASS_CANNON -> {
+                        damage *= 1.85f
+                        maxHp = max(25f, maxHp * 0.50f)
+                        hp = min(hp, maxHp)
+                    }
+                    CursedDealType.NO_RETREAT -> {
+                        fireRate *= 1.45f
+                        moveSpeed *= 1.45f
+                        dashDisabledByCurse = true
+                    }
+                    CursedDealType.GREED_PACT -> {
+                        cursedGreedActive = true
+                        xpMult *= 2.0f
+                    }
+                    CursedDealType.BLOOD_FURY -> {
+                        bloodFuryActive = true
+                        healthDropsDisabledByCurse = true
+                    }
                 }
+                showBanner(deal.titleAr, deal.descAr, 0xFFEF4444.toInt(), 2.6f)
             }
         }
         audio.playLevelUp()
     }
 
+    fun computeInterceptPoint(
+        targetX: Float, targetY: Float,
+        targetVx: Float, targetVy: Float,
+        leadSec: Float = 0.45f
+    ): Long {
+        val px = targetX + targetVx * leadSec
+        val py = targetY + targetVy * leadSec
+        val ix = px.toInt()
+        val iy = py.toInt()
+        return (ix.toLong() shl 32) or (iy.toLong() and 0xFFFFFFFFL)
+    }
+
     private fun updateEnemies(dt: Float) {
+        // Boss Anti-Cheese corner/camping detection
+        if (isBossPhaseActive) {
+            if (hypot(playerX - lastAnchorX, playerY - lastAnchorY) < 130f) {
+                playerCornerTimer += dt
+            } else {
+                playerCornerTimer = 0f
+                lastAnchorX = playerX; lastAnchorY = playerY
+            }
+        } else {
+            playerCornerTimer = 0f
+            lastAnchorX = playerX; lastAnchorY = playerY
+        }
+
+        val cadenceMult = currentDifficulty.attackCadenceMult
+        val dmgMult = currentDifficulty.enemyDmgMult
+        val isNightmarePlus = currentDifficulty.ordinal >= DifficultyTier.NIGHTMARE.ordinal
+
         for (i in enemies.indices) {
             val e = enemies[i]
             if (e.isDead) continue
@@ -2849,18 +2928,60 @@ class GameEngine(
             }
             e.animPhase += dt * (if (e.slowTimer > 0f) 5f else 9f)
 
-            val (tx, ty) = if (e.isBoss && isCoopActive && !p2Downed && (p1Downed || ((e.actionState + (elapsedRunTime / 4f).toInt()) % 2 == 1))) {
+            val (rawTx, rawTy) = if (e.isBoss && isCoopActive && !p2Downed && (p1Downed || ((e.actionState + (elapsedRunTime / 4f).toInt()) % 2 == 1))) {
                 p2X to p2Y
             } else {
                 nearestAlivePlayerTo(e.x, e.y)
             }
-            val dx = tx - e.x
-            val dy = ty - e.y
-            val dist = max(0.01f, hypot(dx, dy))
-            val dirX = dx / dist
-            val dirY = dy / dist
+            // Predictive Interception (lead = 0.45f) for fast chasers & elites
+            val isInterceptor = !e.isBoss && (e.isElite || e.type == EnemyType.SWARMER || e.type == EnemyType.VOLATILE_RUNNER || e.type == EnemyType.ABYSSAL_VANGUARD || e.type == EnemyType.OBLIVION_REAVER)
+            val tx: Float
+            val ty: Float
+            if (isInterceptor) {
+                val targetIsP2 = isCoopActive && rawTx == p2X && rawTy == p2Y
+                val tvx = if (targetIsP2) p2Vx else playerVx
+                val tvy = if (targetIsP2) p2Vy else playerVy
+                tx = rawTx + tvx * 0.45f
+                ty = rawTy + tvy * 0.45f
+            } else {
+                tx = rawTx
+                ty = rawTy
+            }
+
+            val rawDx = tx - e.x
+            val rawDy = ty - e.y
+            val dist = max(0.01f, hypot(rawDx, rawDy))
+            val baseDirX = rawDx / dist
+            val baseDirY = rawDy / dist
+
+            // Encirclement & Role-Based Steering (zero allocations)
+            var steerAngle = 0f
+            if (!e.isBoss && e.type != EnemyType.BRUTE && e.type != EnemyType.SHIELD_LANCER) {
+                if (dist in 110f..440f) {
+                    steerAngle = ((e.id % 8) - 3.5f) * 0.24f
+                    if (isNightmarePlus && (e.type == EnemyType.LASER_SNIPER || e.type == EnemyType.SPITTER || e.type == EnemyType.STRIKER_DRONE)) {
+                        steerAngle = if ((e.id % 2) == 0) 1.047f else -1.047f // ±60° pincer flank
+                    }
+                }
+            }
+            val cosS = cos(steerAngle)
+            val sinS = sin(steerAngle)
+            val dirX = baseDirX * cosS - baseDirY * sinS
+            val dirY = baseDirX * sinS + baseDirY * cosS
+            val dx = rawDx
+            val dy = rawDy
             val freezeFactor = if (chronoFreezeTimer > 0f) 0.15f else 1f
             val effSpeed = e.speed * (if (e.slowTimer > 0f) 0.65f else 1f) * freezeFactor
+            val dtCadence = dt * cadenceMult
+
+            // Boss Anti-Cheese: punish corner camping / endless circling
+            if (e.isBoss && playerCornerTimer >= 2.6f && e.bossAoeTimer <= 0f) {
+                playerCornerTimer = 0f
+                e.bossAoeX = playerX
+                e.bossAoeY = playerY
+                e.bossAoeRadius = 155f
+                e.bossAoeTimer = 1.0f // 1.0s red telegraph
+            }
 
             when (e.type) {
                 EnemyType.TREASURE_DRONE -> {
@@ -3628,11 +3749,11 @@ class GameEngine(
             }
 
             if (e.type != EnemyType.TREASURE_DRONE && !p1Downed && hypot(playerX - e.x, playerY - e.y) < playerRadius + e.radius * 0.85f) {
-                val dmg = (if (e.isBoss) 32f else 18f) * (1f + combatMinutes * 0.12f)
+                val dmg = (if (e.isBoss) 32f else 18f) * (1f + combatMinutes * 0.12f) * dmgMult
                 damagePlayer(dmg + wave * 1.1f)
             }
             if (isCoopActive && isCoopHost && !p2Downed && e.type != EnemyType.TREASURE_DRONE && hypot(p2X - e.x, p2Y - e.y) < playerRadius + e.radius * 0.85f) {
-                val dmg = (if (e.isBoss) 24f else 14f) * (1f + combatMinutes * 0.12f)
+                val dmg = (if (e.isBoss) 24f else 14f) * (1f + combatMinutes * 0.12f) * dmgMult
                 damageCoopP2(dmg + wave * 0.9f)
             }
         }
@@ -3801,9 +3922,10 @@ class GameEngine(
     ) {
         if (e.isDead) return
         val loreBonus = upgrades.getLoreDamageMultiplier(e.type, e.bossArchetype)
-        val finalDmg = amount * loreBonus
+        val furyMult = if (bloodFuryActive && hp < maxHp * 0.40f) 2.0f else 1.0f
+        val finalDmg = amount * loreBonus * furyMult
         e.hp -= finalDmg
-        e.hitFlash = 0.06f
+        e.hitFlash = 0.05f // 50ms crisp hit-flash
         if (frostSlow) e.slowTimer = 2.0f
         weaponDamageMap[weaponTag] = (weaponDamageMap[weaponTag] ?: 0f) + finalDmg
 
@@ -3987,7 +4109,7 @@ class GameEngine(
     }
 
     private fun healPlayer(amount: Float) {
-        if (amount <= 0f || hp >= maxHp) return
+        if (healthDropsDisabledByCurse || amount <= 0f || hp >= maxHp) return
         hp = min(maxHp, hp + amount)
     }
 
@@ -4085,7 +4207,7 @@ class GameEngine(
                         coopModalType = 2
                         coopP1Picked = false
                         coopP2Picked = false
-                        coopP2PendingChoiceIds = listOf("SUMMON_CLONE", "CLASS_ULTIMATE", "AWAKEN_OR_RECLASS")
+                        coopP2PendingChoiceIds = listOf("SUMMON_CLONE", "CLASS_ULTIMATE", "CURSED_DEAL")
                     }
                     onApexCoreOpened?.invoke(buildApexRelicOptions())
                 }

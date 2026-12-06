@@ -197,6 +197,20 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
                     stroke.color = 0xFFF43F5E.toInt()
                     canvas.drawCircle(0f, 0f, 19f, stroke)
                 }
+                ShipSkin.UNMATCHED_TITAN -> {
+                    drawAdditiveBloom(canvas, 0f, 0f, 64f, 0xFFFACC15.toInt(), 145)
+                    pathA.reset()
+                    for (k in 0 until 8) {
+                        val a = k * (PI.toFloat() / 4f) - timeSec * 1.8f
+                        val rad = if (k % 2 == 0) 30f else 20f
+                        val px = cos(a) * rad; val py = sin(a) * rad
+                        if (k == 0) pathA.moveTo(px, py) else pathA.lineTo(px, py)
+                    }
+                    pathA.close()
+                    canvas.drawPath(pathA, stroke)
+                    stroke.color = 0xFFEF4444.toInt()
+                    canvas.drawCircle(0f, 0f, 22f, stroke)
+                }
             }
         }
 

@@ -48,21 +48,21 @@ jobs:
 
       - name: Rename APK output
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v7.3.apk
-          ls -lh VOID-CORE-v7.3.apk
+          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v7.4.apk
+          ls -lh VOID-CORE-v7.4.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VOID-CORE-v7.3
-          path: VOID-CORE-v7.3.apk
+          name: VOID-CORE-v7.4
+          path: VOID-CORE-v7.4.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v7.3-${{ github.run_number }}
-          name: VOID CORE v7.3 (Build #${{ github.run_number }})
+          tag_name: v7.4-${{ github.run_number }}
+          name: VOID CORE v7.4 (Build #${{ github.run_number }})
           body: |
-            Automated native Android APK build for **VOID CORE v7.3** (`com.unexus.voidcore`) — Authoritative-Host Full-Mirror Local Wi-Fi Co-op Overhaul: Client Class/Skin Lobby Selection, Dual-Target Enemy & Boss Aggro, Shared XP & Independent Synchronized Level-Ups, Full World Snapshot Sync, Client HUD & Live Teammate Build Card.
-            Download `VOID-CORE-v7.3.apk` and install directly on any Android 7.0+ device.
-          files: VOID-CORE-v7.3.apk
+            Automated native Android APK build for **VOID CORE v7.4** (`com.unexus.voidcore`) — 5 Winnable Chapters + Endless Mode, 5-Tier Difficulty up to UNMATCHED (3x HP/DMG, 4x Shards & Prestige Skin), Smart Tactical Enemy AI & Boss Anti-Cheese, Cursed Deals, Combat Bounties, and Rebalanced Economy & Visual Clarity.
+            Download `VOID-CORE-v7.4.apk` and install directly on any Android 7.0+ device.
+          files: VOID-CORE-v7.4.apk

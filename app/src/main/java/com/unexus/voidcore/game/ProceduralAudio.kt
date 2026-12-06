@@ -469,11 +469,15 @@ class ProceduralAudio(context: Context) {
         safePlay(sfxCoin, 0.70f, 2, pitch)
     }
 
+    private var xpStreakPitch = 0.95f
+
     fun playXp() {
         val now = System.currentTimeMillis()
-        if (now - lastXpTimeMs < 50L) return
+        val delta = now - lastXpTimeMs
+        if (delta < 50L) return
+        xpStreakPitch = if (delta < 450L) (xpStreakPitch + 0.06f).coerceAtMost(1.65f) else 0.95f
         lastXpTimeMs = now
-        safePlay(sfxXp, 0.36f, 1, 0.95f + Random.nextFloat() * 0.15f)
+        safePlay(sfxXp, 0.36f, 1, xpStreakPitch)
     }
 
     fun playLevelUp() {

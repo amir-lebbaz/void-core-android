@@ -29,6 +29,7 @@ enum class GameState {
     CHEST_ROULETTE,
     APEX_RELIC,
     PAUSED,
+    VICTORY,
     GAME_OVER
 }
 
@@ -74,24 +75,11 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         private const val ACT_REPLAY_RUN = 31
         private const val ACT_SET_CODEX_TAB = 32
         private const val ACT_UNLOCK_LORE = 33
-        private const val ACT_DECRYPT_RESTART = 34
-        private const val ACT_BUY_HERO_SHARDS = 35
-        private const val ACT_JOIN_DISCOVERED_ROOM = 36
-        private const val ACT_UPGRADE_DECRYPT = 37
-        private const val ACT_PICK_APEX_RELIC = 38
         private const val ACT_COOP_CYCLE_CLASS = 39
         private const val ACT_COOP_CYCLE_SKIN = 40
+        private const val ACT_CYCLE_CHAPTER = 41
+        private const val ACT_CLAIM_BOUNTY = 42
     }
-
-    private enum class DecryptOrbKind { SHARD, GLITCH, JACKPOT, SHIELD, MAGNET, SLOW }
-
-    private class DecryptOrb(
-        var x: Float,
-        var y: Float,
-        var speed: Float,
-        val kind: DecryptOrbKind,
-        val radius: Float = if (kind == DecryptOrbKind.GLITCH) 21f else if (kind == DecryptOrbKind.JACKPOT) 16f else 18f
-    )
 
     private val audio = ProceduralAudio(context)
     private val upgrades = UpgradeSystem(context)
@@ -131,6 +119,8 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private var apexRelicOptions: List<ApexRelicOption> = emptyList()
     private var coopClientClassIdx = 0
     private var coopClientSkinIdx = 0
+    private var victoryChapter: GameChapter = GameChapter.SECTOR_BREACH
+    private var victoryBonusShards = 0
     private val rouletteSpinLabels = arrayOf(
         "⚡ سرعة فائقة",
         "💥 ضرر حرج",
@@ -147,22 +137,6 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
     // Scrollable modal state (Armory, Bestiary, Achievements)
     private var codexTab = 0
-    private var decryptPlayerX = 0.5f // normalized 0.08..0.92
-    private var decryptScore = 0
-    private var decryptCombo = 1
-    private var decryptLives = 3
-    private var decryptShardsEarned = 0
-    private var decryptGameOver = false
-    private var decryptSpawnTimer = 0.5f
-    private var decryptElapsed = 0f
-    private var decryptFeverTimer = 0f
-    private var decryptShieldActive = false
-    private var decryptMagnetTimer = 0f
-    private var decryptSlowTimer = 0f
-    private var decryptFirewallTimer = 0f
-    private var decryptBannerText: String? = null
-    private var decryptBannerTimer = 0f
-    private val decryptOrbs = ArrayList<DecryptOrb>(36)
     private var armoryTab = 0 // 0=Upgrades, 1=Weapons, 2=Relics, 3=Skins
     private var modalScrollY = 0f
     private var modalMaxScroll = 0f
@@ -236,10 +210,19 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 apexRelicOptions = listOf(
                     ApexRelicOption(ApexRelicType.SUMMON_CLONE, "تعزيز القوة (+25%)", "رفع ضرر الشريك +25%", "👥", 0xFF38BDF8.toInt()),
                     ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, "مهارة الألتيمت", "فتح/ترقية زر المهارة القصوى", "⚡", 0xFFA855F7.toInt()),
-                    ApexRelicOption(ApexRelicType.AWAKEN_OR_RECLASS, "إيقاظ الفئة (+25%)", "تعزيز +25% ضرر وصحة", "🌟", 0xFFF59E0B.toInt())
+                    ApexRelicOption(ApexRelicType.CURSED_DEAL, "☠️ صفقة ملعونة", "قوة هائلة مقابل ثمن خطير", "☠️", 0xFFEF4444.toInt(), cursedDeal = CursedDealType.GLASS_CANNON)
                 )
                 state = GameState.APEX_RELIC
             }
+        }
+
+        engine.onChapterCleared = { ch, bonus ->
+            victoryChapter = ch
+            victoryBonusShards = bonus
+            joyActive = false
+            engine.inputX = 0f
+            engine.inputY = 0f
+            state = GameState.VICTORY
         }
 
         engine.onGameOver = { wave, kills, gold, unlocked ->
@@ -320,157 +303,6 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         audio.suppressSfx = false
     }
 
-    private fun resetDecryptMiniGame() {
-        decryptPlayerX = 0.5f
-        decryptScore = 0
-        decryptCombo = 1
-        decryptLives = 3
-        decryptShardsEarned = 0
-        decryptGameOver = false
-        decryptSpawnTimer = 0.35f
-        decryptElapsed = 0f
-        decryptFeverTimer = 0f
-        decryptShieldActive = false
-        decryptMagnetTimer = 0f
-        decryptSlowTimer = 0f
-        decryptFirewallTimer = 0f
-        decryptBannerText = null
-        decryptBannerTimer = 0f
-        decryptOrbs.clear()
-    }
-
-    private fun updateDecryptMiniGame(dt: Float) {
-        val w = width.toFloat().coerceAtLeast(360f)
-        val h = height.toFloat().coerceAtLeast(640f)
-        val arenaTop = safeTop + 165f
-        val arenaBottom = h - 124f
-        val playerY = arenaBottom - 40f
-        val collectorHalfW = 38f + upgrades.decryptWidthLevel * 9f
-        val playerPx = (decryptPlayerX * w).coerceIn(48f, w - 48f)
-
-        decryptElapsed += dt
-        if (decryptFeverTimer > 0f) decryptFeverTimer -= dt
-        if (decryptMagnetTimer > 0f) decryptMagnetTimer -= dt
-        if (decryptSlowTimer > 0f) decryptSlowTimer -= dt
-        if (decryptBannerTimer > 0f) decryptBannerTimer -= dt
-
-        // 4. Glitch Boss Wave ("Firewall Surge") every 30s
-        decryptFirewallTimer += dt
-        if (decryptFirewallTimer >= 30f) {
-            decryptFirewallTimer = 0f
-            decryptBannerText = "🔥 موجة جدار الحماية! اعبر الفجوة الآمنة (+25 🔮)"
-            decryptBannerTimer = 2.6f
-            val gapCol = kotlin.random.Random.nextInt(1, 6)
-            val cols = 7
-            val colW = (w - 80f) / cols
-            for (c in 0 until cols) {
-                if (c == gapCol) continue
-                decryptOrbs.add(DecryptOrb(40f + c * colW + colW * 0.5f, arenaTop + 14f, 250f + decryptElapsed * 3f, DecryptOrbKind.GLITCH))
-            }
-            decryptShardsEarned += 25
-        }
-
-        decryptSpawnTimer -= dt
-        if (decryptSpawnTimer <= 0f) {
-            val feverBoost = if (decryptFeverTimer > 0f) 0.50f else 1f
-            val interval = max(0.18f, (0.68f - decryptElapsed * 0.007f) * feverBoost)
-            decryptSpawnTimer = interval
-
-            val roll = kotlin.random.Random.nextFloat()
-            val kind = when {
-                decryptFeverTimer <= 0f && roll < (0.27f + min(0.18f, decryptElapsed * 0.003f)) -> DecryptOrbKind.GLITCH
-                roll < 0.31f -> DecryptOrbKind.JACKPOT
-                roll < 0.335f -> DecryptOrbKind.SHIELD
-                roll < 0.36f -> DecryptOrbKind.MAGNET
-                roll < 0.385f -> DecryptOrbKind.SLOW
-                else -> DecryptOrbKind.SHARD
-            }
-            val baseSpd = (235f + decryptElapsed * 6.0f)
-            val spd = when (kind) {
-                DecryptOrbKind.JACKPOT -> baseSpd * 1.45f
-                DecryptOrbKind.GLITCH -> baseSpd * 1.10f
-                else -> baseSpd
-            }
-            val ox = 44f + kotlin.random.Random.nextFloat() * (w - 88f)
-            decryptOrbs.add(DecryptOrb(ox, arenaTop + 14f, spd, kind))
-        }
-
-        val slowMult = if (decryptSlowTimer > 0f) 0.48f else 1.0f
-        val magnetRange = (if (decryptMagnetTimer > 0f) 240f else 0f) + upgrades.decryptMagnetLevel * 28f
-
-        for (i in decryptOrbs.indices.reversed()) {
-            val orb = decryptOrbs[i]
-            orb.y += orb.speed * slowMult * dt
-            if (magnetRange > 0f && orb.kind != DecryptOrbKind.GLITCH) {
-                val dx = playerPx - orb.x
-                val dy = playerY - orb.y
-                val d = hypot(dx, dy)
-                if (d in 1f..magnetRange) {
-                    orb.x += (dx / d) * 340f * dt
-                }
-            }
-            if (kotlin.math.abs(orb.x - playerPx) <= collectorHalfW + orb.radius * 0.7f &&
-                kotlin.math.abs(orb.y - playerY) <= 18f + orb.radius
-            ) {
-                decryptOrbs.removeAt(i)
-                when (orb.kind) {
-                    DecryptOrbKind.GLITCH -> {
-                        if (decryptShieldActive) {
-                            decryptShieldActive = false
-                            audio.playHit()
-                        } else {
-                            decryptLives--
-                            decryptCombo = 1
-                            decryptFeverTimer = 0f
-                            audio.playHurt()
-                            if (decryptLives <= 0) {
-                                decryptGameOver = true
-                                upgrades.recordDecryptScore(decryptScore, decryptShardsEarned)
-                            }
-                        }
-                    }
-                    DecryptOrbKind.SHIELD -> {
-                        decryptShieldActive = true
-                        audio.playUnlock()
-                    }
-                    DecryptOrbKind.MAGNET -> {
-                        decryptMagnetTimer = 6.0f
-                        audio.playUnlock()
-                    }
-                    DecryptOrbKind.SLOW -> {
-                        decryptSlowTimer = 4.0f
-                        audio.playUnlock()
-                    }
-                    DecryptOrbKind.JACKPOT -> {
-                        val mult = if (decryptFeverTimer > 0f) 2 else 1
-                        decryptScore += 120 * decryptCombo
-                        decryptShardsEarned += 15 * mult
-                        audio.playChest()
-                    }
-                    DecryptOrbKind.SHARD -> {
-                        decryptScore += 10 * decryptCombo
-                        decryptCombo = (decryptCombo + 1).coerceAtMost(15)
-                        if (decryptCombo == 10 && decryptFeverTimer <= 0f) {
-                            decryptFeverTimer = 6.0f
-                            decryptBannerText = "⚡ وضع الحمى الذهبي (2x شظايا)!"
-                            decryptBannerTimer = 2.5f
-                            audio.playLevelUp()
-                        }
-                        val mult = if (decryptFeverTimer > 0f) 2 else 1
-                        val shardGain = (if (decryptCombo >= 5) 2 else 1) * mult
-                        decryptShardsEarned += shardGain
-                        audio.playCoin()
-                    }
-                }
-                continue
-            }
-            if (orb.y > arenaBottom + 20f) {
-                if (orb.kind == DecryptOrbKind.SHARD) decryptCombo = 1
-                decryptOrbs.removeAt(i)
-            }
-        }
-    }
-
     private fun registerHitBox(left: Float, top: Float, right: Float, bottom: Float, actionId: Int, argIndex: Int = 0) {
         if (activeHitBoxCount >= hitBoxPool.size) return
         val slot = hitBoxPool[activeHitBoxCount++]
@@ -543,7 +375,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 state = GameState.PLAYING
                 true
             }
-            GameState.ARMORY, GameState.BESTIARY, GameState.ACHIEVEMENTS, GameState.GAME_OVER, GameState.COOP_LOBBY -> {
+            GameState.ARMORY, GameState.BESTIARY, GameState.ACHIEVEMENTS, GameState.GAME_OVER, GameState.VICTORY, GameState.COOP_LOBBY -> {
                 coop.stop()
                 audio.notifyMenuOrRestState(true)
                 state = GameState.MENU
@@ -580,9 +412,6 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             }
             GameState.MENU, GameState.ARMORY, GameState.BESTIARY, GameState.ACHIEVEMENTS, GameState.COOP_LOBBY -> {
                 updateDemoAi(dt)
-                if (state == GameState.BESTIARY && codexTab == 1 && !decryptGameOver) {
-                    updateDecryptMiniGame(dt)
-                }
             }
             else -> {}
         }
@@ -632,6 +461,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 renderer.renderHud(canvas, engine, w, safeTop, audio)
                 drawPauseModal(canvas, w, h)
             }
+            GameState.VICTORY -> drawVictoryModal(canvas, w, h)
             GameState.GAME_OVER -> drawGameOverModal(canvas, w, h)
         }
     }
@@ -749,11 +579,11 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         drawChamferedButton(canvas, btnLeft + halfW + 14f, h * 0.60f, halfW, 76f, "ابدأ القتال", 0xFF06B6D4.toInt(), Color.WHITE, ACT_START_RUN, textSize = 28f, textColor = 0xFF050811.toInt())
         drawChamferedButton(canvas, btnLeft, h * 0.60f, halfW, 76f, "👑 تحدي الزعماء (${upgrades.bestBossRushKills})", 0xFF3B0764.toInt(), 0xFFF59E0B.toInt(), ACT_START_BOSS_RUSH, textSize = 20f, textColor = 0xFFFEF08A.toInt())
 
-        // Difficulty + Daily Challenge Row
+        // Difficulty + Chapter Row
         val diff = upgrades.selectedDifficulty
-        drawChamferedButton(canvas, btnLeft + halfW + 14f, h * 0.695f, halfW, 60f, "الصعوبة: ${diff.nameAr}", 0xDD0F172A.toInt(), diff.color, ACT_CYCLE_DIFF, textSize = 19f, textColor = diff.color)
-        val dailyLabel = if (upgrades.isDailyCompleted()) "✓ تحدي اليوم" else "تحدي اليوم (+500🪙)"
-        drawChamferedButton(canvas, btnLeft, h * 0.695f, halfW, 60f, dailyLabel, 0xDD0F172A.toInt(), 0xFFF59E0B.toInt(), ACT_START_DAILY, textSize = 18f, textColor = 0xFFF59E0B.toInt())
+        val ch = upgrades.selectedChapter
+        drawChamferedButton(canvas, btnLeft + halfW + 14f, h * 0.695f, halfW, 60f, "الصعوبة: ${diff.nameAr}", 0xDD0F172A.toInt(), diff.color, ACT_CYCLE_DIFF, textSize = 18f, textColor = diff.color)
+        drawChamferedButton(canvas, btnLeft, h * 0.695f, halfW, 60f, ch.nameAr, 0xDD0F172A.toInt(), ch.gridColor, ACT_CYCLE_CHAPTER, textSize = 18f, textColor = ch.gridColor)
 
         // Armory & Relics + Co-op Row
         drawChamferedButton(canvas, btnLeft + halfW + 14f, h * 0.775f, halfW, 62f, "المتجر والآثار", 0xDD0F172A.toInt(), 0xFFF59E0B.toInt(), ACT_OPEN_ARMORY, textSize = 21f, textColor = 0xFFF59E0B.toInt())
@@ -910,8 +740,8 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
                     val lvl = upgrades.getArmoryLevel(up)
                     val isMax = lvl >= up.maxLevel
-                    val reqBoss = up.requiredBossForLevel(lvl + 1)
-                    val bossLocked = !isMax && upgrades.highestBossDefeated < reqBoss
+                    val reqChapter = up.requiredChapterForLevel(lvl + 1)
+                    val bossLocked = !isMax && upgrades.highestChapterCleared < reqChapter
                     val cost = up.costForNext(lvl)
                     val canAfford = !isMax && !bossLocked && upgrades.voidShards >= cost
 
@@ -939,7 +769,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
                     val btnLabel = when {
                         isMax -> "مكتمل"
-                        bossLocked -> "🔒 زعيم $reqBoss"
+                        bossLocked -> "🔒 فصل $reqChapter"
                         else -> "🔮 $cost"
                     }
                     val btnBg = when {
@@ -1019,14 +849,14 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             if (codexTab == 0) 0xFF050811.toInt() else Color.WHITE
         )
         drawChamferedButton(
-            canvas, 24f, tabY, tabW, 52f, "🎮 VOID DECRYPT (شظايا)",
+            canvas, 24f, tabY, tabW, 52f, "🎯 مهام الصيد (Bounties)",
             if (codexTab == 1) 0xFF06B6D4.toInt() else 0xDD0F172A.toInt(),
             0xFF06B6D4.toInt(), ACT_SET_CODEX_TAB, 1, 18f,
             if (codexTab == 1) 0xFF050811.toInt() else Color.WHITE
         )
 
         if (codexTab == 1) {
-            drawDecryptMiniGame(canvas, w, h, tabY + 72f)
+            drawCombatBounties(canvas, w, h, tabY + 72f)
             return
         }
 
@@ -1114,82 +944,100 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         canvas.restore()
     }
 
-    private fun drawDecryptMiniGame(canvas: Canvas, w: Float, h: Float, topY: Float) {
-        val arenaBottom = h - 124f
-        val isFever = decryptFeverTimer > 0f
-        renderer.buildChamferedRect(panelPath, 24f, topY, w - 24f, arenaBottom, 18f)
-        uiFill.color = if (isFever) 0xEE1A1205.toInt() else 0xEE070C18.toInt()
+    private fun drawCombatBounties(canvas: Canvas, w: Float, h: Float, topY: Float) {
+        val listBottom = h - 24f
+        canvas.save()
+        canvas.clipRect(0f, topY, w, listBottom)
+
+        val bounties = CombatBounty.entries
+        val cardH = 136f
+        val gap = 16f
+        val totalH = bounties.size * (cardH + gap) + 40f
+        val viewH = (listBottom - topY).coerceAtLeast(100f)
+        modalMaxScroll = max(0f, totalH - viewH)
+        modalScrollY = modalScrollY.coerceIn(0f, modalMaxScroll)
+
+        for (i in bounties.indices) {
+            val b = bounties[i]
+            val cy = topY + 8f + i * (cardH + gap) - modalScrollY
+            if (cy + cardH < topY || cy > listBottom) continue
+
+            val prog = upgrades.getBountyProgress(b).coerceAtMost(b.target)
+            val claimed = upgrades.isBountyClaimed(b)
+            val ready = !claimed && prog >= b.target
+            val borderCol = if (claimed) 0xFF10B981.toInt() else if (ready) 0xFFFACC15.toInt() else 0xFF06B6D4.toInt()
+
+            renderer.buildChamferedRect(panelPath, 24f, cy, w - 24f, cy + cardH, 16f)
+            uiFill.color = 0xEE0F172A.toInt()
+            canvas.drawPath(panelPath, uiFill)
+            uiStroke.color = borderCol
+            uiStroke.strokeWidth = if (ready) 3f else 2f
+            canvas.drawPath(panelPath, uiStroke)
+
+            renderer.drawShadowedText(canvas, b.titleAr, w - 44f, cy + 38f, 22f, Color.WHITE, Paint.Align.RIGHT)
+            val rewardTxt = if (b.unlockLoreKey != null) "+${b.rewardShards} 🔮 + فتح ملف الأرشيف" else "+${b.rewardShards} 🔮"
+            renderer.drawShadowedText(canvas, rewardTxt, w - 44f, cy + 72f, 17f, 0xFFA855F7.toInt(), Paint.Align.RIGHT)
+
+            val barL = 190f
+            val barR = w - 44f
+            val barY = cy + 94f
+            val frac = (prog.toFloat() / b.target.toFloat()).coerceIn(0f, 1f)
+            uiFill.color = 0xFF1E293B.toInt()
+            tempRect.set(barL, barY, barR, barY + 22f)
+            canvas.drawRoundRect(tempRect, 8f, 8f, uiFill)
+            if (frac > 0f) {
+                uiFill.color = borderCol
+                tempRect.set(barL, barY, barL + (barR - barL) * frac, barY + 22f)
+                canvas.drawRoundRect(tempRect, 8f, 8f, uiFill)
+            }
+            renderer.drawShadowedText(canvas, "$prog / ${b.target}", (barL + barR) * 0.5f, barY + 17f, 15f, Color.WHITE)
+
+            val btnLbl = if (claimed) "تم الاستلام ✓" else if (ready) "استلم +${b.rewardShards}" else "قيد التنفيذ"
+            val btnBg = if (claimed) 0xFF064E3B.toInt() else if (ready) 0xFFFACC15.toInt() else 0xFF1E293B.toInt()
+            val btnTxt = if (ready) 0xFF050811.toInt() else if (claimed) 0xFF10B981.toInt() else 0xFF64748B.toInt()
+            drawChamferedButton(canvas, 38f, cy + 32f, 136f, 72f, btnLbl, btnBg, borderCol, if (ready) ACT_CLAIM_BOUNTY else -1, i, 17f, btnTxt)
+        }
+
+        canvas.restore()
+    }
+
+    private fun drawVictoryModal(canvas: Canvas, w: Float, h: Float) {
+        uiFill.color = 0xDD050811.toInt()
+        canvas.drawRect(0f, 0f, w, h, uiFill)
+
+        val cardW = min(w - 64f, 620f)
+        val cardLeft = (w - cardW) * 0.5f
+        val top = h * 0.16f
+
+        renderer.buildChamferedRect(panelPath, cardLeft, top, cardLeft + cardW, top + 580f, 24f)
+        uiFill.color = 0xEE0B1222.toInt()
         canvas.drawPath(panelPath, uiFill)
-        uiStroke.color = if (isFever) 0xFFF59E0B.toInt() else 0xFF06B6D4.toInt()
-        uiStroke.strokeWidth = if (isFever) 3.5f else 2.5f
+        uiStroke.color = victoryChapter.gridColor
+        uiStroke.strokeWidth = 3.5f
         canvas.drawPath(panelPath, uiStroke)
 
-        val hearts = "❤️".repeat(decryptLives.coerceAtLeast(0))
-        val feverTag = if (isFever) " 🔥FEVER" else ""
-        renderer.drawShadowedText(
-            canvas,
-            "النقاط: $decryptScore (x$decryptCombo$feverTag) • +$decryptShardsEarned 🔮 • $hearts",
-            w * 0.5f, topY + 34f, 18f, if (isFever) 0xFFFACC15.toInt() else Color.WHITE
-        )
+        renderer.drawShadowedText(canvas, "CHAPTER CLEARED! 🏆", w * 0.5f, top + 72f, 40f, 0xFFFACC15.toInt())
+        renderer.drawShadowedText(canvas, victoryChapter.nameAr, w * 0.5f, top + 124f, 28f, victoryChapter.gridColor)
+        renderer.drawShadowedText(canvas, "الصعوبة: ${engine.currentDifficulty.nameAr}", w * 0.5f, top + 168f, 21f, engine.currentDifficulty.color)
 
-        for (orb in decryptOrbs) {
-            val col = when (orb.kind) {
-                DecryptOrbKind.GLITCH -> 0xFFEF4444.toInt()
-                DecryptOrbKind.JACKPOT -> 0xFFFACC15.toInt()
-                DecryptOrbKind.SHIELD -> 0xFF38BDF8.toInt()
-                DecryptOrbKind.MAGNET -> 0xFFA855F7.toInt()
-                DecryptOrbKind.SLOW -> 0xFF10B981.toInt()
-                DecryptOrbKind.SHARD -> 0xFF22D3EE.toInt()
+        val mins = (engine.elapsedRunTime / 60f).toInt()
+        val secs = (engine.elapsedRunTime % 60f).toInt()
+        renderer.drawShadowedText(canvas, "القتلى: ${engine.kills}  •  الزعماء: ${engine.bossesSlainThisRun}  •  %02d:%02d".format(mins, secs), w * 0.5f, top + 224f, 20f, Color.WHITE)
+        renderer.drawShadowedText(canvas, "مكافأة النصر: +$victoryBonusShards 🔮 شظايا", w * 0.5f, top + 278f, 25f, 0xFFA855F7.toInt())
+
+        if (victoryChapter == GameChapter.THRONE_OF_ABYSS) {
+            renderer.drawShadowedText(canvas, "⚡ تم فتح الوضع اللانهائي (Endless Mode)!", w * 0.5f, top + 332f, 21f, 0xFFEC4899.toInt())
+        } else {
+            val nextCh = GameChapter.entries.getOrNull(victoryChapter.ordinal + 1)
+            if (nextCh != null) {
+                renderer.drawShadowedText(canvas, "تم فتح الفصل التالي: ${nextCh.nameAr}", w * 0.5f, top + 332f, 21f, 0xFF10B981.toInt())
             }
-            renderer.models.drawAdditiveBloom(canvas, orb.x, orb.y, orb.radius * 1.6f, col, 210)
-            uiFill.color = col
-            canvas.drawCircle(orb.x, orb.y, orb.radius, uiFill)
         }
 
-        val playerY = arenaBottom - 40f
-        val collectorHalfW = 38f + upgrades.decryptWidthLevel * 9f
-        val playerPx = (decryptPlayerX * w).coerceIn(48f, w - 48f)
-        val pCol = if (isFever) 0xFFF59E0B.toInt() else 0xFF06B6D4.toInt()
-        renderer.models.drawAdditiveBloom(canvas, playerPx, playerY, 54f, pCol, 210)
-        uiFill.color = pCol
-        canvas.drawRoundRect(playerPx - collectorHalfW, playerY - 14f, playerPx + collectorHalfW, playerY + 14f, 10f, 10f, uiFill)
-        if (decryptShieldActive) {
-            uiStroke.color = 0xFF38BDF8.toInt()
-            uiStroke.strokeWidth = 3f
-            canvas.drawRoundRect(playerPx - collectorHalfW - 6f, playerY - 20f, playerPx + collectorHalfW + 6f, playerY + 20f, 12f, 12f, uiStroke)
-        }
-
-        if (decryptBannerTimer > 0f && decryptBannerText != null) {
-            renderer.drawShadowedText(canvas, decryptBannerText!!, w * 0.5f, topY + 74f, 20f, 0xFFFACC15.toInt())
-        }
-
-        if (decryptGameOver) {
-            uiFill.color = 0xCC050811.toInt()
-            canvas.drawRect(24f, topY, w - 24f, arenaBottom, uiFill)
-            renderer.drawShadowedText(canvas, "انتهى فك التشفير!", w * 0.5f, topY + 120f, 32f, 0xFFEF4444.toInt())
-            renderer.drawShadowedText(canvas, "النتيجة: $decryptScore  •  الأعلى: ${upgrades.decryptHighScore}", w * 0.5f, topY + 166f, 21f, Color.WHITE)
-            renderer.drawShadowedText(canvas, "تمت إضافة +$decryptShardsEarned 🔮 لرصيدك!", w * 0.5f, topY + 206f, 21f, 0xFFA855F7.toInt())
-            drawChamferedButton(canvas, w * 0.5f - 140f, topY + 240f, 280f, 64f, "إعادة اللعب 🔄", 0xFF06B6D4.toInt(), Color.WHITE, ACT_DECRYPT_RESTART, textSize = 23f, textColor = 0xFF050811.toInt())
-        }
-
-        // 5. Mini-Game Permanent Upgrades Row below arena
-        val upY = arenaBottom + 16f
-        val upW = (w - 64f) / 3f
-        val upNames = arrayOf("عرض", "سرعة", "مغناطيس")
-        val upLvls = intArrayOf(upgrades.decryptWidthLevel, upgrades.decryptSpeedLevel, upgrades.decryptMagnetLevel)
-        for (u in 0 until 3) {
-            val ux = w - 24f - (u + 1) * upW - u * 8f
-            val lvl = upLvls[u]
-            val cost = upgrades.decryptUpgradeCost(lvl)
-            val lbl = if (lvl >= 5) "${upNames[u]} (م5)" else "${upNames[u]} 🔮$cost"
-            val canBuy = lvl < 5 && upgrades.voidShards >= cost
-            drawChamferedButton(
-                canvas, ux, upY, upW, 66f, lbl,
-                if (lvl >= 5) 0xFF10B981.toInt() else if (canBuy) 0xFFA855F7.toInt() else 0xFF1E293B.toInt(),
-                0xFFA855F7.toInt(), ACT_UPGRADE_DECRYPT, u, 16f,
-                if (lvl >= 5 || canBuy) Color.WHITE else 0xFF64748B.toInt()
-            )
-        }
+        val btnW = cardW - 64f
+        val btnL = cardLeft + 32f
+        drawChamferedButton(canvas, btnL, top + 404f, btnW, 84f, "عودة للقائمة", 0xFF06B6D4.toInt(), Color.WHITE, ACT_BACK_TO_MENU, textSize = 28f, textColor = 0xFF050811.toInt())
+        drawChamferedButton(canvas, btnL, top + 502f, btnW, 58f, "المتجر والآثار", 0xFF152238.toInt(), 0xFFF59E0B.toInt(), ACT_OPEN_ARMORY, textSize = 22f, textColor = 0xFFF59E0B.toInt())
     }
 
     private fun drawAchievements(canvas: Canvas, w: Float, h: Float) {
@@ -1737,9 +1585,6 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 audio.hapticTick()
                 codexTab = argIndex
                 modalScrollY = 0f
-                if (codexTab == 1 && decryptOrbs.isEmpty() && !decryptGameOver) {
-                    resetDecryptMiniGame()
-                }
             }
             ACT_UNLOCK_LORE -> {
                 val entries = EnemyType.entries
@@ -1756,12 +1601,13 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                     audio.playUnlock()
                 }
             }
-            ACT_DECRYPT_RESTART -> {
+            ACT_CYCLE_CHAPTER -> {
                 audio.hapticTick()
-                resetDecryptMiniGame()
+                upgrades.cycleChapter()
             }
-            ACT_UPGRADE_DECRYPT -> {
-                if (upgrades.upgradeDecryptStat(argIndex)) {
+            ACT_CLAIM_BOUNTY -> {
+                val bounty = CombatBounty.entries.getOrNull(argIndex) ?: return
+                if (upgrades.claimBounty(bounty)) {
                     audio.playUnlock()
                 }
             }
@@ -1865,28 +1711,6 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_DOWN) {
             audio.startMusic()
-        }
-
-        if (state == GameState.BESTIARY && codexTab == 1) {
-            when (action) {
-                MotionEvent.ACTION_DOWN -> {
-                    if (event.y > safeTop + 150f && !decryptGameOver && width > 0) {
-                        decryptPlayerX = (event.x / width.toFloat()).coerceIn(0.08f, 0.92f)
-                    }
-                    return true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (!decryptGameOver && width > 0) {
-                        decryptPlayerX = (event.x / width.toFloat()).coerceIn(0.08f, 0.92f)
-                    }
-                    return true
-                }
-                MotionEvent.ACTION_UP -> {
-                    triggerHitBox(event.x, event.y)
-                    return true
-                }
-            }
-            return true
         }
 
         if (isScrollableModalState()) {

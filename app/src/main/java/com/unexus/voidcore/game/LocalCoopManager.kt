@@ -404,7 +404,9 @@ class LocalCoopManager(private val context: Context) {
         sb.append(if (engine.coopP2Picked) 1 else 0).append(',')
         sb.append(engine.activeWeapons.keys.joinToString("+") { it.name }).append(',')
         sb.append(engine.p2ActiveWeapons.keys.joinToString("+") { it.name }).append(',')
-        sb.append(engine.coopP2PendingChoiceIds.joinToString("+")).append('|')
+        sb.append(engine.coopP2PendingChoiceIds.joinToString("+")).append(',')
+        sb.append(engine.currentChapter.ordinal).append(',')
+        sb.append(engine.currentDifficulty.ordinal).append('|')
 
         // Section 1: ALL Active Enemies (up to 50)
         val maxEnemies = engine.enemies.size.coerceAtMost(50)

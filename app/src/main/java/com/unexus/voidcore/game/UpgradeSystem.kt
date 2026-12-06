@@ -14,17 +14,41 @@ enum class Rarity(val titleAr: String, val color: Int) {
     LEGENDARY("أسطوري", 0xFFF59E0B.toInt())
 }
 
+enum class GameChapter(
+    val chapterNum: Int,
+    val id: String,
+    val nameAr: String,
+    val gridColor: Int,
+    val bossTriggers: IntArray,
+    val firstClearShards: Int
+) {
+    SECTOR_BREACH(1, "ch1", "الفصل 1: اختراق القطاع", 0xFF06B6D4.toInt(), intArrayOf(80, 190, 340), 350),
+    KILLZONE_GRID(2, "ch2", "الفصل 2: شبكة القتل", 0xFF10B981.toInt(), intArrayOf(90, 220, 390), 500),
+    REPLICATION_FOUNDRY(3, "ch3", "الفصل 3: مصنع الاستنساخ", 0xFFA855F7.toInt(), intArrayOf(100, 250, 440), 700),
+    PHANTOM_RIFT(4, "ch4", "الفصل 4: صدع الأطياف", 0xFF818CF8.toInt(), intArrayOf(110, 270, 480), 950),
+    THRONE_OF_ABYSS(5, "ch5", "الفصل 5: عرش الهاوية", 0xFFEF4444.toInt(), intArrayOf(120, 300, 520), 1400),
+    ENDLESS(6, "endless", "الوضع اللانهائي", 0xFFF59E0B.toInt(), intArrayOf(100, 260, 480), 0)
+}
+
 enum class DifficultyTier(
     val id: String,
     val nameAr: String,
-    val rewardMult: Float,
     val enemyHpMult: Float,
+    val enemyDmgMult: Float,
+    val enemySpeedMult: Float,
+    val attackCadenceMult: Float,
+    val spawnRateMult: Float,
+    val enemyCap: Int,
+    val mutationChance: Float,
+    val rewardMult: Float,
     val eliteChanceBonus: Float,
     val color: Int
 ) {
-    NORMAL("normal", "عادي", 1.0f, 1.0f, 0f, 0xFF06B6D4.toInt()),
-    HARD("hard", "صعب (+50%)", 1.5f, 1.45f, 0.08f, 0xFFF59E0B.toInt()),
-    NIGHTMARE("nightmare", "كابوس (+120%)", 2.2f, 2.15f, 0.16f, 0xFFEF4444.toInt())
+    STANDARD("standard", "قياسي (1.0x)", 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 45, 0.14f, 1.0f, 0f, 0xFF06B6D4.toInt()),
+    VETERAN("veteran", "مخضرم (1.35x)", 1.4f, 1.35f, 1.15f, 1.15f, 1.35f, 52, 0.22f, 1.35f, 0.05f, 0xFF10B981.toInt()),
+    NIGHTMARE("nightmare", "كابوس (1.8x)", 1.9f, 1.8f, 1.3f, 1.3f, 1.8f, 60, 0.30f, 1.8f, 0.10f, 0xFFF59E0B.toInt()),
+    ABYSSAL("abyssal", "جحيمي (2.5x)", 2.4f, 2.4f, 1.55f, 1.55f, 2.3f, 68, 0.40f, 2.5f, 0.15f, 0xFFF97316.toInt()),
+    UNMATCHED("unmatched", "منقطع النظير (4.0x)", 3.0f, 3.0f, 1.8f, 2.5f, 3.0f, 75, 0.50f, 4.0f, 0.22f, 0xFFEF4444.toInt())
 }
 
 enum class ShipSkin(
@@ -42,7 +66,8 @@ enum class ShipSkin(
     CYBER_SAMURAI("cyber_samurai", "ساموراي سيبراني", 0xFFA855F7.toInt(), 0xFFE879F9.toInt(), 2400, 0, false),
     PLASMA_ANGEL("plasma_angel", "ملاك البلازما", 0xFF38BDF8.toInt(), 0xFFBAE6FD.toInt(), 3200, 0, false),
     GOLDEN_SOVEREIGN("golden_sovereign", "السيادة الذهبية", 0xFFF59E0B.toInt(), 0xFFFEF08A.toInt(), 0, 10, true),
-    VOID_MONARCH("void_monarch", "ملك الفراغ", 0xFFC084FC.toInt(), 0xFFF43F5E.toInt(), 0, 15, true)
+    VOID_MONARCH("void_monarch", "ملك الفراغ", 0xFFC084FC.toInt(), 0xFFF43F5E.toInt(), 0, 15, true),
+    UNMATCHED_TITAN("unmatched_titan", "سيد منقطع النظير", 0xFFFF2A2A.toInt(), 0xFFFACC15.toInt(), 0, 99, true)
 }
 
 enum class HeroClass(
@@ -242,38 +267,48 @@ enum class ArmoryUpgrade(
     val growth: Double,
     val perLevelText: String
 ) {
-    BASE_DAMAGE("dmg", "الضرر الأساسي", "+10% ضرر لكل مستوى", 8, 160, 2.35, "+10%"),
-    FIRE_RATE("rate", "سرعة الإطلاق", "+8% سرعة إطلاق لكل مستوى", 8, 160, 2.35, "+8%"),
-    MAX_HP("hp", "الصحة القصوى", "+20 صحة قصوى لكل مستوى", 8, 140, 2.35, "+20"),
-    ARMOR("armor", "الدرع الواقي", "+1.5 تقليل ضرر لكل ضربة", 8, 170, 2.35, "+1.5"),
-    MOVE_SPEED("speed", "سرعة الحركة", "+6% سرعة حركة لكل مستوى", 8, 150, 2.35, "+6%"),
-    MAGNET("magnet", "مدى المغناطيس", "+22% مدى جذب الجواهر", 8, 130, 2.35, "+22%"),
-    CRIT_CHANCE("crit_c", "نسبة الحرجة", "+4% فرصة ضربة حرجة", 8, 175, 2.35, "+4%"),
-    CRIT_MULT("crit_m", "مضاعف الحرجة", "+20% ضرر الضربة الحرجة", 8, 180, 2.35, "+20%"),
-    GOLD_MULT("gold_m", "مضاعف الذهب", "+15% ذهب من كل جولة", 8, 150, 2.35, "+15%"),
-    XP_MULT("xp_m", "مضاعف الخبرة", "+12% خبرة مكتسبة", 8, 145, 2.35, "+12%"),
-    COMPANION_DRONE("drone", "الدرون المساعد", "درون يجمع الجواهر ويطلق طلقات مساندة", 3, 450, 2.35, "+1 مستوى"),
-    START_LEVEL("start_lvl", "مستوى البداية", "ابدأ الجولة ببطاقة ترقية إضافية", 3, 380, 2.35, "+1 مستوى"),
-    SECOND_CHANCE("revive", "فرصة ثانية", "إنعاش تلقائي مرة واحدة في الجولة", 1, 900, 2.35, "إنعاش 1x"),
-    SHARD_MULT("shard_m", "مضاعف الشظايا", "+20% شظايا الفراغ من كل مصدر", 6, 200, 2.35, "+20%");
+    BASE_DAMAGE("dmg", "الضرر الأساسي", "+12% ضرر لكل مستوى", 7, 160, 1.75, "+12%"),
+    FIRE_RATE("rate", "سرعة الإطلاق", "+10% سرعة إطلاق لكل مستوى", 7, 160, 1.75, "+10%"),
+    MAX_HP("hp", "الصحة القصوى", "+15% صحة قصوى لكل مستوى", 7, 140, 1.75, "+15%"),
+    ARMOR("armor", "الدرع الواقي", "+2.0 تقليل ضرر لكل ضربة", 7, 170, 1.75, "+2.0"),
+    MOVE_SPEED("speed", "سرعة الحركة", "+6% سرعة حركة لكل مستوى", 7, 150, 1.75, "+6%"),
+    MAGNET("magnet", "مدى المغناطيس", "+22% مدى جذب الجواهر", 7, 130, 1.75, "+22%"),
+    CRIT_CHANCE("crit_c", "نسبة الحرجة", "+4% فرصة ضربة حرجة", 7, 175, 1.75, "+4%"),
+    CRIT_MULT("crit_m", "مضاعف الحرجة", "+20% ضرر الضربة الحرجة", 7, 180, 1.75, "+20%"),
+    GOLD_MULT("gold_m", "مضاعف الذهب", "+15% ذهب من كل جولة", 7, 150, 1.75, "+15%"),
+    XP_MULT("xp_m", "مضاعف الخبرة", "+12% خبرة مكتسبة", 7, 145, 1.75, "+12%"),
+    COMPANION_DRONE("drone", "الدرون المساعد", "درون يجمع الجواهر ويطلق طلقات مساندة", 3, 450, 1.75, "+1 مستوى"),
+    START_LEVEL("start_lvl", "مستوى البداية", "ابدأ الجولة ببطاقة ترقية إضافية", 3, 380, 1.75, "+1 مستوى"),
+    SECOND_CHANCE("revive", "فرصة ثانية", "إنعاش تلقائي مرة واحدة في الجولة", 1, 900, 1.75, "إنعاش 1x"),
+    SHARD_MULT("shard_m", "مضاعف الشظايا", "+20% شظايا الفراغ من كل مصدر", 7, 200, 1.75, "+20%");
 
-    fun requiredBossForLevel(nextLevel: Int): Int = when {
-        nextLevel >= 7 -> 15
-        nextLevel >= 5 -> 8
+    fun requiredChapterForLevel(nextLevel: Int): Int = when {
+        nextLevel >= 6 -> 4
+        nextLevel >= 4 -> 2
         else -> 0
     }
 
     fun costForNext(currentLevel: Int): Int {
         if (currentLevel >= maxLevel) return Int.MAX_VALUE
-        // nextLevel = currentLevel + 1 -> baseCost * (2.35 ^ (nextLevel - 1))
-        return (baseCost * 2.35.pow(currentLevel.toDouble())).roundToInt()
+        // nextLevel = currentLevel + 1 -> round(baseCost * (1.75 ^ (nextLevel - 1)))
+        return (baseCost * 1.75.pow(currentLevel.toDouble())).roundToInt()
     }
+}
+
+enum class CursedDealType(
+    val titleAr: String,
+    val descAr: String
+) {
+    GLASS_CANNON("صفقة المدفع الزجاجي", "+85% ضرر الأسلحة، مقابل -50% صحة قصوى"),
+    NO_RETREAT("لا تراجع", "+45% سرعة إطلاق وحركة، مقابل تعطيل الاندفاع"),
+    GREED_PACT("ميثاق الطمع", "+100% شظايا وخبرة، مقابل +30% سرعة الأعداء والزعماء"),
+    BLOOD_FURY("غضب الدم", "ضرر مضاعف 2.0x تحت 40% صحة، مقابل تعطيل سقوط الصحة")
 }
 
 enum class ApexRelicType {
     SUMMON_CLONE,
     CLASS_ULTIMATE,
-    AWAKEN_OR_RECLASS
+    CURSED_DEAL
 }
 
 data class ApexRelicOption(
@@ -282,8 +317,22 @@ data class ApexRelicOption(
     val descAr: String,
     val icon: String,
     val accentColor: Int,
-    val switchToClass: HeroClass? = null
+    val cursedDeal: CursedDealType? = null
 )
+
+enum class CombatBounty(
+    val id: String,
+    val titleAr: String,
+    val target: Int,
+    val rewardShards: Int,
+    val unlockLoreKey: String? = null
+) {
+    SNIPER_HUNTER("b_snipers", "اهزم 25 قناص ليزر", 25, 400, "LASER_SNIPER"),
+    BRUTE_BREAKER("b_brutes", "اهزم 30 مدرّعاً غاشماً", 30, 350, "BRUTE"),
+    BOSS_VANQUISHER("b_bosses", "اهزم 5 زعماء عمالقة", 5, 600, null),
+    CH2_UNTOUCHED("b_ch2", "أكمل الفصل 2", 1, 800, null),
+    UNMATCHED_SURVIVOR("b_unmatched", "أكمل أي فصل في صعوبة منقطع النظير", 1, 1500, null)
+}
 
 data class InRunUpgrade(
     val id: String,
@@ -357,10 +406,18 @@ class UpgradeSystem(context: Context) {
         private set
     var highestBossDefeated: Int = 0
         private set
+    var highestChapterCleared: Int = 0
+        private set
+    var endlessUnlocked: Boolean = false
+        private set
+    var unmatchedCleared: Boolean = false
+        private set
 
     var selectedClass: HeroClass = HeroClass.CYBER_VANGUARD
         private set
-    var selectedDifficulty: DifficultyTier = DifficultyTier.NORMAL
+    var selectedChapter: GameChapter = GameChapter.SECTOR_BREACH
+        private set
+    var selectedDifficulty: DifficultyTier = DifficultyTier.STANDARD
         private set
     var selectedSkin: ShipSkin = ShipSkin.CORE_CLASSIC
         private set
@@ -375,6 +432,8 @@ class UpgradeSystem(context: Context) {
     private val discoveredEvolutions = mutableSetOf<String>()
     private val unlockedLore = mutableSetOf<String>()
     private val bestiaryKills = mutableMapOf<String, Int>()
+    private val bountyProgress = mutableMapOf<String, Int>()
+    private val claimedBounties = mutableSetOf<String>()
 
     private var completedDailyKey: String = ""
     val missions = mutableListOf<QuickMission>()
@@ -532,6 +591,11 @@ class UpgradeSystem(context: Context) {
         if (totalLifetimeKills >= 500) tryUnlockAchievement(Achievement.SLAYER_500)?.let { newly.add(it) }
         if (type == EnemyType.MINI_BOSS || type == EnemyType.MEGA_BOSS) {
             tryUnlockAchievement(Achievement.FIRST_BOSS)?.let { newly.add(it) }
+            addBountyProgress(CombatBounty.BOSS_VANQUISHER, 1)
+        } else if (type == EnemyType.LASER_SNIPER) {
+            addBountyProgress(CombatBounty.SNIPER_HUNTER, 1)
+        } else if (type == EnemyType.BRUTE) {
+            addBountyProgress(CombatBounty.BRUTE_BREAKER, 1)
         }
         return newly
     }
@@ -643,10 +707,67 @@ class UpgradeSystem(context: Context) {
         val cur = getArmoryLevel(upgrade)
         if (cur >= upgrade.maxLevel) return false
         val nextLevel = cur + 1
-        if (highestBossDefeated < upgrade.requiredBossForLevel(nextLevel)) return false
+        if (highestChapterCleared < upgrade.requiredChapterForLevel(nextLevel)) return false
         val cost = upgrade.costForNext(cur)
         if (!spendVoidShards(cost)) return false
         armoryLevels[upgrade.id] = nextLevel
+        save()
+        return true
+    }
+
+    fun isChapterUnlocked(ch: GameChapter): Boolean = when {
+        ch == GameChapter.ENDLESS -> endlessUnlocked
+        else -> ch.chapterNum <= highestChapterCleared + 1
+    }
+
+    fun selectChapter(ch: GameChapter): Boolean {
+        if (!isChapterUnlocked(ch)) return false
+        selectedChapter = ch
+        save()
+        return true
+    }
+
+    fun cycleChapter(): GameChapter {
+        val unlocked = GameChapter.entries.filter { isChapterUnlocked(it) }
+        val idx = unlocked.indexOf(selectedChapter)
+        selectedChapter = unlocked[(idx + 1) % unlocked.size]
+        save()
+        return selectedChapter
+    }
+
+    fun recordChapterCleared(ch: GameChapter, diff: DifficultyTier): Int {
+        var bonus = 0
+        if (ch != GameChapter.ENDLESS && ch.chapterNum > highestChapterCleared) {
+            highestChapterCleared = ch.chapterNum
+            bonus = ch.firstClearShards
+            if (bonus > 0) addVoidShards(bonus)
+            if (ch == GameChapter.THRONE_OF_ABYSS) {
+                endlessUnlocked = true
+            }
+        }
+        if (ch == GameChapter.KILLZONE_GRID) addBountyProgress(CombatBounty.CH2_UNTOUCHED, 1)
+        if (diff == DifficultyTier.UNMATCHED) {
+            unmatchedCleared = true
+            unlockedSkins.add(ShipSkin.UNMATCHED_TITAN.id)
+            addBountyProgress(CombatBounty.UNMATCHED_SURVIVOR, 1)
+        }
+        save()
+        return bonus
+    }
+
+    fun getBountyProgress(b: CombatBounty): Int = bountyProgress[b.id] ?: 0
+    fun isBountyClaimed(b: CombatBounty): Boolean = claimedBounties.contains(b.id)
+    fun addBountyProgress(b: CombatBounty, delta: Int) {
+        if (delta <= 0 || isBountyClaimed(b)) return
+        val cur = getBountyProgress(b)
+        bountyProgress[b.id] = (cur + delta).coerceAtMost(b.target)
+    }
+
+    fun claimBounty(b: CombatBounty): Boolean {
+        if (isBountyClaimed(b) || getBountyProgress(b) < b.target) return false
+        claimedBounties.add(b.id)
+        addVoidShards(b.rewardShards)
+        b.unlockLoreKey?.let { unlockedLore.add(it) }
         save()
         return true
     }
@@ -760,10 +881,11 @@ class UpgradeSystem(context: Context) {
         return newlyUnlocked
     }
 
-    fun damageMultiplier(): Float = (1f + getArmoryLevel(ArmoryUpgrade.BASE_DAMAGE) * 0.10f) * globalAchievementBonus()
-    fun fireRateMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.FIRE_RATE) * 0.08f
-    fun bonusMaxHp(): Float = getArmoryLevel(ArmoryUpgrade.MAX_HP) * 20f
-    fun armorReduction(): Float = getArmoryLevel(ArmoryUpgrade.ARMOR) * 1.5f
+    fun damageMultiplier(): Float = (1f + getArmoryLevel(ArmoryUpgrade.BASE_DAMAGE) * 0.12f) * globalAchievementBonus()
+    fun fireRateMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.FIRE_RATE) * 0.10f
+    fun bonusMaxHp(): Float = getArmoryLevel(ArmoryUpgrade.MAX_HP) * 15f
+    fun maxHpMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.MAX_HP) * 0.15f
+    fun armorReduction(): Float = getArmoryLevel(ArmoryUpgrade.ARMOR) * 2.0f
     fun moveSpeedMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.MOVE_SPEED) * 0.06f
     fun magnetMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.MAGNET) * 0.22f
     fun bonusCritChance(): Float = getArmoryLevel(ArmoryUpgrade.CRIT_CHANCE) * 0.04f
@@ -999,6 +1121,10 @@ class UpgradeSystem(context: Context) {
         root.put("lifetimeKills", totalLifetimeKills)
         root.put("barrelsExploded", totalBarrelsExploded)
         root.put("highestBossDefeated", highestBossDefeated)
+        root.put("highestChapterCleared", highestChapterCleared)
+        root.put("endlessUnlocked", endlessUnlocked)
+        root.put("unmatchedCleared", unmatchedCleared)
+        root.put("selectedChapter", selectedChapter.id)
         root.put("selectedClass", selectedClass.id)
         root.put("selectedDiff", selectedDifficulty.id)
         root.put("selectedSkin", selectedSkin.id)
@@ -1044,6 +1170,14 @@ class UpgradeSystem(context: Context) {
         for ((k, v) in bestiaryKills) bestiaryObj.put(k, v)
         root.put("bestiary", bestiaryObj)
 
+        val bpObj = JSONObject()
+        for ((k, v) in bountyProgress) bpObj.put(k, v)
+        root.put("bountyProg", bpObj)
+
+        val bcArr = JSONArray()
+        for (b in claimedBounties) bcArr.put(b)
+        root.put("claimedBounties", bcArr)
+
         val mArr = JSONArray()
         for (m in missions) {
             val mo = JSONObject()
@@ -1076,6 +1210,11 @@ class UpgradeSystem(context: Context) {
             totalLifetimeKills = root.optInt("lifetimeKills", 0)
             totalBarrelsExploded = root.optInt("barrelsExploded", 0)
             highestBossDefeated = root.optInt("highestBossDefeated", 0)
+            highestChapterCleared = root.optInt("highestChapterCleared", 0)
+            endlessUnlocked = root.optBoolean("endlessUnlocked", false)
+            unmatchedCleared = root.optBoolean("unmatchedCleared", false)
+            val chId = root.optString("selectedChapter", GameChapter.SECTOR_BREACH.id)
+            selectedChapter = GameChapter.entries.firstOrNull { it.id == chId } ?: GameChapter.SECTOR_BREACH
             completedDailyKey = root.optString("completedDaily", "")
 
             val selId = root.optString("selectedClass", HeroClass.CYBER_VANGUARD.id)
@@ -1086,8 +1225,12 @@ class UpgradeSystem(context: Context) {
                     else -> HeroClass.CYBER_VANGUARD
                 }
 
-            val diffId = root.optString("selectedDiff", DifficultyTier.NORMAL.id)
-            selectedDifficulty = DifficultyTier.entries.firstOrNull { it.id == diffId } ?: DifficultyTier.NORMAL
+            val diffId = root.optString("selectedDiff", DifficultyTier.STANDARD.id)
+            selectedDifficulty = DifficultyTier.entries.firstOrNull { it.id == diffId }
+                ?: when (diffId) {
+                    "hard" -> DifficultyTier.VETERAN
+                    else -> DifficultyTier.STANDARD
+                }
 
             val skinId = root.optString("selectedSkin", ShipSkin.CORE_CLASSIC.id)
             selectedSkin = ShipSkin.entries.firstOrNull { it.id == skinId } ?: ShipSkin.CORE_CLASSIC
@@ -1152,6 +1295,20 @@ class UpgradeSystem(context: Context) {
                     val key = keys.next()
                     bestiaryKills[key] = bestiaryObj.optInt(key, 0)
                 }
+            }
+
+            val bpObj = root.optJSONObject("bountyProg")
+            if (bpObj != null) {
+                val keys = bpObj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    bountyProgress[key] = bpObj.optInt(key, 0)
+                }
+            }
+
+            val bcArr = root.optJSONArray("claimedBounties")
+            if (bcArr != null) {
+                for (i in 0 until bcArr.length()) claimedBounties.add(bcArr.optString(i))
             }
 
             val mArr = root.optJSONArray("missions")

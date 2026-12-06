@@ -253,6 +253,7 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         val skinSides = when (engine.playerSkin) {
             ShipSkin.CYBER_SAMURAI, ShipSkin.GOLDEN_SOVEREIGN -> 4
             ShipSkin.VOID_MONARCH -> 6
+            ShipSkin.UNMATCHED_TITAN -> 8
             else -> 3
         }
         for (ghost in engine.afterimages) {
@@ -512,26 +513,13 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         w: Float,
         h: Float
     ) {
-        val baseR: Int
-        val baseG: Int
-        val baseB: Int
-        val litR: Int
-        val litG: Int
-        val litB: Int
-        when (engine.biomeIndex) {
-            1 -> {
-                baseR = 48; baseG = 16; baseB = 26
-                litR = 251; litG = 113; litB = 133
-            }
-            2 -> {
-                baseR = 34; baseG = 18; baseB = 58
-                litR = 192; litG = 132; litB = 252
-            }
-            else -> {
-                baseR = 16; baseG = 28; baseB = 50
-                litR = 34; litG = 211; litB = 238
-            }
-        }
+        val chCol = engine.currentChapter.gridColor
+        val litR = Color.red(chCol)
+        val litG = Color.green(chCol)
+        val litB = Color.blue(chCol)
+        val baseR = (litR * 0.22f).toInt()
+        val baseG = (litG * 0.22f).toInt()
+        val baseB = (litB * 0.22f).toInt()
 
         val r = 64f
         val dx = r * 1.5f

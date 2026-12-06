@@ -253,8 +253,17 @@ class ExplosionSafetyTest {
         assertEquals(1, engine.ultimateLevel)
         assertTrue(engine.triggerUltimate())
 
-        engine.applyApexRelic(ApexRelicOption(ApexRelicType.AWAKEN_OR_RECLASS, "Awaken", "Desc", "🔥", 0xFF10B981.toInt()))
-        assertTrue(engine.isClassAwakened)
+        engine.applyApexRelic(
+            ApexRelicOption(
+                ApexRelicType.CURSED_DEAL,
+                "Glass Cannon",
+                "Desc",
+                "💀",
+                0xFFEF4444.toInt(),
+                cursedDeal = CursedDealType.GLASS_CANNON
+            )
+        )
+        assertEquals(CursedDealType.GLASS_CANNON, engine.activeCursedDeal)
         audio.release()
     }
 
@@ -330,27 +339,27 @@ class ExplosionSafetyTest {
         val context = RuntimeEnvironment.getApplication()
         val upgrades = UpgradeSystem(context)
 
-        // 1. Exponential cost formula: baseCost * 2.35^(level - 1)
+        // 1. Exponential cost formula: baseCost * 1.75^(level - 1)
         assertEquals(150, ArmoryUpgrade.MOVE_SPEED.costForNext(0))
-        assertEquals(353, ArmoryUpgrade.MOVE_SPEED.costForNext(1))
-        assertEquals(828, ArmoryUpgrade.MOVE_SPEED.costForNext(2))
+        assertEquals(263, ArmoryUpgrade.MOVE_SPEED.costForNext(1))
+        assertEquals(459, ArmoryUpgrade.MOVE_SPEED.costForNext(2))
 
-        // Boss 5 earnings (~1000 Shards) can only afford 1-2 early levels, never max out
-        upgrades.addVoidShards(1000)
+        // Early earnings (~700 Shards) afford Lv1+Lv2 (413) but not Lv3 (459)
+        upgrades.addVoidShards(700)
         assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // -150
-        assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // -353
-        assertFalse("1000 Shards must not afford Lv3 (829)", upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED))
+        assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // -263
+        assertFalse("700 Shards must not afford Lv3 (459)", upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED))
 
-        // 2. Boss milestone tier locks (Lv 5 requires Boss 8, Lv 7 requires Boss 15)
+        // 2. Chapter-gated tier locks (Lv 4 requires Chapter 2 cleared, Lv 6 requires Chapter 4 cleared)
         upgrades.addVoidShards(100_000)
         assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // Lv3
+        assertFalse("Lv4 must be locked until Chapter 2 cleared", upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED))
+        upgrades.recordChapterCleared(GameChapter.KILLZONE_GRID, DifficultyTier.STANDARD)
         assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // Lv4
-        assertFalse("Lv5 must be locked until Boss 8 defeated", upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED))
-        upgrades.recordBossDefeated(8)
         assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // Lv5
+        assertFalse("Lv6 must be locked until Chapter 4 cleared", upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED))
+        upgrades.recordChapterCleared(GameChapter.PHANTOM_RIFT, DifficultyTier.STANDARD)
         assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // Lv6
-        assertFalse("Lv7 must be locked until Boss 15 defeated", upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED))
-        upgrades.recordBossDefeated(15)
         assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // Lv7
 
         // 3. 6-Class strict Weapon & Skill exclusivity
@@ -361,6 +370,7 @@ class ExplosionSafetyTest {
         }
 
         // 4. Vector Skins: Prestige-only cannot be bought without Boss milestone, unlocked at Boss 10 & 15, persisted
+        upgrades.recordBossDefeated(15)
         assertTrue(upgrades.selectOrBuySkin(ShipSkin.GOLDEN_SOVEREIGN))
         assertTrue(upgrades.selectOrBuySkin(ShipSkin.VOID_MONARCH))
         val reloaded = UpgradeSystem(context)
@@ -371,5 +381,47 @@ class ExplosionSafetyTest {
         val fresh = UpgradeSystem(context)
         fresh.addVoidShards(100_000)
         assertFalse("Prestige skin must not be purchasable without Boss 10", fresh.selectOrBuySkin(ShipSkin.GOLDEN_SOVEREIGN))
+    }
+
+    @Test
+    fun verifyV74ChaptersUnmatchedAiAndCursedDeals() {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("void_core_save_v1", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        val upgrades = UpgradeSystem(context)
+        val audio = ProceduralAudio(context)
+        val engine = GameEngine(upgrades, audio)
+
+        // 1. 5 Chapters + Endless Mode & UNMATCHED difficulty scaling
+        assertEquals(6, GameChapter.entries.size)
+        assertFalse(upgrades.endlessUnlocked)
+        assertEquals(3.0f, DifficultyTier.UNMATCHED.enemyHpMult, 0.01f)
+        assertEquals(75, DifficultyTier.UNMATCHED.enemyCap)
+        assertEquals(4.0f, DifficultyTier.UNMATCHED.shardMult, 0.01f)
+
+        upgrades.recordChapterCleared(GameChapter.THRONE_OF_ABYSS, DifficultyTier.UNMATCHED)
+        assertTrue(upgrades.endlessUnlocked)
+        assertTrue(upgrades.unmatchedCleared)
+        assertTrue(upgrades.selectOrBuySkin(ShipSkin.UNMATCHED_TITAN))
+
+        // 2. Predictive interception math (zero allocation packed Long)
+        val packed = engine.computeInterceptPoint(100f, 200f, 200f, 0f, 0.45f)
+        val ix = (packed shr 32).toInt()
+        val iy = packed.toInt()
+        assertEquals(190, ix)
+        assertEquals(200, iy)
+
+        // 3. Cursed Deals stat modifiers
+        engine.startNewRun()
+        engine.applyApexRelic(
+            ApexRelicOption(ApexRelicType.CURSED_DEAL, "No Retreat", "", "⛔", 0xFFEF4444.toInt(), cursedDeal = CursedDealType.NO_RETREAT)
+        )
+        assertTrue(engine.dashDisabledByCurse)
+        assertFalse(engine.triggerDash())
+
+        engine.applyApexRelic(
+            ApexRelicOption(ApexRelicType.CURSED_DEAL, "Blood Fury", "", "🩸", 0xFFEF4444.toInt(), cursedDeal = CursedDealType.BLOOD_FURY)
+        )
+        assertTrue(engine.bloodFuryActive)
+        audio.release()
     }
 }
