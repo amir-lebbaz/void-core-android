@@ -587,7 +587,7 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         for (i in engine.swarmMissiles.indices) {
             val m = engine.swarmMissiles[i]
             if (!m.active) continue
-            strokePaint.color = if (m.isEvolved) 0x88FACC15.toInt() else 0x8800E5FF
+            strokePaint.color = if (m.isEvolved) 0x88FACC15.toInt() else 0x8800E5FF.toInt()
             strokePaint.strokeWidth = 2.5f
             val trailLimit = if (engine.upgrades.performanceMode) 3 else 5
             for (c in 0 until trailLimit) {
