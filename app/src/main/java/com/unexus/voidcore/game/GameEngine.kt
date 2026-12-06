@@ -266,6 +266,7 @@ class Projectile(
     var life: Float = 2.4f,
     var color: Int = 0xFF06B6D4.toInt(),
     val weaponTag: String = "المدفع الأساسي",
+    var ownerId: Int = 1,
     val hitIds: MutableSet<Int> = HashSet(),
     val trail: ArrayDeque<Pair<Float, Float>> = ArrayDeque(8)
 )
@@ -474,6 +475,39 @@ class GameEngine(
     var p2InvulnTimer = 0f
     var coopPausedByHost = false
     private var p2FireCooldown = 0f
+
+    // Full Authoritative P2 Class, Skin, Build & Synced Modal State
+    var p2Class: HeroClass = HeroClass.CYBER_VANGUARD
+    var p2Skin: ShipSkin = ShipSkin.CORE_CLASSIC
+    var p2DashCooldown = 0f
+    var p2DashMaxCooldown = 4.0f
+    var p2UltimateLevel = 0
+    var p2UltCooldown = 0f
+    var p2Damage = 20f
+    var p2FireRate = 2.5f
+    var p2MoveSpeed = 315f
+    var p2CritChance = 0.08f
+    var p2Armor = 0f
+    var p2Multishot = 1
+    var p2Pierce = 0
+    val p2ActiveWeapons = mutableMapOf<MysteryWeapon, Int>()
+    val p2OwnedPassives = mutableSetOf<String>()
+    val p2OwnedPassiveLevels = mutableMapOf<String, Int>()
+    val p2EvolvedWeapons = mutableSetOf<WeaponEvolution>()
+
+    var coopModalType = 0 // 0=none, 1=LEVEL_UP, 2=APEX_RELIC
+    var coopP1Picked = false
+    var coopP2Picked = false
+    var coopP2PendingCards: List<InRunUpgrade> = emptyList()
+    var coopP2PendingChoiceIds: List<String> = emptyList()
+    var clientXpRatio = 0f
+    var clientP1DashRatio = 0f
+    var clientP1UltRatio = -1f
+    var clientP2DashRatio = 0f
+    var clientP2UltRatio = -1f
+    val clientP1BuildTags = mutableListOf<String>()
+    val clientP2BuildTags = mutableListOf<String>()
+    var onClientCoopModalNeeded: ((Int, List<String>) -> Unit)? = null
 
     // Companion Drones (up to 2 when Valkyrie or upgraded)
     var droneLevel = 0
@@ -768,7 +802,17 @@ class GameEngine(
         nanoRepairRate = 0f
         hp = maxHp
         playerDisplayHp = maxHp
-        p2MaxHp = maxHp
+        coopModalType = 0
+        coopP1Picked = false
+        coopP2Picked = false
+        coopP2PendingCards = emptyList()
+        coopP2PendingChoiceIds = emptyList()
+        clientP1BuildTags.clear()
+        clientP2BuildTags.clear()
+        initCoopP2FromHandshake(
+            coopManager?.remoteClientClassId ?: HeroClass.CYBER_VANGUARD.id,
+            coopManager?.remoteClientSkinId ?: ShipSkin.CORE_CLASSIC.id
+        )
         p2Hp = maxHp
         p1Downed = false
         p1ReviveProgress = 0f
@@ -1109,6 +1153,30 @@ class GameEngine(
             return
         }
 
+        if (isCoopActive && isCoopHost) {
+            val cm = coopManager
+            if (cm != null && cm.clientMetaUpdated.compareAndSet(true, false)) {
+                initCoopP2FromHandshake(cm.remoteClientClassId, cm.remoteClientSkinId)
+            }
+            if (coopModalType != 0) {
+                if (cm != null && !coopP2Picked && cm.remotePickModalType == coopModalType && cm.remotePickId.isNotEmpty()) {
+                    val pickedId = cm.remotePickId
+                    cm.remotePickModalType = 0
+                    cm.remotePickId = ""
+                    if (coopModalType == 1) applyCoopP2UpgradeById(pickedId) else applyCoopP2ApexByType(pickedId)
+                    coopP2Picked = true
+                }
+                if (coopP1Picked && coopP2Picked) {
+                    coopModalType = 0
+                    coopP1Picked = false
+                    coopP2Picked = false
+                } else {
+                    cm?.sendHostState(this, isPaused = true)
+                    return
+                }
+            }
+        }
+
         if (hitStopTimer > 0f) {
             hitStopTimer -= dt
             return
@@ -1362,7 +1430,8 @@ class GameEngine(
             }
         }
 
-        if (cm.remoteDashRequested.compareAndSet(true, false)) {
+        if (cm.remoteDashRequested.compareAndSet(true, false) && p2DashCooldown <= 0f) {
+            p2DashCooldown = p2DashMaxCooldown
             val ix = cm.remoteInputX
             val iy = cm.remoteInputY
             val mag = hypot(ix, iy)
@@ -1373,9 +1442,22 @@ class GameEngine(
             p2InvulnTimer = max(p2InvulnTimer, 0.30f)
             afterimages.add(Afterimage(p2X, p2Y, p2Angle))
         }
+        if (p2DashCooldown > 0f) p2DashCooldown = max(0f, p2DashCooldown - dt)
+        if (p2UltCooldown > 0f) p2UltCooldown = max(0f, p2UltCooldown - dt)
+        if (cm.remoteUltRequested.compareAndSet(true, false) && p2UltimateLevel > 0 && p2UltCooldown <= 0f) {
+            p2UltCooldown = 14f
+            val ultDmg = p2Damage * (5f + p2UltimateLevel * 1.5f)
+            addParticle(Particle(p2X, p2Y, 0f, 0f, 420f, p2Class.accentColor, 0.45f, 0.45f, isRing = true))
+            for (e in enemies) {
+                if (!e.isDead && hypot(e.x - p2X, e.y - p2Y) <= 420f) {
+                    damageEnemy(e, ultDmg, true, 0f, 0f, "ألتيمت الشريك")
+                }
+            }
+            audio.playNova()
+        }
 
-        p2Vx = cm.remoteInputX * moveSpeed
-        p2Vy = cm.remoteInputY * moveSpeed
+        p2Vx = cm.remoteInputX * p2MoveSpeed
+        p2Vy = cm.remoteInputY * p2MoveSpeed
         p2X += p2Vx * dt
         p2Y += p2Vy * dt
         if (hypot(p2Vx, p2Vy) > 15f) {
@@ -1395,26 +1477,122 @@ class GameEngine(
                 }
             }
             if (nearest != null) {
-                p2FireCooldown = 1f / fireRate
+                p2FireCooldown = 1f / p2FireRate
                 val a = atan2(nearest.y - p2Y, nearest.x - p2X)
                 p2Angle = a
-                projectiles.add(
-                    Projectile(
-                        x = p2X + cos(a) * 20f,
-                        y = p2Y + sin(a) * 20f,
-                        vx = cos(a) * projSpeed,
-                        vy = sin(a) * projSpeed,
-                        damage = damage * 0.85f,
-                        radius = 7f,
-                        pierceLeft = pierce,
-                        ricochetLeft = 0,
-                        isCrit = false,
-                        color = 0xFF10B981.toInt(),
-                        weaponTag = "الشريك"
+                val shots = p2Multishot
+                for (s in 0 until shots) {
+                    val spread = (s - (shots - 1) * 0.5f) * 0.14f
+                    val sa = a + spread
+                    projectiles.add(
+                        Projectile(
+                            x = p2X + cos(sa) * 20f,
+                            y = p2Y + sin(sa) * 20f,
+                            vx = cos(sa) * projSpeed,
+                            vy = sin(sa) * projSpeed,
+                            damage = p2Damage,
+                            radius = 7f,
+                            pierceLeft = p2Pierce,
+                            ricochetLeft = 0,
+                            isCrit = Random.nextFloat() < p2CritChance,
+                            color = p2Class.accentColor,
+                            weaponTag = "الشريك",
+                            ownerId = 2
+                        )
                     )
-                )
+                }
             }
         }
+    }
+
+    fun initCoopP2FromHandshake(classId: String, skinId: String) {
+        p2Class = HeroClass.entries.firstOrNull { it.id == classId } ?: HeroClass.CYBER_VANGUARD
+        p2Skin = ShipSkin.entries.firstOrNull { it.id == skinId } ?: ShipSkin.CORE_CLASSIC
+        p2ActiveWeapons.clear()
+        p2OwnedPassives.clear()
+        p2OwnedPassiveLevels.clear()
+        p2EvolvedWeapons.clear()
+        p2MaxHp = 100f + upgrades.bonusHp()
+        p2Damage = 20f * upgrades.damageMultiplier()
+        p2FireRate = 2.5f * upgrades.fireRateMultiplier()
+        p2MoveSpeed = 315f * upgrades.moveSpeedMultiplier()
+        p2CritChance = 0.08f + upgrades.bonusCritChance()
+        p2Armor = upgrades.bonusArmor()
+        p2DashMaxCooldown = 4.0f
+        p2DashCooldown = 0f
+        p2UltimateLevel = 0
+        p2UltCooldown = 0f
+        p2Multishot = 1
+        p2Pierce = 0
+        when (p2Class) {
+            HeroClass.CYBER_VANGUARD -> {
+                p2MaxHp *= 1.40f; p2Armor += 3.5f
+                p2ActiveWeapons[MysteryWeapon.PLASMA_BROADSWORD] = 1
+            }
+            HeroClass.VOID_ARCANIST -> {
+                p2Damage *= 1.12f
+                p2ActiveWeapons[MysteryWeapon.ARCANE_MISSILES] = 1
+            }
+            HeroClass.PHANTOM_STRIKER -> {
+                p2MoveSpeed *= 1.30f; p2CritChance += 0.15f; p2DashMaxCooldown = 2.0f; p2MaxHp *= 0.80f
+                p2ActiveWeapons[MysteryWeapon.TWIN_DAGGERS] = 1
+            }
+            HeroClass.MECH_ARTIFICER -> {
+                p2MoveSpeed *= 1.06f
+                p2ActiveWeapons[MysteryWeapon.AUTO_TURRET] = 1
+            }
+            HeroClass.CHRONO_WEAVER -> {
+                p2FireRate *= 1.15f; p2MoveSpeed *= 1.08f
+                p2ActiveWeapons[MysteryWeapon.CHRONO_BLADE] = 1
+            }
+            HeroClass.CRIMSON_REAPER -> {
+                p2Damage *= 1.20f; p2MaxHp *= 0.90f
+                p2ActiveWeapons[MysteryWeapon.BLOOD_SCYTHE] = 1
+            }
+        }
+        p2Hp = p2MaxHp
+    }
+
+    fun applyCoopP2UpgradeById(upgradeId: String) {
+        val card = coopP2PendingCards.firstOrNull { it.id == upgradeId } ?: return
+        applyCoopP2Upgrade(card)
+    }
+
+    fun applyCoopP2Upgrade(card: InRunUpgrade) {
+        if (card.evolution != null) {
+            p2EvolvedWeapons.add(card.evolution)
+            p2Damage *= 1.25f
+        } else if (card.weapon != null) {
+            val cur = p2ActiveWeapons[card.weapon] ?: 0
+            p2ActiveWeapons[card.weapon] = cur + 1
+            p2Damage *= 1.08f
+            p2FireRate *= 1.06f
+        } else {
+            p2OwnedPassives.add(card.id)
+            p2OwnedPassiveLevels[card.id] = (p2OwnedPassiveLevels[card.id] ?: 0) + 1
+            p2Damage *= 1.12f
+            p2FireRate *= 1.08f
+            p2MaxHp += 20f
+            p2Hp = min(p2MaxHp, p2Hp + 20f)
+        }
+    }
+
+    fun applyCoopP2ApexByType(typeName: String) {
+        when (typeName) {
+            ApexRelicType.SUMMON_CLONE.name -> p2Damage *= 1.25f
+            ApexRelicType.CLASS_ULTIMATE.name -> p2UltimateLevel++
+            else -> {
+                p2Damage *= 1.25f; p2FireRate *= 1.20f; p2MaxHp *= 1.25f; p2Hp = p2MaxHp
+            }
+        }
+    }
+
+    fun nearestAlivePlayerTo(ex: Float, ey: Float): Pair<Float, Float> {
+        if (!isCoopActive || p2Downed) return playerX to playerY
+        if (p1Downed) return p2X to p2Y
+        val d1 = hypot(playerX - ex, playerY - ey)
+        val d2 = hypot(p2X - ex, p2Y - ey)
+        return if (d2 < d1) (p2X to p2Y) else (playerX to playerY)
     }
 
     fun damageCoopP2(rawAmount: Float) {
@@ -1476,31 +1654,119 @@ class GameEngine(
                 coopPausedByHost = header[15] == "1"
                 playerAngle = header[16].toFloat()
                 p2Angle = header[17].toFloat()
+
+                if (header.size >= 36) {
+                    level = header[18].toIntOrNull() ?: level
+                    clientXpRatio = (header[19].toFloatOrNull() ?: 0f).coerceIn(0f, 1f)
+                    nextBossKillMilestone = header[20].toIntOrNull() ?: nextBossKillMilestone
+                    clientP1DashRatio = header[21].toFloatOrNull() ?: 0f
+                    clientP1UltRatio = header[22].toFloatOrNull() ?: -1f
+                    clientP2DashRatio = header[23].toFloatOrNull() ?: 0f
+                    clientP2UltRatio = header[24].toFloatOrNull() ?: -1f
+                    playerClass = HeroClass.entries.getOrElse(header[25].toIntOrNull() ?: 0) { HeroClass.CYBER_VANGUARD }
+                    playerSkin = ShipSkin.entries.getOrElse(header[26].toIntOrNull() ?: 0) { ShipSkin.CORE_CLASSIC }
+                    p2Class = HeroClass.entries.getOrElse(header[27].toIntOrNull() ?: 0) { HeroClass.CYBER_VANGUARD }
+                    p2Skin = ShipSkin.entries.getOrElse(header[28].toIntOrNull() ?: 0) { ShipSkin.CORE_CLASSIC }
+                    bossIntroTimer = header[29].toFloatOrNull() ?: 0f
+                    val newModal = header[30].toIntOrNull() ?: 0
+                    coopP1Picked = header[31] == "1"
+                    coopP2Picked = header[32] == "1"
+
+                    clientP1BuildTags.clear()
+                    if (header[33].isNotEmpty()) clientP1BuildTags.addAll(header[33].split("+"))
+                    clientP2BuildTags.clear()
+                    if (header[34].isNotEmpty()) clientP2BuildTags.addAll(header[34].split("+"))
+
+                    val choiceIds = if (header[35].isNotEmpty()) header[35].split("+") else emptyList()
+                    coopP2PendingChoiceIds = choiceIds
+                    if (newModal != 0 && !coopP2Picked && (coopModalType != newModal)) {
+                        coopModalType = newModal
+                        onClientCoopModalNeeded?.invoke(newModal, choiceIds)
+                    } else if (newModal == 0) {
+                        coopModalType = 0
+                    }
+                }
             }
             enemies.clear()
+            var anyBoss = false
             if (sections.size > 1 && sections[1].isNotEmpty()) {
                 val eTokens = sections[1].split(";")
                 var idx = 1
                 for (tok in eTokens) {
                     val f = tok.split(",")
                     if (f.size >= 3) {
-                        val t = EnemyType.entries.getOrElse(f[0].toIntOrNull() ?: 0) { EnemyType.SWARMER }
-                        val ex = f[1].toFloatOrNull() ?: continue
-                        val ey = f[2].toFloatOrNull() ?: continue
-                        enemies.add(Enemy(idx++, t, ex, ey, t.baseHp, t.baseHp, t.baseSpeed, t.radius))
+                        if (f.size >= 13) {
+                            val eid = f[0].toIntOrNull() ?: idx++
+                            val t = EnemyType.entries.getOrElse(f[1].toIntOrNull() ?: 0) { EnemyType.SWARMER }
+                            val ex = f[2].toFloatOrNull() ?: continue
+                            val ey = f[3].toFloatOrNull() ?: continue
+                            val ehp = f[4].toFloatOrNull() ?: t.baseHp
+                            val emax = (f[5].toFloatOrNull() ?: t.baseHp).coerceAtLeast(1f)
+                            val enemyObj = Enemy(eid, t, ex, ey, ehp, emax, t.baseSpeed, if (t == EnemyType.MINI_BOSS || t == EnemyType.MEGA_BOSS) 92f else t.radius)
+                            enemyObj.mutationAura = f[6].toIntOrNull() ?: 0
+                            val archOrd = f[7].toIntOrNull() ?: -1
+                            if (archOrd >= 0) enemyObj.bossArchetype = BossArchetype.entries.getOrNull(archOrd)
+                            enemyObj.enraged = f[8] == "1"
+                            enemyObj.actionState = f[9].toIntOrNull() ?: 0
+                            enemyObj.stateTimer = f[10].toFloatOrNull() ?: 0f
+                            enemyObj.targetX = f[11].toFloatOrNull() ?: 0f
+                            enemyObj.targetY = f[12].toFloatOrNull() ?: 0f
+                            if (enemyObj.isBoss) anyBoss = true
+                            enemies.add(enemyObj)
+                        } else {
+                            val t = EnemyType.entries.getOrElse(f[0].toIntOrNull() ?: 0) { EnemyType.SWARMER }
+                            val ex = f[1].toFloatOrNull() ?: continue
+                            val ey = f[2].toFloatOrNull() ?: continue
+                            enemies.add(Enemy(idx++, t, ex, ey, t.baseHp, t.baseHp, t.baseSpeed, t.radius))
+                        }
                     }
                 }
             }
+            isBossPhaseActive = anyBoss
             projectiles.clear()
             if (sections.size > 2 && sections[2].isNotEmpty()) {
                 val pTokens = sections[2].split(";")
                 for (tok in pTokens) {
                     val f = tok.split(",")
-                    if (f.size >= 3) {
+                    if (f.size >= 4) {
+                        val owner = f[0].toIntOrNull() ?: 1
+                        val px = f[1].toFloatOrNull() ?: continue
+                        val py = f[2].toFloatOrNull() ?: continue
+                        val col = f[3].toIntOrNull() ?: 0xFF06B6D4.toInt()
+                        projectiles.add(Projectile(px, py, 0f, 0f, 0f, 6f, 0, 0, false, color = col, ownerId = owner))
+                    } else if (f.size >= 3) {
                         val px = f[0].toFloatOrNull() ?: continue
                         val py = f[1].toFloatOrNull() ?: continue
                         val col = f[2].toIntOrNull() ?: 0xFF06B6D4.toInt()
                         projectiles.add(Projectile(px, py, 0f, 0f, 0f, 6f, 0, 0, false, color = col))
+                    }
+                }
+            }
+            enemyBullets.clear()
+            if (sections.size > 3 && sections[3].isNotEmpty()) {
+                val bTokens = sections[3].split(";")
+                for (tok in bTokens) {
+                    val f = tok.split(",")
+                    if (f.size >= 4) {
+                        val bx = f[0].toFloatOrNull() ?: continue
+                        val by = f[1].toFloatOrNull() ?: continue
+                        val br = f[2].toFloatOrNull() ?: 8f
+                        val col = f[3].toIntOrNull() ?: 0xFFEF4444.toInt()
+                        enemyBullets.add(EnemyBullet(bx, by, 0f, 0f, 0f, br, color = col))
+                    }
+                }
+            }
+            pickups.clear()
+            if (sections.size > 4 && sections[4].isNotEmpty()) {
+                val pkTokens = sections[4].split(";")
+                for (tok in pkTokens) {
+                    val f = tok.split(",")
+                    if (f.size >= 4) {
+                        val isG = f[0] == "1"
+                        val pkx = f[1].toFloatOrNull() ?: continue
+                        val pky = f[2].toFloatOrNull() ?: continue
+                        val pkv = f[3].toIntOrNull() ?: 1
+                        pickups.add(Pickup(pkx, pky, isGold = isG, value = pkv))
                     }
                 }
             }
@@ -2583,8 +2849,13 @@ class GameEngine(
             }
             e.animPhase += dt * (if (e.slowTimer > 0f) 5f else 9f)
 
-            val dx = playerX - e.x
-            val dy = playerY - e.y
+            val (tx, ty) = if (e.isBoss && isCoopActive && !p2Downed && (p1Downed || ((e.actionState + (elapsedRunTime / 4f).toInt()) % 2 == 1))) {
+                p2X to p2Y
+            } else {
+                nearestAlivePlayerTo(e.x, e.y)
+            }
+            val dx = tx - e.x
+            val dy = ty - e.y
             val dist = max(0.01f, hypot(dx, dy))
             val dirX = dx / dist
             val dirY = dy / dist
@@ -3801,13 +4072,21 @@ class GameEngine(
         for (i in bossChests.indices.reversed()) {
             val chest = bossChests[i]
             chest.pulsePhase += dt * 4f
-            if (hypot(playerX - chest.x, playerY - chest.y) <= playerRadius + 34f) {
+            val d1 = hypot(playerX - chest.x, playerY - chest.y)
+            val d2 = if (isCoopActive && isCoopHost && !p2Downed) hypot(p2X - chest.x, p2Y - chest.y) else Float.MAX_VALUE
+            if (min(d1, d2) <= playerRadius + 34f) {
                 bossChests.removeAt(i)
                 audio.playChest()
                 val jackpot = 100 + wave * 20
                 runGold += jackpot
                 if (!isDemoMode) {
                     upgrades.addMissionProgress(0, 0, jackpot)
+                    if (isCoopActive && isCoopHost) {
+                        coopModalType = 2
+                        coopP1Picked = false
+                        coopP2Picked = false
+                        coopP2PendingChoiceIds = listOf("SUMMON_CLONE", "CLASS_ULTIMATE", "AWAKEN_OR_RECLASS")
+                    }
                     onApexCoreOpened?.invoke(buildApexRelicOptions())
                 }
                 return
@@ -3816,9 +4095,14 @@ class GameEngine(
 
         for (i in pickups.indices.reversed()) {
             val pk = pickups[i]
-            val dx = playerX - pk.x
-            val dy = playerY - pk.y
-            val dist = hypot(dx, dy)
+            val d1 = hypot(playerX - pk.x, playerY - pk.y)
+            val d2 = if (isCoopActive && isCoopHost && !p2Downed) hypot(p2X - pk.x, p2Y - pk.y) else Float.MAX_VALUE
+            val targetP2 = d2 < d1
+            val tx = if (targetP2) p2X else playerX
+            val ty = if (targetP2) p2Y else playerY
+            val dx = tx - pk.x
+            val dy = ty - pk.y
+            val dist = min(d1, d2)
             if (dist <= magnetRange) pk.magnetized = true
             if (pk.magnetized && dist > 1f) {
                 val pullSpeed = 560f
@@ -3853,6 +4137,15 @@ class GameEngine(
         if (isDemoMode) {
             cards.firstOrNull()?.let { applyInRunUpgrade(it) }
             return
+        }
+        if (isCoopActive && isCoopHost) {
+            coopModalType = 1
+            coopP1Picked = false
+            coopP2Picked = false
+            coopP2PendingCards = upgrades.rollDraftOptions(
+                p2ActiveWeapons, p2Multishot, p2OwnedPassives, p2EvolvedWeapons, emptySet(), p2OwnedPassiveLevels, p2Class
+            )
+            coopP2PendingChoiceIds = coopP2PendingCards.map { it.id }
         }
         audio.playLevelUp()
         onLevelUpNeeded?.invoke(cards)

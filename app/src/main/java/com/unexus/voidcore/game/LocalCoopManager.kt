@@ -49,10 +49,22 @@ class LocalCoopManager(private val context: Context) {
     val isConnectionHealthy: Boolean
         get() = isConnected && (System.currentTimeMillis() - lastPacketReceivedMs) < 2500L
 
-    // Remote player input (read by Host)
+    // Remote player input & handshake metadata (read by Host)
     @Volatile var remoteInputX: Float = 0f
     @Volatile var remoteInputY: Float = 0f
     val remoteDashRequested = AtomicBoolean(false)
+    val remoteUltRequested = AtomicBoolean(false)
+    @Volatile var remoteClientClassId: String = HeroClass.CYBER_VANGUARD.id
+    @Volatile var remoteClientSkinId: String = ShipSkin.CORE_CLASSIC.id
+    val clientMetaUpdated = AtomicBoolean(false)
+
+    // Client pick response (read by Host)
+    @Volatile var remotePickModalType: Int = 0
+    @Volatile var remotePickId: String = ""
+
+    // Local Client lobby selection (sent in JOIN handshake)
+    @Volatile var localClientClassId: String = HeroClass.CYBER_VANGUARD.id
+    @Volatile var localClientSkinId: String = ShipSkin.CORE_CLASSIC.id
 
     // Latest state snapshot (read by Client)
     @Volatile var latestStatePacket: String? = null
@@ -224,6 +236,12 @@ class LocalCoopManager(private val context: Context) {
                         peerAddress = pkt.address
                         peerPort = pkt.port
                         if (msg.startsWith("JOIN")) {
+                            val jParts = msg.split("|")
+                            if (jParts.size >= 3) {
+                                remoteClientClassId = jParts[1]
+                                remoteClientSkinId = jParts[2]
+                                clientMetaUpdated.set(true)
+                            }
                             if (!isConnected) {
                                 isConnected = true
                                 statusText = "متصل مع ${pkt.address.hostAddress}"
@@ -238,6 +256,13 @@ class LocalCoopManager(private val context: Context) {
                                 remoteInputX = (parts[0].toFloatOrNull() ?: 0f).coerceIn(-1f, 1f)
                                 remoteInputY = (parts[1].toFloatOrNull() ?: 0f).coerceIn(-1f, 1f)
                                 if (parts[2] == "1") remoteDashRequested.set(true)
+                                if (parts.size >= 4 && parts[3] == "1") remoteUltRequested.set(true)
+                            }
+                        } else if (msg.startsWith("PICK:")) {
+                            val pParts = msg.removePrefix("PICK:").split("|")
+                            if (pParts.size >= 2) {
+                                remotePickModalType = pParts[0].toIntOrNull() ?: 0
+                                remotePickId = pParts[1]
                             }
                         }
                     } catch (_: java.net.SocketTimeoutException) {
@@ -273,14 +298,15 @@ class LocalCoopManager(private val context: Context) {
                 val sock = DatagramSocket()
                 sock.soTimeout = 400
                 socket = sock
-                sendRaw("JOIN")
+                val joinMsg = "JOIN|$localClientClassId|$localClientSkinId"
+                sendRaw(joinMsg)
 
-                val buf = ByteArray(8192)
+                val buf = ByteArray(16384)
                 var lastJoinPing = System.currentTimeMillis()
                 while (running.get()) {
                     if (!isConnected && System.currentTimeMillis() - lastJoinPing > 500L) {
                         lastJoinPing = System.currentTimeMillis()
-                        sendRaw("JOIN")
+                        sendRaw(joinMsg)
                     }
                     try {
                         val pkt = DatagramPacket(buf, buf.size)
@@ -311,22 +337,29 @@ class LocalCoopManager(private val context: Context) {
         t.start()
     }
 
-    fun sendClientInput(dx: Float, dy: Float, dash: Boolean) {
+    fun sendClientInput(dx: Float, dy: Float, dash: Boolean, ult: Boolean = false) {
         if (role != Role.CLIENT || !running.get()) return
         val now = System.currentTimeMillis()
-        if (!dash && now - lastSendMs < 33L) return // 30 Hz responsive input
+        if (!dash && !ult && now - lastSendMs < 33L) return // 30 Hz responsive input
         lastSendMs = now
-        val payload = "IN:%.3f,%.3f,%d".format(java.util.Locale.US, dx.coerceIn(-1f, 1f), dy.coerceIn(-1f, 1f), if (dash) 1 else 0)
+        val payload = "IN:%.3f,%.3f,%d,%d".format(
+            java.util.Locale.US,
+            dx.coerceIn(-1f, 1f),
+            dy.coerceIn(-1f, 1f),
+            if (dash) 1 else 0,
+            if (ult) 1 else 0
+        )
         sendExecutor?.execute { sendRaw(payload) }
     }
 
-    fun sendHostState(engine: GameEngine, isPaused: Boolean = false) {
-        if (role != Role.HOST || !isConnected || !running.get()) return
-        val now = System.currentTimeMillis()
-        if (now - lastHostStateSendMs < 40L) return // 25 Hz sync
-        lastHostStateSendMs = now
+    fun sendClientPick(modalType: Int, choiceId: String) {
+        if (role != Role.CLIENT || !running.get()) return
+        val payload = "PICK:$modalType|$choiceId"
+        sendExecutor?.execute { sendRaw(payload) }
+    }
 
-        val sb = StringBuilder(768)
+    fun buildHostStatePacket(engine: GameEngine, isPaused: Boolean = false): String {
+        val sb = StringBuilder(2048)
         sb.append("ST:")
         sb.append(engine.playerX.toInt()).append(',')
         sb.append(engine.playerY.toInt()).append(',')
@@ -343,24 +376,94 @@ class LocalCoopManager(private val context: Context) {
         sb.append(engine.wave).append(',')
         sb.append(engine.kills).append(',')
         sb.append(engine.runGold).append(',')
-        sb.append(if (isPaused) 1 else 0).append(',')
+        sb.append(if (isPaused || engine.coopModalType != 0) 1 else 0).append(',')
         sb.append("%.2f".format(java.util.Locale.US, engine.playerAngle)).append(',')
-        sb.append("%.2f".format(java.util.Locale.US, engine.p2Angle)).append('|')
+        sb.append("%.2f".format(java.util.Locale.US, engine.p2Angle)).append(',')
 
-        val maxEnemies = engine.enemies.size.coerceAtMost(28)
+        // Extended Co-op Header fields (indices 18..35)
+        val xpRatio = if (engine.xpToNext > 0) (engine.xp.toFloat() / engine.xpToNext.toFloat()).coerceIn(0f, 1f) else 0f
+        val p1DashRatio = (engine.dashCooldown / engine.dashMaxCooldown.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+        val p1UltRatio = if (engine.ultimateLevel > 0) (engine.ultimateCooldown / engine.ultimateMaxCooldown.coerceAtLeast(1f)).coerceIn(0f, 1f) else -1f
+        val p2DashRatio = (engine.p2DashCooldown / engine.p2DashMaxCooldown.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+        val p2UltRatio = if (engine.p2UltimateLevel > 0) (engine.p2UltCooldown / 14f).coerceIn(0f, 1f) else -1f
+
+        sb.append(engine.level).append(',')
+        sb.append("%.3f".format(java.util.Locale.US, xpRatio)).append(',')
+        sb.append(engine.nextBossKillMilestone).append(',')
+        sb.append("%.2f".format(java.util.Locale.US, p1DashRatio)).append(',')
+        sb.append("%.2f".format(java.util.Locale.US, p1UltRatio)).append(',')
+        sb.append("%.2f".format(java.util.Locale.US, p2DashRatio)).append(',')
+        sb.append("%.2f".format(java.util.Locale.US, p2UltRatio)).append(',')
+        sb.append(engine.playerClass.ordinal).append(',')
+        sb.append(engine.playerSkin.ordinal).append(',')
+        sb.append(engine.p2Class.ordinal).append(',')
+        sb.append(engine.p2Skin.ordinal).append(',')
+        sb.append("%.2f".format(java.util.Locale.US, engine.bossIntroTimer)).append(',')
+        sb.append(engine.coopModalType).append(',')
+        sb.append(if (engine.coopP1Picked) 1 else 0).append(',')
+        sb.append(if (engine.coopP2Picked) 1 else 0).append(',')
+        sb.append(engine.activeWeapons.keys.joinToString("+") { it.name }).append(',')
+        sb.append(engine.p2ActiveWeapons.keys.joinToString("+") { it.name }).append(',')
+        sb.append(engine.coopP2PendingChoiceIds.joinToString("+")).append('|')
+
+        // Section 1: ALL Active Enemies (up to 50)
+        val maxEnemies = engine.enemies.size.coerceAtMost(50)
+        var eWritten = 0
         for (i in 0 until maxEnemies) {
             val e = engine.enemies[i]
-            if (i > 0) sb.append(';')
-            sb.append(e.type.ordinal).append(',').append(e.x.toInt()).append(',').append(e.y.toInt())
+            if (e.isDead) continue
+            if (eWritten > 0) sb.append(';')
+            sb.append(e.id).append(',')
+            sb.append(e.type.ordinal).append(',')
+            sb.append(e.x.toInt()).append(',')
+            sb.append(e.y.toInt()).append(',')
+            sb.append(e.hp.toInt()).append(',')
+            sb.append(e.maxHp.toInt()).append(',')
+            sb.append(e.mutationAura).append(',')
+            sb.append(e.bossArchetype?.ordinal ?: -1).append(',')
+            sb.append(if (e.enraged) 1 else 0).append(',')
+            sb.append(e.actionState).append(',')
+            sb.append("%.2f".format(java.util.Locale.US, e.stateTimer)).append(',')
+            sb.append(e.targetX.toInt()).append(',')
+            sb.append(e.targetY.toInt())
+            eWritten++
         }
         sb.append('|')
-        val maxProj = engine.projectiles.size.coerceAtMost(24)
+
+        // Section 2: Projectiles (tagged with ownerId: 1=Host, 2=Client)
+        val maxProj = engine.projectiles.size.coerceAtMost(48)
         for (i in 0 until maxProj) {
             val p = engine.projectiles[i]
             if (i > 0) sb.append(';')
-            sb.append(p.x.toInt()).append(',').append(p.y.toInt()).append(',').append(p.color)
+            sb.append(p.ownerId).append(',').append(p.x.toInt()).append(',').append(p.y.toInt()).append(',').append(p.color)
         }
-        val packetStr = sb.toString()
+        sb.append('|')
+
+        // Section 3: Enemy Bullets (up to 40)
+        val maxBullets = engine.enemyBullets.size.coerceAtMost(40)
+        for (i in 0 until maxBullets) {
+            val b = engine.enemyBullets[i]
+            if (i > 0) sb.append(';')
+            sb.append(b.x.toInt()).append(',').append(b.y.toInt()).append(',').append(b.radius.toInt()).append(',').append(b.color)
+        }
+        sb.append('|')
+
+        // Section 4: Pickups / XP & Gold (up to 48)
+        val maxPick = engine.pickups.size.coerceAtMost(48)
+        for (i in 0 until maxPick) {
+            val pk = engine.pickups[i]
+            if (i > 0) sb.append(';')
+            sb.append(if (pk.isGold) 1 else 0).append(',').append(pk.x.toInt()).append(',').append(pk.y.toInt()).append(',').append(pk.value)
+        }
+        return sb.toString()
+    }
+
+    fun sendHostState(engine: GameEngine, isPaused: Boolean = false) {
+        if (role != Role.HOST || !isConnected || !running.get()) return
+        val now = System.currentTimeMillis()
+        if (now - lastHostStateSendMs < 40L) return // 25 Hz sync
+        lastHostStateSendMs = now
+        val packetStr = buildHostStatePacket(engine, isPaused)
         sendExecutor?.execute { sendRaw(packetStr) }
     }
 
@@ -383,6 +486,9 @@ class LocalCoopManager(private val context: Context) {
         remoteInputX = 0f
         remoteInputY = 0f
         remoteDashRequested.set(false)
+        remoteUltRequested.set(false)
+        remotePickModalType = 0
+        remotePickId = ""
         try {
             socket?.close()
         } catch (_: Exception) {

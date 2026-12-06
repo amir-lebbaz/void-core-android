@@ -79,6 +79,8 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         private const val ACT_JOIN_DISCOVERED_ROOM = 36
         private const val ACT_UPGRADE_DECRYPT = 37
         private const val ACT_PICK_APEX_RELIC = 38
+        private const val ACT_COOP_CYCLE_CLASS = 39
+        private const val ACT_COOP_CYCLE_SKIN = 40
     }
 
     private enum class DecryptOrbKind { SHARD, GLITCH, JACKPOT, SHIELD, MAGNET, SLOW }
@@ -127,6 +129,8 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private var chestGold = 0
     private var chestAnimTimer = 0f
     private var apexRelicOptions: List<ApexRelicOption> = emptyList()
+    private var coopClientClassIdx = 0
+    private var coopClientSkinIdx = 0
     private val rouletteSpinLabels = arrayOf(
         "⚡ سرعة فائقة",
         "💥 ضرر حرج",
@@ -210,6 +214,32 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             engine.inputX = 0f
             engine.inputY = 0f
             state = GameState.APEX_RELIC
+        }
+
+        engine.onClientCoopModalNeeded = { modalType, choiceIds ->
+            joyActive = false
+            engine.inputX = 0f
+            engine.inputY = 0f
+            if (modalType == 1) {
+                val p2Cards = upgrades.rollDraftOptions(
+                    emptyMap(), 1, emptySet(), emptySet(), emptySet(), emptyMap(), engine.p2Class
+                )
+                draftCards = choiceIds.mapIndexed { idx, cid ->
+                    p2Cards.firstOrNull { it.id == cid }
+                        ?: MysteryWeapon.entries.firstOrNull { it.id == cid }?.let { w ->
+                            InRunUpgrade(w.id, w.nameAr, w.descAr, Rarity.RARE, "⚔️", w.ownerClass, weapon = w)
+                        }
+                        ?: p2Cards.getOrElse(idx) { p2Cards.first() }
+                }
+                state = GameState.LEVEL_UP
+            } else if (modalType == 2) {
+                apexRelicOptions = listOf(
+                    ApexRelicOption(ApexRelicType.SUMMON_CLONE, "تعزيز القوة (+25%)", "رفع ضرر الشريك +25%", "👥", 0xFF38BDF8.toInt()),
+                    ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, "مهارة الألتيمت", "فتح/ترقية زر المهارة القصوى", "⚡", 0xFFA855F7.toInt()),
+                    ApexRelicOption(ApexRelicType.AWAKEN_OR_RECLASS, "إيقاظ الفئة (+25%)", "تعزيز +25% ضرر وصحة", "🌟", 0xFFF59E0B.toInt())
+                )
+                state = GameState.APEX_RELIC
+            }
         }
 
         engine.onGameOver = { wave, kills, gold, unlocked ->
@@ -1224,7 +1254,16 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         val btnW = min(580f, w - 64f)
         val btnL = (w - btnW) * 0.5f
-        drawChamferedButton(canvas, btnL, h * 0.34f, btnW, 82f, "استضافة غرفة محلية (Host)", 0xFF06B6D4.toInt(), Color.WHITE, ACT_HOST_COOP, textSize = 25f, textColor = 0xFF050811.toInt())
+        val selCls = HeroClass.entries.getOrElse(coopClientClassIdx) { HeroClass.CYBER_VANGUARD }
+        val selSkin = ShipSkin.entries.getOrElse(coopClientSkinIdx) { ShipSkin.CORE_CLASSIC }
+        coop.localClientClassId = selCls.id
+        coop.localClientSkinId = selSkin.id
+
+        val halfW = (btnW - 14f) * 0.5f
+        drawChamferedButton(canvas, btnL, h * 0.31f, halfW, 56f, "فئتك: ${selCls.nameAr}", 0xDD0F172A.toInt(), selCls.accentColor, ACT_COOP_CYCLE_CLASS, textSize = 17f)
+        drawChamferedButton(canvas, btnL + halfW + 14f, h * 0.31f, halfW, 56f, "مظهرك: ${selSkin.nameAr}", 0xDD0F172A.toInt(), selSkin.primaryColor, ACT_COOP_CYCLE_SKIN, textSize = 17f)
+
+        drawChamferedButton(canvas, btnL, h * 0.39f, btnW, 78f, "استضافة غرفة محلية (Host)", 0xFF06B6D4.toInt(), Color.WHITE, ACT_HOST_COOP, textSize = 24f, textColor = 0xFF050811.toInt())
 
         val rooms = coop.discoveredRooms
         if (rooms.isNotEmpty()) {
@@ -1736,6 +1775,14 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                     }
                 }
             }
+            ACT_COOP_CYCLE_CLASS -> {
+                coopClientClassIdx = (coopClientClassIdx + 1) % HeroClass.entries.size
+                audio.hapticTick()
+            }
+            ACT_COOP_CYCLE_SKIN -> {
+                coopClientSkinIdx = (coopClientSkinIdx + 1) % ShipSkin.entries.size
+                audio.hapticTick()
+            }
             ACT_HOST_COOP -> {
                 coop.startHost {
                     post {
@@ -1755,12 +1802,19 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             ACT_PICK_DRAFT -> {
                 val card = draftCards.getOrNull(argIndex) ?: return
                 audio.hapticTick()
-                if (engine.isCoopActive) {
-                    engine.invulnTimer = max(engine.invulnTimer, 2.0f)
-                    engine.p2InvulnTimer = max(engine.p2InvulnTimer, 2.0f)
+                if (engine.isCoopActive && !engine.isCoopHost) {
+                    engine.coopP2Picked = true
+                    coop.sendClientPick(1, card.id)
+                    state = GameState.PLAYING
+                } else {
+                    if (engine.isCoopActive) {
+                        engine.coopP1Picked = true
+                        engine.invulnTimer = max(engine.invulnTimer, 2.0f)
+                        engine.p2InvulnTimer = max(engine.p2InvulnTimer, 2.0f)
+                    }
+                    state = GameState.PLAYING
+                    engine.applyInRunUpgrade(card)
                 }
-                state = GameState.PLAYING
-                engine.applyInRunUpgrade(card)
             }
             ACT_REROLL_DRAFT -> {
                 engine.rerollDraftCards()?.let { newCards ->
@@ -1780,7 +1834,13 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             ACT_PICK_APEX_RELIC -> {
                 val opt = apexRelicOptions.getOrNull(argIndex) ?: return
                 audio.hapticTick()
-                engine.applyApexRelic(opt)
+                if (engine.isCoopActive && !engine.isCoopHost) {
+                    engine.coopP2Picked = true
+                    coop.sendClientPick(2, opt.type.name)
+                } else {
+                    if (engine.isCoopActive) engine.coopP1Picked = true
+                    engine.applyApexRelic(opt)
+                }
                 state = GameState.PLAYING
             }
             ACT_RESUME_GAME -> state = GameState.PLAYING
@@ -1867,11 +1927,20 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             MotionEvent.ACTION_DOWN -> {
                 if (triggerHitBox(event.x, event.y)) return true
                 if (hypot(event.x - dashCx, event.y - dashCy) <= 68f) {
-                    engine.triggerDash()
+                    if (engine.isCoopActive && !engine.isCoopHost) {
+                        coop.sendClientInput(engine.inputX, engine.inputY, dash = true)
+                    } else {
+                        engine.triggerDash()
+                    }
                     return true
                 }
-                if (engine.ultimateLevel > 0 && hypot(event.x - ultCx, event.y - ultCy) <= 56f) {
-                    engine.triggerUltimate()
+                val hasUlt = if (engine.isCoopActive && !engine.isCoopHost) engine.clientP2UltRatio >= 0f else engine.ultimateLevel > 0
+                if (hasUlt && hypot(event.x - ultCx, event.y - ultCy) <= 56f) {
+                    if (engine.isCoopActive && !engine.isCoopHost) {
+                        coop.sendClientInput(engine.inputX, engine.inputY, dash = false, ult = true)
+                    } else {
+                        engine.triggerUltimate()
+                    }
                     return true
                 }
                 joyActive = true
@@ -1888,9 +1957,17 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 val px = event.getX(pIdx)
                 val py = event.getY(pIdx)
                 if (hypot(px - dashCx, py - dashCy) <= 68f) {
-                    engine.triggerDash()
-                } else if (engine.ultimateLevel > 0 && hypot(px - ultCx, py - ultCy) <= 56f) {
-                    engine.triggerUltimate()
+                    if (engine.isCoopActive && !engine.isCoopHost) {
+                        coop.sendClientInput(engine.inputX, engine.inputY, dash = true)
+                    } else {
+                        engine.triggerDash()
+                    }
+                } else if ((if (engine.isCoopActive && !engine.isCoopHost) engine.clientP2UltRatio >= 0f else engine.ultimateLevel > 0) && hypot(px - ultCx, py - ultCy) <= 56f) {
+                    if (engine.isCoopActive && !engine.isCoopHost) {
+                        coop.sendClientInput(engine.inputX, engine.inputY, dash = false, ult = true)
+                    } else {
+                        engine.triggerUltimate()
+                    }
                 }
             }
             MotionEvent.ACTION_MOVE -> {
