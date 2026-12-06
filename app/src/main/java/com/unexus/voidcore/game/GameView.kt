@@ -695,7 +695,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         val supIcon = when (sup) {
             TacticalSupportType.AI_PHANTOM -> VectorIconKind.SUPPORT_PHANTOM
             TacticalSupportType.NEURAL_HIJACK -> VectorIconKind.SUPPORT_HIJACK
-            TacticalSupportType.CYBER_SUMMON -> VectorIconKind.SUPPORT_SUMMON
+            TacticalSupportType.HERO_SUMMON -> VectorIconKind.SUPPORT_SUMMON
         }
         VectorIconRenderer.drawIcon(canvas, supIcon, clsLeft + 26f, supTop + 20f, 18f, sup.accentColor, uiFill, uiStroke, panelPath)
         renderer.drawShadowedText(canvas, "الدعم التكتيكي: ${sup.nameAr} • ${sup.descAr}", clsLeft + clsW * 0.54f, supTop + 26f, 14f, sup.accentColor)
@@ -1248,7 +1248,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 renderer.drawShadowedText(canvas, hc.descAr, cardLeft + cardW - 24f, cy + 78f, 16f, Color.WHITE, align = Paint.Align.RIGHT)
                 renderer.drawShadowedText(
                     canvas,
-                    "القدرة الفائقة: ${hc.ultNameAr} • سرعة x${hc.speedMult} • ضرر x${hc.damageMult}",
+                    "الرمز: ${hc.id.uppercase()} • موجة الفتح: ${hc.unlockWave} • تكلفة: ${hc.unlockGold}",
                     cardLeft + cardW - 24f, cy + 114f, 15f, 0xFF94A3B8.toInt(), align = Paint.Align.RIGHT
                 )
             }
@@ -1375,7 +1375,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 val iconKind = when (s) {
                     TacticalSupportType.AI_PHANTOM -> VectorIconKind.SUPPORT_PHANTOM
                     TacticalSupportType.NEURAL_HIJACK -> VectorIconKind.SUPPORT_HIJACK
-                    TacticalSupportType.CYBER_SUMMON -> VectorIconKind.SUPPORT_SUMMON
+                    TacticalSupportType.HERO_SUMMON -> VectorIconKind.SUPPORT_SUMMON
                 }
                 VectorIconRenderer.drawIcon(canvas, iconKind, 68f, cursorY + supH * 0.5f, 30f, s.accentColor, uiFill, uiStroke, panelPath)
                 renderer.drawShadowedText(canvas, s.nameAr, w - 44f, cursorY + 38f, 20f, s.accentColor, align = Paint.Align.RIGHT)

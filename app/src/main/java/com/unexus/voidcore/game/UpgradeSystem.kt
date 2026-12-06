@@ -1477,8 +1477,7 @@ class UpgradeSystem(context: Context) {
      */
     fun exportSaveCode(): String {
         save()
-        val raw = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_SAVE, "{}") ?: "{}"
+        val raw = prefs.getString(KEY_JSON, "{}") ?: "{}"
         val bytes = raw.toByteArray(Charsets.UTF_8)
         val crc = java.util.zip.CRC32()
         crc.update(bytes)
@@ -1500,8 +1499,7 @@ class UpgradeSystem(context: Context) {
             if (crc.value != expectedCrc) return false
             val json = String(bytes, Charsets.UTF_8)
             JSONObject(json) // validate JSON structure
-            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().putString(KEY_SAVE, json).apply()
+            prefs.edit().putString(KEY_JSON, json).commit()
             load()
             true
         } catch (_: Exception) {
