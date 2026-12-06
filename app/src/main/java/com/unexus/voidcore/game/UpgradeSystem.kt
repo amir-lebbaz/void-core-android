@@ -1039,46 +1039,46 @@ class UpgradeSystem(context: Context) {
         // STRICT CLASS-EXCLUSIVE PASSIVES & UPGRADES
         val allClassPassives = listOf(
             // CYBER_VANGUARD
-            InRunUpgrade("titan_plating", "تدريع التيتانيوم", "الدرع +3 • الصحة القصوى +45", Rarity.RARE, "🛡️", HeroClass.CYBER_VANGUARD),
-            InRunUpgrade("thorns_matrix", "مصفوفة الأشواك", "عكس 150% ضرر للمهاجمين", Rarity.LEGENDARY, "🌵", HeroClass.CYBER_VANGUARD),
-            InRunUpgrade("unstoppable_momentum", "زخم لا يوقف", "سرعة الحركة +12% • الضرر +20%", Rarity.COMMON, "⚡", HeroClass.CYBER_VANGUARD),
-            InRunUpgrade("vanguard_hp", "نواة الحارس", "صحة قصوى +50 • شفاء +60", Rarity.COMMON, "❤️", HeroClass.CYBER_VANGUARD),
-            InRunUpgrade("vanguard_cleave", "نصل البلازما", "الضرر +25% • الاختراق +1", Rarity.RARE, "⚔️", HeroClass.CYBER_VANGUARD),
+            InRunUpgrade("titan_plating", "تدريع التيتانيوم", "الدرع +3 • الصحة القصوى +45", Rarity.RARE, "SHD", HeroClass.CYBER_VANGUARD),
+            InRunUpgrade("thorns_matrix", "مصفوفة الأشواك", "عكس 150% ضرر للمهاجمين", Rarity.LEGENDARY, "THN", HeroClass.CYBER_VANGUARD),
+            InRunUpgrade("unstoppable_momentum", "زخم لا يوقف", "سرعة الحركة +12% • الضرر +20%", Rarity.COMMON, "SPD", HeroClass.CYBER_VANGUARD),
+            InRunUpgrade("vanguard_hp", "نواة الحارس", "صحة قصوى +50 • شفاء +60", Rarity.COMMON, "HP", HeroClass.CYBER_VANGUARD),
+            InRunUpgrade("vanguard_cleave", "نصل البلازما", "الضرر +25% • الاختراق +1", Rarity.RARE, "ATK", HeroClass.CYBER_VANGUARD),
 
             // VOID_ARCANIST
-            InRunUpgrade("mana_surge", "تدفق المانا", "سرعة الإطلاق وتقليص التبريد +22%", Rarity.RARE, "🔮", HeroClass.VOID_ARCANIST),
-            InRunUpgrade("astral_resonance", "رنين نجمي", "حجم الانفجارات والهالات +25%", Rarity.LEGENDARY, "✨", HeroClass.VOID_ARCANIST),
-            InRunUpgrade("void_burn", "احتراق الفراغ", "الضرر السحري +28%", Rarity.COMMON, "🔥", HeroClass.VOID_ARCANIST),
-            InRunUpgrade("arcanist_frost", "صقيع أبدي", "تبطيء الأعداء 40% عند الإصابة", Rarity.RARE, "❄️", HeroClass.VOID_ARCANIST),
-            InRunUpgrade("arcanist_magnet", "جذب كوني", "مدى المغناطيس +40%", Rarity.COMMON, "🧲", HeroClass.VOID_ARCANIST),
+            InRunUpgrade("mana_surge", "تدفق المانا", "سرعة الإطلاق وتقليص التبريد +22%", Rarity.RARE, "MNA", HeroClass.VOID_ARCANIST),
+            InRunUpgrade("astral_resonance", "رنين نجمي", "حجم الانفجارات والهالات +25%", Rarity.LEGENDARY, "AOE", HeroClass.VOID_ARCANIST),
+            InRunUpgrade("void_burn", "احتراق الفراغ", "الضرر السحري +28%", Rarity.COMMON, "BRN", HeroClass.VOID_ARCANIST),
+            InRunUpgrade("arcanist_frost", "صقيع أبدي", "تبطيء الأعداء 40% عند الإصابة", Rarity.RARE, "ICE", HeroClass.VOID_ARCANIST),
+            InRunUpgrade("arcanist_magnet", "جذب كوني", "مدى المغناطيس +40%", Rarity.COMMON, "MAG", HeroClass.VOID_ARCANIST),
 
             // PHANTOM_STRIKER
-            InRunUpgrade("lethal_precision", "دقة قاتلة", "الحرجة +12% • ضرر الحرجة +35%", Rarity.RARE, "💥", HeroClass.PHANTOM_STRIKER),
-            InRunUpgrade("adrenaline_rush", "اندفاع الأدرينالين", "سرعة الحركة +18% • الإطلاق +18%", Rarity.COMMON, "💨", HeroClass.PHANTOM_STRIKER),
-            InRunUpgrade("evasion_cloak", "عباءة المراوغة", "درع مراوغة متجدد كل 10ث", Rarity.LEGENDARY, "🥷", HeroClass.PHANTOM_STRIKER),
-            InRunUpgrade("striker_lifesteal", "نصل الدم", "شفاء +4 صحة عند القتل", Rarity.LEGENDARY, "🩸", HeroClass.PHANTOM_STRIKER),
-            InRunUpgrade("striker_ricochet", "ظل مرتد", "ارتداد الطلقات +1 • سرعة +25%", Rarity.RARE, "🔁", HeroClass.PHANTOM_STRIKER),
+            InRunUpgrade("lethal_precision", "دقة قاتلة", "الحرجة +12% • ضرر الحرجة +35%", Rarity.RARE, "CRT", HeroClass.PHANTOM_STRIKER),
+            InRunUpgrade("adrenaline_rush", "اندفاع الأدرينالين", "سرعة الحركة +18% • الإطلاق +18%", Rarity.COMMON, "SPD", HeroClass.PHANTOM_STRIKER),
+            InRunUpgrade("evasion_cloak", "عباءة المراوغة", "درع مراوغة متجدد كل 10ث", Rarity.LEGENDARY, "EVD", HeroClass.PHANTOM_STRIKER),
+            InRunUpgrade("striker_lifesteal", "نصل الدم", "شفاء +4 صحة عند القتل", Rarity.LEGENDARY, "STL", HeroClass.PHANTOM_STRIKER),
+            InRunUpgrade("striker_ricochet", "ظل مرتد", "ارتداد الطلقات +1 • سرعة +25%", Rarity.RARE, "RIC", HeroClass.PHANTOM_STRIKER),
 
             // MECH_ARTIFICER
-            InRunUpgrade("overclocked_circuits", "دوائر مفرطة السرعة", "سرعة إطلاق الآلات +25%", Rarity.RARE, "⚙️", HeroClass.MECH_ARTIFICER),
-            InRunUpgrade("scrap_salvage", "تجميع الخردة", "+1 مقذوف لكل رشقة", Rarity.LEGENDARY, "🔩", HeroClass.MECH_ARTIFICER),
-            InRunUpgrade("nano_repair", "إصلاح النانو", "تجدد صحة +3/ث • صحة قصوى +25", Rarity.COMMON, "🔧", HeroClass.MECH_ARTIFICER),
-            InRunUpgrade("artificer_boom", "رؤوس متفجرة", "انفجار الأعداء عند الموت", Rarity.LEGENDARY, "💣", HeroClass.MECH_ARTIFICER),
-            InRunUpgrade("artificer_gold", "حاصد المعادن", "الذهب +25% + 8 عملات", Rarity.COMMON, "🪙", HeroClass.MECH_ARTIFICER),
+            InRunUpgrade("overclocked_circuits", "دوائر مفرطة السرعة", "سرعة إطلاق الآلات +25%", Rarity.RARE, "OC", HeroClass.MECH_ARTIFICER),
+            InRunUpgrade("scrap_salvage", "تجميع الخردة", "+1 مقذوف لكل رشقة", Rarity.LEGENDARY, "MLT", HeroClass.MECH_ARTIFICER),
+            InRunUpgrade("nano_repair", "إصلاح النانو", "تجدد صحة +3/ث • صحة قصوى +25", Rarity.COMMON, "REG", HeroClass.MECH_ARTIFICER),
+            InRunUpgrade("artificer_boom", "رؤوس متفجرة", "انفجار الأعداء عند الموت", Rarity.LEGENDARY, "BM", HeroClass.MECH_ARTIFICER),
+            InRunUpgrade("artificer_gold", "حاصد المعادن", "الذهب +25% + 8 عملات", Rarity.COMMON, "GLD", HeroClass.MECH_ARTIFICER),
 
             // CHRONO_WEAVER
-            InRunUpgrade("time_dilation", "تمدد الزمن", "سرعة الإطلاق وتقليص التبريد +22%", Rarity.RARE, "⏳", HeroClass.CHRONO_WEAVER),
-            InRunUpgrade("echo_resonance", "رنين الصدى", "نطاق الصدى والانفجارات +25%", Rarity.LEGENDARY, "🌀", HeroClass.CHRONO_WEAVER),
-            InRunUpgrade("paradox_shield", "درع المفارقة", "درع طاقة متجدد كل 10ث", Rarity.LEGENDARY, "🛡️", HeroClass.CHRONO_WEAVER),
-            InRunUpgrade("chrono_haste", "تسارع زمني", "سرعة الحركة +18% • الضرر +16%", Rarity.COMMON, "⚡", HeroClass.CHRONO_WEAVER),
-            InRunUpgrade("stasis_mastery", "إتقان الركود", "تبطيء الأعداء 45% عند الإصابة", Rarity.RARE, "❄️", HeroClass.CHRONO_WEAVER),
+            InRunUpgrade("time_dilation", "تمدد الزمن", "سرعة الإطلاق وتقليص التبريد +22%", Rarity.RARE, "TIM", HeroClass.CHRONO_WEAVER),
+            InRunUpgrade("echo_resonance", "رنين الصدى", "نطاق الصدى والانفجارات +25%", Rarity.LEGENDARY, "ECH", HeroClass.CHRONO_WEAVER),
+            InRunUpgrade("paradox_shield", "درع المفارقة", "درع طاقة متجدد كل 10ث", Rarity.LEGENDARY, "SHD", HeroClass.CHRONO_WEAVER),
+            InRunUpgrade("chrono_haste", "تسارع زمني", "سرعة الحركة +18% • الضرر +16%", Rarity.COMMON, "SPD", HeroClass.CHRONO_WEAVER),
+            InRunUpgrade("stasis_mastery", "إتقان الركود", "تبطيء الأعداء 45% عند الإصابة", Rarity.RARE, "ICE", HeroClass.CHRONO_WEAVER),
 
             // CRIMSON_REAPER
-            InRunUpgrade("blood_pact", "ميثاق الدم", "الضرر +35% مقابل -10% صحة قصوى", Rarity.LEGENDARY, "🩸", HeroClass.CRIMSON_REAPER),
-            InRunUpgrade("crimson_drain", "نزيف القرمزي", "شفاء +5 صحة عند كل قتل", Rarity.RARE, "❤️", HeroClass.CRIMSON_REAPER),
-            InRunUpgrade("berserk_threshold", "جنون القرمزي", "+30% سرعة إطلاق تحت 50% صحة", Rarity.RARE, "🔥", HeroClass.CRIMSON_REAPER),
-            InRunUpgrade("sanguine_frenzy", "هيجان دموي", "الحرجة +12% • ضرر الحرجة +30%", Rarity.COMMON, "💥", HeroClass.CRIMSON_REAPER),
-            InRunUpgrade("reaper_scythe_edge", "حد المنجل", "الضرر +22% • الاختراق +1", Rarity.COMMON, "⚔️", HeroClass.CRIMSON_REAPER)
+            InRunUpgrade("blood_pact", "ميثاق الدم", "الضرر +35% مقابل -10% صحة قصوى", Rarity.LEGENDARY, "ATK", HeroClass.CRIMSON_REAPER),
+            InRunUpgrade("crimson_drain", "نزيف الأثير", "شفاء +5 صحة عند كل قتل", Rarity.RARE, "STL", HeroClass.CRIMSON_REAPER),
+            InRunUpgrade("berserk_threshold", "جنون الأثير", "+30% سرعة إطلاق تحت 50% صحة", Rarity.RARE, "BRN", HeroClass.CRIMSON_REAPER),
+            InRunUpgrade("sanguine_frenzy", "هيجان حاسم", "الحرجة +12% • ضرر الحرجة +30%", Rarity.COMMON, "CRT", HeroClass.CRIMSON_REAPER),
+            InRunUpgrade("reaper_scythe_edge", "حد المنجل", "الضرر +22% • الاختراق +1", Rarity.COMMON, "ATK", HeroClass.CRIMSON_REAPER)
         )
 
         val basePassives = allClassPassives.filter { it.ownerClass == playerClass }
@@ -1102,7 +1102,7 @@ class UpgradeSystem(context: Context) {
                             titleAr = "تطور: ${evo.nameAr}",
                             descAr = evo.descAr,
                             rarity = Rarity.LEGENDARY,
-                            iconTag = "👑",
+                            iconTag = "EVO",
                             ownerClass = playerClass,
                             evolution = evo
                         )
@@ -1118,7 +1118,7 @@ class UpgradeSystem(context: Context) {
                 if (weaponsFull && lvl == 0) continue
                 val rarity = if (lvl == 0) Rarity.LEGENDARY else Rarity.RARE
                 val title = if (lvl == 0) "تفعيل: ${w.nameAr}" else "${w.nameAr} (م${lvl + 1})"
-                pool.add(InRunUpgrade("weapon_${w.id}", title, w.descAr, rarity, "⚔️", ownerClass = playerClass, weapon = w))
+                pool.add(InRunUpgrade("weapon_${w.id}", title, w.descAr, rarity, "WEP", ownerClass = playerClass, weapon = w))
             }
         }
 
@@ -1153,9 +1153,9 @@ class UpgradeSystem(context: Context) {
         }
 
         val fallbacks = listOf(
-            InRunUpgrade("fallback_heal_dmg", "تعزيز طارئ", "شفاء +25% صحة • الضرر +5%", Rarity.RARE, "💖"),
-            InRunUpgrade("fallback_gold_rate", "فائض الطاقة", "+35 🪙 ذهب • سرعة الإطلاق +5%", Rarity.COMMON, "🪙"),
-            InRunUpgrade("fallback_crit_heal", "تركيز قاتل", "الحرجة +3% • شفاء +15% صحة", Rarity.COMMON, "🎯")
+            InRunUpgrade("fallback_heal_dmg", "تعزيز طارئ", "شفاء +25% صحة • الضرر +5%", Rarity.RARE, "HP"),
+            InRunUpgrade("fallback_gold_rate", "فائض الطاقة", "+35 ذهب • سرعة الإطلاق +5%", Rarity.COMMON, "GLD"),
+            InRunUpgrade("fallback_crit_heal", "تركيز قاتل", "الحرجة +3% • شفاء +15% صحة", Rarity.COMMON, "CRT")
         )
         var fbIdx = 0
         while (selected.size < 3) {
@@ -1184,7 +1184,7 @@ class UpgradeSystem(context: Context) {
                             titleAr = "تطور: ${evo.nameAr}",
                             descAr = evo.descAr,
                             rarity = Rarity.LEGENDARY,
-                            iconTag = "👑",
+                            iconTag = "EVO",
                             evolution = evo
                         )
                     )
@@ -1207,7 +1207,7 @@ class UpgradeSystem(context: Context) {
                             titleAr = "${w.nameAr} (+1 م)",
                             descAr = w.descAr,
                             rarity = Rarity.LEGENDARY,
-                            iconTag = "🛸",
+                            iconTag = "WEP",
                             weapon = w
                         )
                     )
@@ -1216,7 +1216,7 @@ class UpgradeSystem(context: Context) {
                 val lockedOwned = MysteryWeapon.entries.filter { isWeaponUnlocked(it) && !activeWeaponLevels.containsKey(it) }
                 if (lockedOwned.isNotEmpty()) {
                     val w = lockedOwned.random()
-                    rewards.add(InRunUpgrade("weapon_${w.id}", "تفعيل: ${w.nameAr}", w.descAr, Rarity.LEGENDARY, "🛸", weapon = w))
+                    rewards.add(InRunUpgrade("weapon_${w.id}", "تفعيل: ${w.nameAr}", w.descAr, Rarity.LEGENDARY, "WEP", weapon = w))
                 }
             }
         }
@@ -1469,6 +1469,43 @@ class UpgradeSystem(context: Context) {
                 }
             }
         } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Exports current save JSON as a Base64 + CRC32 checksum string ("VC1.<crcHex>.<b64>").
+     */
+    fun exportSaveCode(): String {
+        save()
+        val raw = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_SAVE, "{}") ?: "{}"
+        val bytes = raw.toByteArray(Charsets.UTF_8)
+        val crc = java.util.zip.CRC32()
+        crc.update(bytes)
+        val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        return "VC1.${crc.value.toString(16)}.$b64"
+    }
+
+    /**
+     * Validates CRC32 checksum and restores save data from a Save Code.
+     */
+    fun importSaveCode(code: String): Boolean {
+        val parts = code.trim().split(".")
+        if (parts.size != 3 || parts[0] != "VC1") return false
+        return try {
+            val expectedCrc = parts[1].toLong(16)
+            val bytes = android.util.Base64.decode(parts[2], android.util.Base64.DEFAULT)
+            val crc = java.util.zip.CRC32()
+            crc.update(bytes)
+            if (crc.value != expectedCrc) return false
+            val json = String(bytes, Charsets.UTF_8)
+            JSONObject(json) // validate JSON structure
+            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString(KEY_SAVE, json).apply()
+            load()
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 }

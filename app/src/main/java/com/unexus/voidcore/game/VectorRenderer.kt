@@ -132,6 +132,22 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         val offsetX = w * 0.5f - effCamX
         val offsetY = h * 0.5f - effCamY
 
+        // 0. Tiled 100% Procedural Chapter / Mode Environment from SpriteCache
+        val envBmp = spriteCache.getEnvironmentBitmap(BgEnvironment.forChapter(engine.currentChapter, engine.isBossRushRun))
+        val tileS = SpriteCache.BG_SIZE.toFloat()
+        val scrollX = ((-effCamX * 0.35f) % tileS + tileS) % tileS - tileS
+        val scrollY = ((-effCamY * 0.35f) % tileS + tileS) % tileS - tileS
+        var tx = scrollX
+        while (tx < w) {
+            var ty = scrollY
+            while (ty < h) {
+                tempRect.set(tx, ty, tx + tileS, ty + tileS)
+                canvas.drawBitmap(envBmp, null, tempRect, bitmapPaint)
+                ty += tileS
+            }
+            tx += tileS
+        }
+
         // 1. Drifting Biome Nebula Clouds & Parallax Space Dust Motes
         drawNebulaAndDust(canvas, engine.biomeIndex, effCamX, effCamY, w, h, timeSec)
 
@@ -1180,7 +1196,7 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             val br = engine.bossRush
             val split = br.liveSplitDelta()
             val timeStr = "%.2fث".format(java.util.Locale.US, br.trialElapsed)
-            drawShadowedText(canvas, "⏱️ $timeStr", w * 0.5f, topY + 22f, 22f, Color.WHITE)
+            drawShadowedText(canvas, timeStr, w * 0.5f, topY + 22f, 22f, Color.WHITE)
             if (split != null) {
                 val sign = if (split <= 0f) "" else "+"
                 val col = if (split <= 0f) 0xFF10B981.toInt() else 0xFFF59E0B.toInt()
@@ -1241,8 +1257,8 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             cachedLvlVal = engine.level
             cachedBossState = bState
             cachedWaveStr = when (bState) {
-                1 -> "⚔️ مرحلة الزعيم • الموجة ${engine.wave}"
-                2 -> "✓ استراحة النصر • م${engine.level}"
+                1 -> "مرحلة الزعيم • الموجة ${engine.wave}"
+                2 -> "استراحة النصر • م${engine.level}"
                 else -> "الموجة ${engine.wave} • م${engine.level}"
             }
         }
@@ -1257,28 +1273,44 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             cachedKillsVal = engine.kills
             cachedMileVal = engine.nextBossKillMilestone
             cachedMilestoneStr = if (engine.isBossPhaseActive) {
-                "🪙 ${engine.runGold}   💀 ${engine.kills}"
+                "ذهب ${engine.runGold}  •  قتلى ${engine.kills}"
             } else {
-                "🪙 ${engine.runGold}   ☠️ ${engine.kills} / ${engine.nextBossKillMilestone}"
+                "ذهب ${engine.runGold}  •  ${engine.kills} / ${engine.nextBossKillMilestone}"
             }
         }
-        drawShadowedText(canvas, cachedMilestoneStr, w * 0.5f, topY + 54f, 22f, 0xFFF59E0B.toInt())
+        drawShadowedText(canvas, cachedMilestoneStr, w * 0.5f, topY + 54f, 20f, 0xFFF59E0B.toInt())
 
-        // Chamfered Control Pills on top-left
-        drawHudPill(canvas, 20f, topY, 54f, 46f, "⏸", 0xDD0F172A.toInt())
-        drawHudPill(canvas, 80f, topY, 54f, 46f, if (audio.isMuted) "🔇" else "🔊", 0xDD0F172A.toInt())
-        drawHudPill(canvas, 140f, topY, 54f, 46f, if (audio.isMusicEnabled) "🎵" else "🔕", 0xDD0F172A.toInt())
-        drawHudPill(canvas, 200f, topY, 54f, 46f, if (audio.isHapticsEnabled) "📳" else "📴", 0xDD0F172A.toInt())
+        // Chamfered Control Pills on top-left (Zero-Emoji Vector Icons)
+        drawHudPill(canvas, 20f, topY, 54f, 46f, "||", 0xDD0F172A.toInt())
+        drawHudPill(canvas, 80f, topY, 54f, 46f, "", 0xDD0F172A.toInt())
+        VectorIconRenderer.drawIcon(canvas, if (audio.isMuted) VectorIconKind.AUDIO_OFF else VectorIconKind.AUDIO_ON, 107f, topY + 23f, 28f, 0xFF00E5FF.toInt(), fillPaint, strokePaint, hudPath)
+        drawHudPill(canvas, 140f, topY, 54f, 46f, "", 0xDD0F172A.toInt())
+        VectorIconRenderer.drawIcon(canvas, if (audio.isMusicEnabled) VectorIconKind.MUSIC_ON else VectorIconKind.MUSIC_OFF, 167f, topY + 23f, 28f, 0xFF00E5FF.toInt(), fillPaint, strokePaint, hudPath)
+        drawHudPill(canvas, 200f, topY, 54f, 46f, if (audio.isHapticsEnabled) "اهتزاز" else "صامت", 0xDD0F172A.toInt())
+
+        // Player Procedural Hero PFP Frame (top-right next to HP bar)
+        val myCls = if (isClient) engine.p2Class else engine.playerClass
+        val pfpBmp = spriteCache.getHeroPortrait(myCls)
+        val pfpSize = 48f
+        val pfpCx = w - 22f - pfpSize * 0.5f
+        val pfpCy = topY + 56f
+        tempRect.set(pfpCx - pfpSize * 0.5f, pfpCy - pfpSize * 0.5f, pfpCx + pfpSize * 0.5f, pfpCy + pfpSize * 0.5f)
+        canvas.drawBitmap(pfpBmp, null, tempRect, bitmapPaint)
 
         // Interactive Mini-Radar
         renderMiniRadar(canvas, engine, 64f, topY + 106f, 42f)
 
-        // Boss Health Bar (shown ONLY during BOSS_PHASE)
+        // Boss Health Bar + Procedural Boss PFP (shown ONLY during BOSS_PHASE)
         val boss = if (engine.isBossPhaseActive) engine.enemies.firstOrNull { it.isBoss } else null
         if (boss != null) {
-            val bw = w * 0.72f
+            val bw = w * 0.66f
             val bx = (w - bw) * 0.5f
             val by = topY + 86f
+            boss.bossArchetype?.let { arch ->
+                val bPfp = spriteCache.getBossPortrait(arch)
+                tempRect.set(bx - 42f, by - 6f, bx - 2f, by + 34f)
+                canvas.drawBitmap(bPfp, null, tempRect, bitmapPaint)
+            }
             buildChamferedRect(hudPath, bx, by, bx + bw, by + 28f, 9f)
             fillPaint.color = 0xEE0F172A.toInt()
             canvas.drawPath(hudPath, fillPaint)
@@ -1311,7 +1343,7 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         // Co-op Connection Badge, Off-Screen Teammate Arrow & Host Pause Notice
         if (engine.isCoopActive) {
             val healthy = engine.coopManager?.isConnectionHealthy == true
-            val connText = if (healthy) "🟢 متصل" else "🔴 إعادة الاتصال..."
+            val connText = if (healthy) "متصل" else "إعادة الاتصال..."
             val connCol = if (healthy) 0xFF10B981.toInt() else 0xFFEF4444.toInt()
             drawHudPill(canvas, w * 0.5f - 85f, topY + 66f, 170f, 30f, connText, 0xDD0F172A.toInt())
             strokePaint.color = connCol
@@ -1335,23 +1367,23 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
                 val arrowCol = if (mateDowned) 0xFFEF4444.toInt() else if (engine.isCoopHost) 0xFF10B981.toInt() else 0xFF06B6D4.toInt()
                 fillPaint.color = arrowCol
                 drawPolygon(canvas, ax, ay, 18f, 3, angle, fillPaint)
-                drawShadowedText(canvas, if (mateDowned) "⚠️$mateLabel" else mateLabel, ax, ay + 30f, 17f, arrowCol)
+                drawShadowedText(canvas, if (mateDowned) "! $mateLabel" else mateLabel, ax, ay + 30f, 17f, arrowCol)
             }
 
             if (!engine.isCoopHost && engine.coopPausedByHost && engine.coopModalType == 0) {
-                drawShadowedText(canvas, "⏳ المضيف يختار ترقية...", w * 0.5f, h * 0.24f, 26f, 0xFFFACC15.toInt())
+                drawShadowedText(canvas, "المضيف يختار ترقية...", w * 0.5f, h * 0.24f, 26f, 0xFFFACC15.toInt())
             } else if (engine.coopModalType != 0 && ((engine.isCoopHost && engine.coopP1Picked && !engine.coopP2Picked) || (!engine.isCoopHost && engine.coopP2Picked && !engine.coopP1Picked))) {
-                drawShadowedText(canvas, "⏳ في انتظار اختيار الشريك...", w * 0.5f, h * 0.12f, 24f, 0xFFFACC15.toInt())
+                drawShadowedText(canvas, "في انتظار اختيار الشريك...", w * 0.5f, h * 0.12f, 24f, 0xFFFACC15.toInt())
             }
 
-            // Live Teammate Status Card (top-right under player HP)
+            // Live Teammate Status Card with Teammate Procedural PFP
             val mateCls = if (engine.isCoopHost) engine.p2Class else engine.playerClass
             val mateHp = if (engine.isCoopHost) engine.p2Hp else engine.hp
             val mateMaxHp = if (engine.isCoopHost) engine.p2MaxHp else engine.maxHp
             val mateFrac = (mateHp / mateMaxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
             val cardW = min(250f, w * 0.29f)
             val cardL = w - cardW - 22f
-            val cardT = topY + 42f
+            val cardT = topY + 86f
             buildChamferedRect(hudPath, cardL, cardT, cardL + cardW, cardT + 56f, 8f)
             fillPaint.color = 0xCC0B1222.toInt()
             canvas.drawPath(hudPath, fillPaint)
@@ -1359,7 +1391,11 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             strokePaint.strokeWidth = 2f
             canvas.drawPath(hudPath, strokePaint)
 
-            val mateTitle = if (mateDowned) "⚠️ ساقط • ${mateCls.nameAr}" else "${mateCls.nameAr} • م${engine.level}"
+            val matePfp = spriteCache.getHeroPortrait(mateCls)
+            tempRect.set(cardL - 44f, cardT + 6f, cardL - 2f, cardT + 48f)
+            canvas.drawBitmap(matePfp, null, tempRect, bitmapPaint)
+
+            val mateTitle = if (mateDowned) "ساقط • ${mateCls.nameAr}" else "${mateCls.nameAr} • م${engine.level}"
             drawShadowedText(canvas, mateTitle, cardL + cardW * 0.5f, cardT + 20f, 15f, if (mateDowned) 0xFFEF4444.toInt() else mateCls.accentColor)
             fillPaint.color = 0xFF1E293B.toInt()
             canvas.drawRect(cardL + 10f, cardT + 28f, cardL + cardW - 10f, cardT + 36f, fillPaint)

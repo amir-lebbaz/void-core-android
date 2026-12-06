@@ -39,6 +39,24 @@ class MainActivity : Activity() {
         setContentView(gameView)
 
         applyImmersiveFullscreen()
+        applyEdgeGestureExclusion()
+    }
+
+    private fun applyEdgeGestureExclusion() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.decorView.post {
+                val w = window.decorView.width
+                val h = window.decorView.height
+                if (w > 0 && h > 0) {
+                    val edgeW = (32f * resources.displayMetrics.density).toInt()
+                    val rects = listOf(
+                        android.graphics.Rect(0, h / 4, edgeW, h * 3 / 4),
+                        android.graphics.Rect(w - edgeW, h / 4, w, h * 3 / 4)
+                    )
+                    window.decorView.systemGestureExclusionRects = rects
+                }
+            }
+        }
     }
 
     private fun launchBastionMode() {

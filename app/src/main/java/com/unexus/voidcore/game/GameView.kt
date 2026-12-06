@@ -1,5 +1,7 @@
 package com.unexus.voidcore.game
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -98,6 +100,14 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         private const val ACT_CYCLE_RUSH_BOSS = 58
         private const val ACT_CYCLE_SUPPORT = 59
         private const val ACT_TRIGGER_SUPPORT = 60
+        private const val ACT_OPEN_SETTINGS = 61
+        private const val ACT_CLOSE_SETTINGS = 62
+        private const val ACT_EXPORT_SAVE = 63
+        private const val ACT_IMPORT_SAVE = 64
+        private const val ACT_OPEN_MODE_MODAL = 65
+        private const val ACT_CLOSE_MODE_MODAL = 66
+        private const val ACT_SELECT_MODE = 67
+        private const val ACT_DEPLOY_SELECTED_MODE = 68
     }
 
     private val audio = ProceduralAudio(context)
@@ -153,11 +163,11 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private var spotlightEnemyId: Int = -1
     private var spotlightGuardTimer: Float = 0f
     private val rouletteSpinLabels = arrayOf(
-        "⚡ سرعة فائقة",
-        "💥 ضرر حرج",
-        "🛡️ درع طاقة",
-        "🪙 ذهب مضاعف",
-        "✨ أثر فضائي نادر"
+        " سرعة فائقة",
+        " ضرر حرج",
+        " درع طاقة",
+        " ذهب مضاعف",
+        " أثر فضائي نادر"
     )
 
     // Game over stats
@@ -169,6 +179,12 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     // Scrollable modal state (Armory, Bestiary, Achievements)
     private var codexTab = 0
     private var armoryTab = 0 // 0=Upgrades, 1=Weapons, 2=Relics, 3=Skins
+    private var showSettingsModal = false
+    private var showModeModal = false
+    private var selectedMenuMode = 0 // 0=Survival, 1=BossRush, 2=Bastion, 3=Daily
+    private var saveStatusMsg = ""
+    private var saveStatusColor = 0xFF22D3EE.toInt()
+    private var saveStatusTimer = 0f
     private var modalScrollY = 0f
     private var modalMaxScroll = 0f
     private var dragStartY = 0f
@@ -232,16 +248,16 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 draftCards = choiceIds.mapIndexed { idx, cid ->
                     p2Cards.firstOrNull { it.id == cid }
                         ?: MysteryWeapon.entries.firstOrNull { it.id == cid }?.let { w ->
-                            InRunUpgrade(w.id, w.nameAr, w.descAr, Rarity.RARE, "⚔️", w.ownerClass, weapon = w)
+                            InRunUpgrade(w.id, w.nameAr, w.descAr, Rarity.RARE, "", w.ownerClass, weapon = w)
                         }
                         ?: p2Cards.getOrElse(idx) { p2Cards.first() }
                 }
                 state = GameState.LEVEL_UP
             } else if (modalType == 2) {
                 apexRelicOptions = listOf(
-                    ApexRelicOption(ApexRelicType.SUMMON_CLONE, "تعزيز القوة (+25%)", "رفع ضرر الشريك +25%", "👥", 0xFF38BDF8.toInt()),
-                    ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, "مهارة الألتيمت", "فتح/ترقية زر المهارة القصوى", "⚡", 0xFFA855F7.toInt()),
-                    ApexRelicOption(ApexRelicType.CURSED_DEAL, "☠️ صفقة ملعونة", "قوة هائلة مقابل ثمن خطير", "☠️", 0xFFEF4444.toInt(), cursedDeal = CursedDealType.GLASS_CANNON)
+                    ApexRelicOption(ApexRelicType.SUMMON_CLONE, "تعزيز القوة (+25%)", "رفع ضرر الشريك +25%", "", 0xFF38BDF8.toInt()),
+                    ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, "مهارة الألتيمت", "فتح/ترقية زر المهارة القصوى", "", 0xFFA855F7.toInt()),
+                    ApexRelicOption(ApexRelicType.CURSED_DEAL, " صفقة ملعونة", "قوة هائلة مقابل ثمن خطير", "", 0xFFEF4444.toInt(), cursedDeal = CursedDealType.GLASS_CANNON)
                 )
                 state = GameState.APEX_RELIC
             }
@@ -429,7 +445,17 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 true
             }
             GameState.LEVEL_UP, GameState.CHEST_ROULETTE, GameState.APEX_RELIC -> true
-            GameState.MENU -> false
+            GameState.MENU -> when {
+                showSettingsModal -> {
+                    showSettingsModal = false
+                    true
+                }
+                showModeModal -> {
+                    showModeModal = false
+                    true
+                }
+                else -> false
+            }
         }
     }
 
@@ -438,6 +464,9 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         val dt = ((frameTimeNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
         lastFrameNanos = frameTimeNanos
         totalTimeSec += dt
+        if (saveStatusTimer > 0f) {
+            saveStatusTimer = (saveStatusTimer - dt).coerceAtLeast(0f)
+        }
 
         // Authoritative BGM state & 40% ducking + 600ms smooth crossfade
         val desiredBgm = when (state) {
@@ -548,149 +577,335 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     }
 
     private fun drawMenu(canvas: Canvas, w: Float, h: Float) {
-        uiFill.color = 0x8A050811.toInt()
+        uiFill.color = 0x7A050811.toInt()
         canvas.drawRect(0f, 0f, w, h, uiFill)
 
-        val topY = safeTop + 20f
-        drawChamferedPill(canvas, w - 214f, topY, 190f, 50f, "🪙 ${upgrades.gold}", 0xDD0F172A.toInt(), 0xFFF59E0B.toInt())
-        drawChamferedButton(canvas, 20f, topY, 56f, 50f, if (audio.isMuted) "🔇" else "🔊", 0xDD0F172A.toInt(), 0xFF06B6D4.toInt(), ACT_TOGGLE_MUTE)
-        drawChamferedButton(canvas, 82f, topY, 56f, 50f, if (audio.isMusicEnabled) "🎵" else "🔕", 0xDD0F172A.toInt(), 0xFF06B6D4.toInt(), ACT_TOGGLE_MUSIC)
-        drawChamferedButton(canvas, 144f, topY, 56f, 50f, if (audio.isHapticsEnabled) "📳" else "📴", 0xDD0F172A.toInt(), 0xFF06B6D4.toInt(), ACT_TOGGLE_HAPTICS)
+        val topY = safeTop + 16f
+        val hc = HeroClass.entries.getOrElse(previewClassIdx) { HeroClass.CYBER_VANGUARD }
 
-        val cy = h * 0.145f
-        renderer.models.drawAdditiveBloom(canvas, w * 0.5f, cy, 125f, upgrades.selectedSkin.primaryColor, 130)
+        // ZONE 1: TOP SLIM BAR (Hero PFP + Gold + Void Shards + Settings)
+        val pfpSize = 54f
+        val pfpCx = 20f + pfpSize * 0.5f
+        val pfpCy = topY + pfpSize * 0.5f
+        tempRect.set(20f, topY, 20f + pfpSize, topY + pfpSize)
+        canvas.drawBitmap(renderer.spriteCache.getHeroPortrait(hc), null, tempRect, null)
+        PortraitRenderer.drawLivePortraitOverlay(canvas, uiStroke, pfpCx, pfpCy, pfpSize * 0.5f, hc.accentColor, totalTimeSec)
+        registerHitBox(16f, topY - 4f, 24f + pfpSize, topY + pfpSize + 4f, ACT_OPEN_ARMORY)
+
+        // Settings Gear Button (Top Right)
+        val gearX = w - 76f
+        renderer.buildChamferedRect(panelPath, gearX, topY, gearX + 56f, topY + 50f, 11f)
+        uiFill.color = 0xDD0F172A.toInt()
+        canvas.drawPath(panelPath, uiFill)
+        uiStroke.color = 0xFF38BDF8.toInt()
+        uiStroke.strokeWidth = 2f
+        canvas.drawPath(panelPath, uiStroke)
+        VectorIconRenderer.drawIcon(canvas, VectorIconKind.SETTINGS, gearX + 28f, topY + 25f, 24f, 0xFF38BDF8.toInt(), uiFill, uiStroke, panelPath)
+        registerHitBox(gearX, topY, gearX + 56f, topY + 50f, ACT_OPEN_SETTINGS)
+
+        // Void Shards Pill
+        val shardPillW = 128f
+        val shardPillX = gearX - shardPillW - 10f
+        renderer.buildChamferedRect(panelPath, shardPillX, topY, shardPillX + shardPillW, topY + 50f, 11f)
+        uiFill.color = 0xDD0F172A.toInt()
+        canvas.drawPath(panelPath, uiFill)
+        uiStroke.color = 0xFFA855F7.toInt()
+        uiStroke.strokeWidth = 2f
+        canvas.drawPath(panelPath, uiStroke)
+        VectorIconRenderer.drawIcon(canvas, VectorIconKind.SHARDS, shardPillX + 22f, topY + 25f, 18f, 0xFFA855F7.toInt(), uiFill, uiStroke, panelPath)
+        renderer.drawShadowedText(canvas, "${upgrades.voidShards}", shardPillX + shardPillW * 0.62f, topY + 33f, 20f, 0xFFE9D5FF.toInt())
+
+        // Gold Pill
+        val goldPillW = 148f
+        val goldPillX = shardPillX - goldPillW - 10f
+        renderer.buildChamferedRect(panelPath, goldPillX, topY, goldPillX + goldPillW, topY + 50f, 11f)
+        uiFill.color = 0xDD0F172A.toInt()
+        canvas.drawPath(panelPath, uiFill)
+        uiStroke.color = 0xFFF59E0B.toInt()
+        uiStroke.strokeWidth = 2f
+        canvas.drawPath(panelPath, uiStroke)
+        VectorIconRenderer.drawIcon(canvas, VectorIconKind.GOLD, goldPillX + 22f, topY + 25f, 18f, 0xFFF59E0B.toInt(), uiFill, uiStroke, panelPath)
+        renderer.drawShadowedText(canvas, "${upgrades.gold}", goldPillX + goldPillW * 0.62f, topY + 33f, 20f, 0xFFFEF08A.toInt())
+
+        // Conditional Nemesis Alert Chip (only if activeNemesis != null)
+        engine.nemesisSystem.activeNemesis?.let { nem ->
+            val nemW = min(580f, w - 48f)
+            val nemX = (w - nemW) * 0.5f
+            val nemY = topY + 60f
+            renderer.buildChamferedRect(panelPath, nemX, nemY, nemX + nemW, nemY + 32f, 9f)
+            uiFill.color = 0xCC2A0A12.toInt()
+            canvas.drawPath(panelPath, uiFill)
+            uiStroke.color = 0xFFFF2A4B.toInt()
+            uiStroke.strokeWidth = 2f
+            canvas.drawPath(panelPath, uiStroke)
+            VectorIconRenderer.drawIcon(canvas, VectorIconKind.NEMESIS_CROWN, nemX + 22f, nemY + 16f, 16f, 0xFFFF2A4B.toInt(), uiFill, uiStroke, panelPath)
+            renderer.drawShadowedText(
+                canvas,
+                "نيميسيس: ${nem.callsign} • رتبة ${nem.rank} (${engine.nemesisSystem.stolenTraitLabelAr(nem.stolenClass)})",
+                nemX + nemW * 0.54f, nemY + 22f, 14f, 0xFFFCA5A5.toInt()
+            )
+        }
+
+        // ZONE 2: CENTER LIVE HANGAR (Title + Class Selector + Support Badge, leaving arena visible)
+        val cy = h * 0.165f
+        renderer.models.drawAdditiveBloom(canvas, w * 0.5f, cy, 115f, upgrades.selectedSkin.primaryColor, 110)
         uiStroke.color = 0x6606B6D4
-        uiStroke.strokeWidth = 3f
-        canvas.drawCircle(w * 0.5f, cy, 74f + sin(totalTimeSec * 3f) * 3f, uiStroke)
-
-        renderer.drawShadowedText(canvas, "VOID CORE", w * 0.5f, cy + 8f, 52f, 0xFF22D3EE.toInt())
+        uiStroke.strokeWidth = 2.6f
+        canvas.drawCircle(w * 0.5f, cy, 68f + sin(totalTimeSec * 3f) * 3f, uiStroke)
+        renderer.drawShadowedText(canvas, "VOID CORE", w * 0.5f, cy + 6f, 48f, 0xFF22D3EE.toInt())
         renderer.drawShadowedText(
             canvas,
-            "نواة الفراغ v6.0 • أعلى موجة: ${upgrades.bestWave} • الإنجازات: ${upgrades.unlockedAchievementCount()}/15",
-            w * 0.5f,
-            cy + 42f,
-            19f,
-            0xFFE2E8F0.toInt()
+            "نواة الفراغ v8.4 • أعلى موجة: ${upgrades.bestWave} • الإنجازات: ${upgrades.unlockedAchievementCount()}/15",
+            w * 0.5f, cy + 38f, 17f, 0xFFE2E8F0.toInt()
         )
 
-        // 5-Ship Carousel Selector
-        val clsTop = h * 0.23f
-        val clsW = min(680f, w - 48f)
+        // Hero Class Selector Strip
+        val clsW = min(640f, w - 48f)
         val clsLeft = (w - clsW) * 0.5f
-        val hc = HeroClass.entries.getOrElse(previewClassIdx) { HeroClass.CYBER_VANGUARD }
+        val clsTop = h * 0.245f
         val unlocked = upgrades.isClassUnlocked(hc)
         val selected = upgrades.selectedClass == hc
 
-        drawChamferedButton(canvas, clsLeft, clsTop, 68f, 54f, "◀", 0xDD0F172A.toInt(), hc.accentColor, ACT_NEXT_CLASS, textSize = 24f)
-        drawChamferedButton(canvas, clsLeft + clsW - 68f, clsTop, 68f, 54f, "▶", 0xDD0F172A.toInt(), hc.accentColor, ACT_PREV_CLASS, textSize = 24f)
+        drawChamferedButton(canvas, clsLeft, clsTop, 64f, 54f, "<", 0xDD0F172A.toInt(), hc.accentColor, ACT_NEXT_CLASS, textSize = 24f)
+        drawChamferedButton(canvas, clsLeft + clsW - 64f, clsTop, 64f, 54f, ">", 0xDD0F172A.toInt(), hc.accentColor, ACT_PREV_CLASS, textSize = 24f)
 
-        val midW = clsW - 156f
+        val midW = clsW - 144f
         val shipLabel = when {
-            selected -> "✓ الفئة: ${hc.nameAr} (${previewClassIdx + 1}/${HeroClass.entries.size})"
-            unlocked -> "اختيار: ${hc.nameAr} (${previewClassIdx + 1}/5)"
-            else -> "🔒 ${hc.nameAr} — فتح 🪙${hc.unlockGold} (أو م${hc.unlockWave})"
+            selected -> "${hc.nameAr} (${previewClassIdx + 1}/${HeroClass.entries.size})"
+            unlocked -> "اختيار: ${hc.nameAr} (${previewClassIdx + 1}/${HeroClass.entries.size})"
+            else -> "فتح ${hc.nameAr} — ${hc.unlockGold} (أو م${hc.unlockWave})"
         }
         drawChamferedButton(
-            canvas, clsLeft + 78f, clsTop, midW, 54f, shipLabel,
+            canvas, clsLeft + 72f, clsTop, midW, 54f, shipLabel,
             if (selected) hc.accentColor else 0xDD0F172A.toInt(),
-            hc.accentColor, ACT_UNLOCK_CLASS, previewClassIdx, 20f,
+            hc.accentColor, ACT_UNLOCK_CLASS, previewClassIdx, 19f,
             if (selected) 0xFF050811.toInt() else Color.WHITE
         )
-        renderer.drawShadowedText(canvas, hc.descAr, w * 0.5f, clsTop + 78f, 18f, hc.accentColor)
+        renderer.drawShadowedText(canvas, hc.descAr, w * 0.5f, clsTop + 76f, 16f, hc.accentColor)
 
-        // Quick Missions (المهام السريعة)
-        val misTop = h * 0.33f
-        renderer.drawShadowedText(canvas, "المهام السريعة • الآثار المجهزة (${upgrades.equippedRelics.size}/3)", w * 0.5f, misTop, 21f, 0xFFF59E0B.toInt())
+        // Tactical Support Chip
+        val sup = upgrades.selectedSupport
+        val supTop = clsTop + 92f
+        renderer.buildChamferedRect(panelPath, clsLeft, supTop, clsLeft + clsW, supTop + 40f, 10f)
+        uiFill.color = 0xDD0F172A.toInt()
+        canvas.drawPath(panelPath, uiFill)
+        uiStroke.color = sup.accentColor
+        uiStroke.strokeWidth = 2f
+        canvas.drawPath(panelPath, uiStroke)
+        val supIcon = when (sup) {
+            TacticalSupportType.AI_PHANTOM -> VectorIconKind.SUPPORT_PHANTOM
+            TacticalSupportType.NEURAL_HIJACK -> VectorIconKind.SUPPORT_HIJACK
+            TacticalSupportType.CYBER_SUMMON -> VectorIconKind.SUPPORT_SUMMON
+        }
+        VectorIconRenderer.drawIcon(canvas, supIcon, clsLeft + 26f, supTop + 20f, 18f, sup.accentColor, uiFill, uiStroke, panelPath)
+        renderer.drawShadowedText(canvas, "الدعم التكتيكي: ${sup.nameAr} • ${sup.descAr}", clsLeft + clsW * 0.54f, supTop + 26f, 14f, sup.accentColor)
+        registerHitBox(clsLeft, supTop, clsLeft + clsW, supTop + 40f, ACT_CYCLE_SUPPORT)
 
+        // Compact Mission Banner (single active un-claimed or first mission)
+        var missionIdx = 0
         for (i in upgrades.missions.indices) {
-            val m = upgrades.missions[i]
-            val my = misTop + 14f + i * 62f
-            renderer.buildChamferedRect(panelPath, clsLeft, my, clsLeft + clsW, my + 52f, 11f)
-            uiFill.color = 0xD80B1222.toInt()
-            canvas.drawPath(panelPath, uiFill)
-
-            val pFrac = (m.progress.toFloat() / m.target.coerceAtLeast(1)).coerceIn(0f, 1f)
-            if (pFrac > 0.01f) {
-                renderer.buildChamferedRect(panelPath, clsLeft, my, clsLeft + clsW * pFrac, my + 52f, 11f)
-                uiFill.color = if (m.isComplete) 0x4410B981 else 0x2E06B6D4
-                canvas.drawPath(panelPath, uiFill)
+            if (upgrades.missions[i].isComplete) {
+                missionIdx = i
+                break
             }
-
-            renderer.buildChamferedRect(panelPath, clsLeft, my, clsLeft + clsW, my + 52f, 11f)
+        }
+        val m = upgrades.missions.getOrNull(missionIdx)
+        if (m != null) {
+            val my = supTop + 50f
+            renderer.buildChamferedRect(panelPath, clsLeft, my, clsLeft + clsW, my + 44f, 10f)
+            uiFill.color = 0xD00B1222.toInt()
+            canvas.drawPath(panelPath, uiFill)
             uiStroke.color = if (m.isComplete) 0xFF10B981.toInt() else 0xFF334155.toInt()
-            uiStroke.strokeWidth = 2f
+            uiStroke.strokeWidth = 1.8f
             canvas.drawPath(panelPath, uiStroke)
-
             renderer.drawShadowedText(
-                canvas,
-                "${m.titleAr()}  (${m.progress}/${m.target})",
-                clsLeft + clsW - 18f,
-                my + 34f,
-                19f,
-                Color.WHITE,
-                align = Paint.Align.RIGHT
+                canvas, "${m.titleAr()} (${m.progress}/${m.target})",
+                clsLeft + clsW - 16f, my + 28f, 16f, Color.WHITE, align = Paint.Align.RIGHT
             )
-
             if (m.isComplete) {
                 drawChamferedButton(
-                    canvas, clsLeft + 10f, my + 6f, 130f, 40f,
-                    "استلم +${m.rewardGold}🪙", 0xFF10B981.toInt(), Color.WHITE,
-                    ACT_CLAIM_MISSION, i, 17f, 0xFF050811.toInt()
+                    canvas, clsLeft + 10f, my + 4f, 128f, 36f,
+                    "استلم +${m.rewardGold}", 0xFF10B981.toInt(), Color.WHITE,
+                    ACT_CLAIM_MISSION, missionIdx, 15f, 0xFF050811.toInt()
                 )
             } else {
-                renderer.drawShadowedText(canvas, "+${m.rewardGold}🪙", clsLeft + 18f, my + 34f, 17f, 0xFFF59E0B.toInt(), align = Paint.Align.LEFT)
+                renderer.drawShadowedText(canvas, "+${m.rewardGold}", clsLeft + 16f, my + 28f, 15f, 0xFFF59E0B.toInt(), align = Paint.Align.LEFT)
             }
         }
 
-        val btnW = min(600f, w - 56f)
-        val btnLeft = (w - btnW) * 0.5f
-        val halfW = (btnW - 14f) * 0.5f
-        val thirdW = (btnW - 24f) / 3f
+        // ZONE 3: BOTTOM 2-TAP ACTION DOCK
+        val dockW = min(640f, w - 44f)
+        val dockLeft = (w - dockW) * 0.5f
 
-        // Tactical Support Slot Pre-Run Selector
-        val sup = upgrades.selectedSupport
-        drawChamferedButton(
-            canvas, btnLeft, h * 0.542f, btnW, 38f,
-            "الدعم التكتيكي: ${sup.nameAr} • ${sup.descAr}",
-            0xDD0F172A.toInt(), sup.accentColor, ACT_CYCLE_SUPPORT, textSize = 13f, textColor = sup.accentColor
-        )
+        // Row 1: 4 Quick Tabs (Loadout / Achievements / Archive / Wi-Fi)
+        val navY = h * 0.655f
+        val navGap = 10f
+        val navW = (dockW - navGap * 3f) / 4f
+        drawChamferedButton(canvas, dockLeft + (navW + navGap) * 3f, navY, navW, 54f, "العتاد", 0xDD0F172A.toInt(), 0xFFF59E0B.toInt(), ACT_OPEN_ARMORY, textSize = 18f, textColor = 0xFFF59E0B.toInt())
+        drawChamferedButton(canvas, dockLeft + (navW + navGap) * 2f, navY, navW, 54f, "الإنجازات", 0xDD0F172A.toInt(), 0xFF10B981.toInt(), ACT_OPEN_ACHIEVEMENTS, textSize = 18f, textColor = 0xFF6EE7B7.toInt())
+        drawChamferedButton(canvas, dockLeft + (navW + navGap) * 1f, navY, navW, 54f, "الأرشيف", 0xDD0F172A.toInt(), 0xFFA855F7.toInt(), ACT_OPEN_BESTIARY, textSize = 18f, textColor = 0xFFE9D5FF.toInt())
+        drawChamferedButton(canvas, dockLeft, navY, navW, 54f, "Wi-Fi", 0xDD0F172A.toInt(), 0xFF38BDF8.toInt(), ACT_OPEN_COOP, textSize = 18f, textColor = 0xFF38BDF8.toInt())
 
-        // Primary Start + Boss Rush Row
-        renderer.models.drawAdditiveBloom(canvas, btnLeft + halfW * 1.5f + 14f, h * 0.60f + 38f, 120f, 0xFF06B6D4.toInt(), 110)
-        drawChamferedButton(canvas, btnLeft + halfW + 14f, h * 0.60f, halfW, 76f, "ابدأ القتال", 0xFF06B6D4.toInt(), Color.WHITE, ACT_START_RUN, textSize = 28f, textColor = 0xFF050811.toInt())
-        val rushTargetLbl = if (selectedRushBossIdx < 0) "غريزة الفراغ (15 زعيم)" else BossArchetype.entries[selectedRushBossIdx].nameAr
-        drawChamferedButton(canvas, btnLeft, h * 0.60f, halfW, 48f, "👑 $rushTargetLbl", 0xFF3B0764.toInt(), 0xFFF59E0B.toInt(), ACT_START_BOSS_RUSH, textSize = 16f, textColor = 0xFFFEF08A.toInt())
-        val ghostLbl = if (engine.bossRush.ghostEnabled) "👻 شبح: نعم" else "👻 شبح: لا"
-        val qW = (halfW - 6f) * 0.5f
-        drawChamferedButton(canvas, btnLeft, h * 0.60f + 52f, qW, 24f, "تبديل الزعيم", 0xDD0F172A.toInt(), 0xFFF59E0B.toInt(), ACT_CYCLE_RUSH_BOSS, textSize = 11f, textColor = 0xFFFEF08A.toInt())
-        drawChamferedButton(canvas, btnLeft + qW + 6f, h * 0.60f + 52f, qW, 24f, ghostLbl, 0xDD0F172A.toInt(), 0xFF22D3EE.toInt(), ACT_TOGGLE_GHOST_REPLAY, textSize = 11f, textColor = 0xFF22D3EE.toInt())
+        // Row 2: Chapter + Difficulty + Mode Selector Trigger
+        val optY = h * 0.728f
+        val optGap = 10f
+        val optW = (dockW - optGap * 2f) / 3f
+        val ch = upgrades.selectedChapter
+        val diff = upgrades.selectedDifficulty
+        val modeLabel = when (selectedMenuMode) {
+            1 -> "الطور: الزعماء"
+            2 -> "الطور: الحصن"
+            3 -> "الطور: اليومي"
+            else -> "الطور: البقاء"
+        }
+        val modeColor = when (selectedMenuMode) {
+            1 -> 0xFFF59E0B.toInt()
+            2 -> 0xFF38BDF8.toInt()
+            3 -> 0xFFA855F7.toInt()
+            else -> 0xFF22D3EE.toInt()
+        }
+        drawChamferedButton(canvas, dockLeft + (optW + optGap) * 2f, optY, optW, 54f, ch.nameAr, 0xDD0F172A.toInt(), ch.gridColor, ACT_CYCLE_CHAPTER, textSize = 15f, textColor = ch.gridColor)
+        drawChamferedButton(canvas, dockLeft + (optW + optGap) * 1f, optY, optW, 54f, diff.nameAr, 0xDD0F172A.toInt(), diff.color, ACT_CYCLE_DIFF, textSize = 15f, textColor = diff.color)
+        drawChamferedButton(canvas, dockLeft, optY, optW, 54f, modeLabel, 0xDD152238.toInt(), modeColor, ACT_OPEN_MODE_MODAL, textSize = 15f, textColor = modeColor)
 
-        engine.nemesisSystem.activeNemesis?.let { nem ->
-            drawChamferedPill(canvas, btnLeft, topY + 62f, btnW, 34f, "👑 نيميسيس: ${nem.callsign} • رتبة ${nem.rank} (${engine.nemesisSystem.stolenTraitLabelAr(nem.stolenClass)})", 0xCC2A0A12.toInt(), 0xFFFF2A4B.toInt(), 14f)
+        // Optional Boss Rush sub-controls when Boss Rush is selected
+        if (selectedMenuMode == 1) {
+            val subY = h * 0.798f
+            val subHalf = (dockW - 10f) * 0.5f
+            val rushTargetLbl = if (selectedRushBossIdx < 0) "غريزة الفراغ (15 زعيم)" else BossArchetype.entries[selectedRushBossIdx].nameAr
+            val ghostLbl = if (engine.bossRush.ghostEnabled) "الشبح: مفعل" else "الشبح: معطل"
+            drawChamferedButton(canvas, dockLeft + subHalf + 10f, subY, subHalf, 34f, rushTargetLbl, 0xDD1E1B4B.toInt(), 0xFFF59E0B.toInt(), ACT_CYCLE_RUSH_BOSS, textSize = 13f, textColor = 0xFFFEF08A.toInt())
+            drawChamferedButton(canvas, dockLeft, subY, subHalf, 34f, ghostLbl, 0xDD0F172A.toInt(), 0xFF22D3EE.toInt(), ACT_TOGGLE_GHOST_REPLAY, textSize = 13f, textColor = 0xFF22D3EE.toInt())
         }
 
-        // Difficulty + Chapter Row
-        val diff = upgrades.selectedDifficulty
-        val ch = upgrades.selectedChapter
-        drawChamferedButton(canvas, btnLeft + halfW + 14f, h * 0.695f, halfW, 60f, "الصعوبة: ${diff.nameAr}", 0xDD0F172A.toInt(), diff.color, ACT_CYCLE_DIFF, textSize = 18f, textColor = diff.color)
-        drawChamferedButton(canvas, btnLeft, h * 0.695f, halfW, 60f, ch.nameAr, 0xDD0F172A.toInt(), ch.gridColor, ACT_CYCLE_CHAPTER, textSize = 18f, textColor = ch.gridColor)
+        // Row 3: Primary DEPLOY / انطلاق CTA
+        val deployY = h * 0.852f
+        val deployH = 74f
+        renderer.models.drawAdditiveBloom(canvas, w * 0.5f, deployY + deployH * 0.5f, 150f, modeColor, 115)
+        val deployText = when (selectedMenuMode) {
+            1 -> "انطلاق — تحدي الزعماء"
+            2 -> "انطلاق — VOID BASTION"
+            3 -> "انطلاق — التحدي اليومي"
+            else -> "انطلاق — ابدأ القتال"
+        }
+        drawChamferedButton(canvas, dockLeft, deployY, dockW, deployH, deployText, modeColor, Color.WHITE, ACT_DEPLOY_SELECTED_MODE, textSize = 26f, textColor = 0xFF050811.toInt())
 
-        // Armory & Relics + Co-op Row
-        drawChamferedButton(canvas, btnLeft + halfW + 14f, h * 0.775f, halfW, 62f, "المتجر والآثار", 0xDD0F172A.toInt(), 0xFFF59E0B.toInt(), ACT_OPEN_ARMORY, textSize = 21f, textColor = 0xFFF59E0B.toInt())
-        drawChamferedButton(canvas, btnLeft, h * 0.775f, halfW, 62f, "لعب مشترك (Wi-Fi)", 0xDD0F172A.toInt(), 0xFF38BDF8.toInt(), ACT_OPEN_COOP, textSize = 19f, textColor = 0xFF38BDF8.toInt())
+        renderer.drawShadowedText(canvas, "اسحب للتحرك • زر الاندفاع بالأسفل • التصويب تلقائي", w * 0.5f, h - 18f, 15f, 0xFF94A3B8.toInt())
 
-        // Bestiary + Achievements Row
-        drawChamferedButton(canvas, btnLeft + thirdW * 1.5f + 18f, h * 0.842f, halfW, 52f, "👾 موسوعة الأعداء", 0xDD0F172A.toInt(), 0xFFA855F7.toInt(), ACT_OPEN_BESTIARY, textSize = 19f, textColor = 0xFFE9D5FF.toInt())
-        drawChamferedButton(canvas, btnLeft, h * 0.842f, halfW, 52f, "🏆 قاعة الإنجازات", 0xDD0F172A.toInt(), 0xFF10B981.toInt(), ACT_OPEN_ACHIEVEMENTS, textSize = 19f, textColor = 0xFF6EE7B7.toInt())
+        if (showSettingsModal) {
+            drawSettingsModal(canvas, w, h)
+        } else if (showModeModal) {
+            drawModeSelectorModal(canvas, w, h)
+        }
+    }
 
-        // VOID BASTION (Game 2) Entry Card
-        drawChamferedButton(
-            canvas, btnLeft, h * 0.902f, btnW, 54f,
-            "🏰 VOID BASTION — دفاع الحصن (الموجة ${upgrades.bastionHighestWave}/20)",
-            0xDD0B192E.toInt(), 0xFF38BDF8.toInt(), ACT_OPEN_BASTION, textSize = 19f, textColor = 0xFFBAE6FD.toInt()
+    private fun drawModeSelectorModal(canvas: Canvas, w: Float, h: Float) {
+        activeHitBoxCount = 0
+        uiFill.color = 0xD8050811.toInt()
+        canvas.drawRect(0f, 0f, w, h, uiFill)
+
+        val cardW = min(640f, w - 44f)
+        val cardLeft = (w - cardW) * 0.5f
+        val top = h * 0.16f
+        val modalH = 600f
+
+        renderer.buildChamferedRect(panelPath, cardLeft, top, cardLeft + cardW, top + modalH, 22f)
+        uiFill.color = 0xF20B1222.toInt()
+        canvas.drawPath(panelPath, uiFill)
+        uiStroke.color = 0xFF22D3EE.toInt()
+        uiStroke.strokeWidth = 3f
+        canvas.drawPath(panelPath, uiStroke)
+
+        renderer.drawShadowedText(canvas, "اختر طور اللعب", w * 0.5f, top + 46f, 28f, Color.WHITE)
+
+        val titles = arrayOf(
+            "البقاء — SURVIVAL",
+            "تحدي الزعماء — BOSS RUSH",
+            "دفاع الحصن — VOID BASTION",
+            "التحدي اليومي — DAILY"
         )
+        val descs = arrayOf(
+            "${upgrades.selectedChapter.nameAr} • ${upgrades.selectedDifficulty.nameAr}",
+            if (selectedRushBossIdx < 0) "مواجهة 15 زعيم متتالي" else "مواجهة ${BossArchetype.entries[selectedRushBossIdx].nameAr}",
+            "أعلى موجة: ${upgrades.bastionHighestWave}/20 • دفاع تكتيكي",
+            "قواعد متجددة يومياً ومكافآت مضاعفة"
+        )
+        val colors = intArrayOf(0xFF22D3EE.toInt(), 0xFFF59E0B.toInt(), 0xFF38BDF8.toInt(), 0xFFA855F7.toInt())
 
-        renderer.drawShadowedText(canvas, "اسحب للتحرك • زر الاندفاع بالأسفل • التصويب تلقائي", w * 0.5f, h - 18f, 16f, 0xFF94A3B8.toInt())
+        for (i in 0 until 4) {
+            val cy = top + 76f + i * 106f
+            val isSel = selectedMenuMode == i
+            renderer.buildChamferedRect(panelPath, cardLeft + 24f, cy, cardLeft + cardW - 24f, cy + 92f, 14f)
+            uiFill.color = if (isSel) 0xFF152238.toInt() else 0xCC0F172A.toInt()
+            canvas.drawPath(panelPath, uiFill)
+            uiStroke.color = colors[i]
+            uiStroke.strokeWidth = if (isSel) 3.2f else 1.8f
+            canvas.drawPath(panelPath, uiStroke)
+
+            if (i == 1 && selectedRushBossIdx >= 0) {
+                val bossArch = BossArchetype.entries[selectedRushBossIdx]
+                tempRect.set(cardLeft + 36f, cy + 14f, cardLeft + 100f, cy + 78f)
+                canvas.drawBitmap(renderer.spriteCache.getBossPortrait(bossArch), null, tempRect, null)
+            } else {
+                val iconKind = when (i) {
+                    1 -> VectorIconKind.BOSS_RUSH
+                    2 -> VectorIconKind.TURRET
+                    3 -> VectorIconKind.SHARDS
+                    else -> VectorIconKind.WEAPON_PLASMA
+                }
+                VectorIconRenderer.drawIcon(canvas, iconKind, cardLeft + 64f, cy + 46f, 34f, colors[i], uiFill, uiStroke, panelPath)
+            }
+
+            renderer.drawShadowedText(canvas, titles[i], cardLeft + cardW - 40f, cy + 38f, 20f, colors[i], align = Paint.Align.RIGHT)
+            renderer.drawShadowedText(canvas, descs[i], cardLeft + cardW - 40f, cy + 68f, 14f, 0xFFCBD5E1.toInt(), align = Paint.Align.RIGHT)
+            registerHitBox(cardLeft + 24f, cy, cardLeft + cardW - 24f, cy + 92f, ACT_SELECT_MODE, i)
+        }
+
+        drawChamferedButton(canvas, cardLeft + 24f, top + modalH - 76f, cardW - 48f, 54f, "إغلاق", 0xFF152238.toInt(), 0xFF64748B.toInt(), ACT_CLOSE_MODE_MODAL, textSize = 20f)
+    }
+
+    private fun drawSettingsModal(canvas: Canvas, w: Float, h: Float) {
+        activeHitBoxCount = 0
+        uiFill.color = 0xD8050811.toInt()
+        canvas.drawRect(0f, 0f, w, h, uiFill)
+
+        val cardW = min(640f, w - 44f)
+        val cardLeft = (w - cardW) * 0.5f
+        val top = h * 0.14f
+        val modalH = 640f
+
+        renderer.buildChamferedRect(panelPath, cardLeft, top, cardLeft + cardW, top + modalH, 22f)
+        uiFill.color = 0xF20B1222.toInt()
+        canvas.drawPath(panelPath, uiFill)
+        uiStroke.color = 0xFF38BDF8.toInt()
+        uiStroke.strokeWidth = 3f
+        canvas.drawPath(panelPath, uiStroke)
+
+        renderer.drawShadowedText(canvas, "الإعدادات والنسخ الاحتياطي", w * 0.5f, top + 46f, 26f, Color.WHITE)
+
+        val btnL = cardLeft + 24f
+        val btnW = cardW - 48f
+        val halfW = (btnW - 12f) * 0.5f
+
+        drawChamferedButton(canvas, btnL, top + 76f, halfW, 56f, if (audio.isMuted) "المؤثرات: صامت" else "المؤثرات: مفعل", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_TOGGLE_MUTE, textSize = 18f)
+        drawChamferedButton(canvas, btnL + halfW + 12f, top + 76f, halfW, 56f, if (audio.isMusicEnabled) "الموسيقى: مفعل" else "الموسيقى: معطل", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_TOGGLE_MUSIC, textSize = 18f)
+
+        drawChamferedButton(canvas, btnL, top + 148f, halfW, 56f, if (audio.isHapticsEnabled) "الاهتزاز: مفعل" else "الاهتزاز: معطل", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_TOGGLE_HAPTICS, textSize = 18f)
+        drawChamferedButton(canvas, btnL + halfW + 12f, top + 148f, halfW, 56f, if (upgrades.performanceMode) "الأداء: سريع" else "الأداء: فائق", 0xFF152238.toInt(), if (upgrades.performanceMode) 0xFF10B981.toInt() else 0xFFA855F7.toInt(), ACT_TOGGLE_PERF_MODE, textSize = 18f)
+
+        drawChamferedButton(canvas, btnL, top + 220f, btnW, 54f, "إعادة تعريف الأعداء الجدد", 0xFF152238.toInt(), 0xFFFACC15.toInt(), ACT_RESET_SEEN_ENEMIES, textSize = 18f, textColor = 0xFFFEF08A.toInt())
+
+        renderer.drawShadowedText(canvas, "نقل التقدم عبر كود الحفظ (Save Code)", w * 0.5f, top + 312f, 19f, 0xFF22D3EE.toInt())
+        drawChamferedButton(canvas, btnL, top + 332f, halfW, 60f, "نسخ كود الحفظ", 0xFF0F2942.toInt(), 0xFF10B981.toInt(), ACT_EXPORT_SAVE, textSize = 18f, textColor = 0xFF6EE7B7.toInt())
+        drawChamferedButton(canvas, btnL + halfW + 12f, top + 332f, halfW, 60f, "استيراد من الحافظة", 0xFF2E1065.toInt(), 0xFFA855F7.toInt(), ACT_IMPORT_SAVE, textSize = 18f, textColor = 0xFFE9D5FF.toInt())
+
+        if (saveStatusTimer > 0f && saveStatusMsg.isNotEmpty()) {
+            renderer.drawShadowedText(canvas, saveStatusMsg, w * 0.5f, top + 432f, 17f, saveStatusColor)
+        } else {
+            renderer.drawShadowedText(canvas, "تأكد من نسخ الكود قبل مسح التطبيق أو تغييره", w * 0.5f, top + 432f, 15f, 0xFF94A3B8.toInt())
+        }
+
+        drawChamferedButton(canvas, btnL, top + modalH - 76f, btnW, 56f, "إغلاق", 0xFF152238.toInt(), 0xFF64748B.toInt(), ACT_CLOSE_SETTINGS, textSize = 20f)
     }
 
     private fun drawArmory(canvas: Canvas, w: Float, h: Float) {
@@ -699,8 +914,8 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         val topY = safeTop + 20f
         drawChamferedButton(canvas, 24f, topY, 130f, 54f, "رجوع", 0xDD0F172A.toInt(), 0xFF06B6D4.toInt(), ACT_BACK_TO_MENU, textSize = 24f)
-        drawChamferedPill(canvas, w - 180f, topY, 156f, 54f, "🪙 ${upgrades.gold}", 0xDD0F172A.toInt(), 0xFFF59E0B.toInt(), 20f)
-        drawChamferedPill(canvas, w - 344f, topY, 154f, 54f, "🔮 ${upgrades.voidShards}", 0xDD0F172A.toInt(), 0xFFA855F7.toInt(), 20f)
+        drawChamferedPill(canvas, w - 180f, topY, 156f, 54f, " ${upgrades.gold}", 0xDD0F172A.toInt(), 0xFFF59E0B.toInt(), 20f)
+        drawChamferedPill(canvas, w - 344f, topY, 154f, 54f, " ${upgrades.voidShards}", 0xDD0F172A.toInt(), 0xFFA855F7.toInt(), 20f)
 
         renderer.drawShadowedText(canvas, "المتجر والترقيات", w * 0.5f - 70f, topY + 38f, 26f, Color.WHITE)
 
@@ -750,7 +965,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                     uiStroke.strokeWidth = if (selected) 3.6f else 2.2f
                     canvas.drawPath(panelPath, uiStroke)
 
-                    renderer.drawShadowedText(canvas, if (unlocked) hc.nameAr else "🔒 ${hc.nameAr}", cardLeft + cardW - 28f, cy + 46f, 25f, hc.accentColor, align = Paint.Align.RIGHT)
+                    renderer.drawShadowedText(canvas, if (unlocked) hc.nameAr else " ${hc.nameAr}", cardLeft + cardW - 28f, cy + 46f, 25f, hc.accentColor, align = Paint.Align.RIGHT)
                     uiSubText.color = 0xFFCBD5E1.toInt()
                     uiSubText.textSize = 18f
                     uiSubText.textAlign = Paint.Align.RIGHT
@@ -758,10 +973,10 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                     uiSubText.textAlign = Paint.Align.CENTER
 
                     val lbl = when {
-                        selected -> "✓ مختار"
+                        selected -> " مختار"
                         unlocked -> "اختيار"
-                        !bossOk -> "🔒 زعيم ${hc.requiredBoss}"
-                        else -> "فتح 🔮${hc.unlockShards}"
+                        !bossOk -> " زعيم ${hc.requiredBoss}"
+                        else -> "فتح ${hc.unlockShards}"
                     }
                     drawChamferedButton(
                         canvas, cardLeft + 16f, cy + 30f, 162f, 72f, lbl,
@@ -798,7 +1013,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                     uiSubText.textAlign = Paint.Align.RIGHT
                     canvas.drawText(mw.descAr, cardLeft + cardW - 84f, cy + 84f, uiSubText)
                     uiSubText.textAlign = Paint.Align.CENTER
-                    drawChamferedPill(canvas, cardLeft + 18f, cy + 38f, 138f, 54f, "حصري ✓", 0xFF0F2922.toInt(), 0xFF10B981.toInt(), 18f)
+                    drawChamferedPill(canvas, cardLeft + 18f, cy + 38f, 138f, 54f, "حصري ", 0xFF0F2922.toInt(), 0xFF10B981.toInt(), 18f)
                 }
             }
             2 -> {
@@ -822,7 +1037,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                     uiSubText.textAlign = Paint.Align.RIGHT
                     canvas.drawText(sk.descAr, cardLeft + cardW - 28f, cy + 88f, uiSubText)
                     uiSubText.textAlign = Paint.Align.CENTER
-                    drawChamferedPill(canvas, cardLeft + 18f, cy + 38f, 138f, 54f, if (sk.isRareLocked) "🔒 نادر" else "ألتيمت ✓", 0xFF0F2922.toInt(), sk.color, 18f)
+                    drawChamferedPill(canvas, cardLeft + 18f, cy + 38f, 138f, 54f, if (sk.isRareLocked) " نادر" else "ألتيمت ", 0xFF0F2922.toInt(), sk.color, 18f)
                 }
             }
             3 -> {
@@ -866,8 +1081,8 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
                     val btnLabel = when {
                         isMax -> "مكتمل"
-                        bossLocked -> "🔒 فصل $reqChapter"
-                        else -> "🔮 $cost"
+                        bossLocked -> " فصل $reqChapter"
+                        else -> " $cost"
                     }
                     val btnBg = when {
                         isMax -> 0xFF10B981.toInt()
@@ -909,10 +1124,10 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                     uiSubText.textAlign = Paint.Align.CENTER
 
                     val lbl = when {
-                        selected -> "✓ مفعل"
+                        selected -> " مفعل"
                         unlocked -> "تفعيل"
-                        skin.isPrestigeOnly -> "🏆 زعيم ${skin.requiredBoss}"
-                        else -> "🔮 ${skin.shardCost}"
+                        skin.isPrestigeOnly -> " زعيم ${skin.requiredBoss}"
+                        else -> " ${skin.shardCost}"
                     }
                     val canAct = selected || unlocked || (!skin.isPrestigeOnly && upgrades.voidShards >= skin.shardCost)
                     drawChamferedButton(
@@ -934,48 +1149,116 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         val topY = safeTop + dp(10f)
         drawChamferedButton(canvas, 24f, topY, 130f, 54f, "رجوع", 0xDD0F172A.toInt(), 0xFF06B6D4.toInt(), ACT_BACK_TO_MENU, textSize = 24f)
-        drawChamferedPill(canvas, w - 186f, topY, 162f, 54f, "🔮 ${upgrades.voidShards}", 0xDD0F172A.toInt(), 0xFFA855F7.toInt(), 21f)
-        renderer.drawShadowedText(canvas, "الأرشيف (${upgrades.codexLoreUnlockedCount()}/${upgrades.codexLoreTotalCount()})", w * 0.5f - 10f, topY + 38f, 25f, 0xFFE9D5FF.toInt())
+
+        val shardPillW = 152f
+        val shardPillX = w - 24f - shardPillW
+        renderer.buildChamferedRect(panelPath, shardPillX, topY, shardPillX + shardPillW, topY + 54f, 11f)
+        uiFill.color = 0xDD0F172A.toInt()
+        canvas.drawPath(panelPath, uiFill)
+        uiStroke.color = 0xFFA855F7.toInt()
+        uiStroke.strokeWidth = 2f
+        canvas.drawPath(panelPath, uiStroke)
+        VectorIconRenderer.drawIcon(canvas, VectorIconKind.SHARDS, shardPillX + 24f, topY + 27f, 18f, 0xFFA855F7.toInt(), uiFill, uiStroke, panelPath)
+        renderer.drawShadowedText(canvas, "${upgrades.voidShards}", shardPillX + shardPillW * 0.62f, topY + 35f, 20f, 0xFFE9D5FF.toInt())
+
+        renderer.drawShadowedText(canvas, "الأرشيف (${upgrades.codexLoreUnlockedCount()}/${upgrades.codexLoreTotalCount()})", w * 0.5f - 10f, topY + 38f, 24f, 0xFFE9D5FF.toInt())
 
         val tabY = topY + 68f
-        val tabGap = 12f
-        val tabW = (w - 48f - tabGap * 2f) / 3f
+        val tabGap = 8f
+        val tabW = (w - 48f - tabGap * 3f) / 4f
         drawChamferedButton(
-            canvas, w - 24f - tabW, tabY, tabW, 50f, "👾 الأعداء (${codexEraEnemies.size})",
-            if (codexTab == 0) 0xFFA855F7.toInt() else 0xDD0F172A.toInt(),
-            0xFFA855F7.toInt(), ACT_SET_CODEX_TAB, 0, 17f,
+            canvas, 24f + (tabW + tabGap) * 3f, tabY, tabW, 48f, "الأبطال (${HeroClass.entries.size})",
+            if (codexTab == 0) 0xFF22D3EE.toInt() else 0xDD0F172A.toInt(),
+            0xFF22D3EE.toInt(), ACT_SET_CODEX_TAB, 0, 14f,
             if (codexTab == 0) 0xFF050811.toInt() else Color.WHITE
         )
         drawChamferedButton(
-            canvas, 24f + tabW + tabGap, tabY, tabW, 50f, "👑 الزعماء (${BossArchetype.entries.size})",
+            canvas, 24f + (tabW + tabGap) * 2f, tabY, tabW, 48f, "الزعماء (${BossArchetype.entries.size})",
             if (codexTab == 2) 0xFFF59E0B.toInt() else 0xDD0F172A.toInt(),
-            0xFFF59E0B.toInt(), ACT_SET_CODEX_TAB, 2, 17f,
+            0xFFF59E0B.toInt(), ACT_SET_CODEX_TAB, 2, 14f,
             if (codexTab == 2) 0xFF050811.toInt() else Color.WHITE
         )
         drawChamferedButton(
-            canvas, 24f, tabY, tabW, 50f, "🎯 مهام الصيد",
-            if (codexTab == 1) 0xFF06B6D4.toInt() else 0xDD0F172A.toInt(),
-            0xFF06B6D4.toInt(), ACT_SET_CODEX_TAB, 1, 17f,
+            canvas, 24f + (tabW + tabGap) * 1f, tabY, tabW, 48f, "الأعداء (${codexEraEnemies.size})",
+            if (codexTab == 3) 0xFFA855F7.toInt() else 0xDD0F172A.toInt(),
+            0xFFA855F7.toInt(), ACT_SET_CODEX_TAB, 3, 14f,
+            if (codexTab == 3) 0xFF050811.toInt() else Color.WHITE
+        )
+        drawChamferedButton(
+            canvas, 24f, tabY, tabW, 48f, "الترسانة",
+            if (codexTab == 1) 0xFF10B981.toInt() else 0xDD0F172A.toInt(),
+            0xFF10B981.toInt(), ACT_SET_CODEX_TAB, 1, 14f,
             if (codexTab == 1) 0xFF050811.toInt() else Color.WHITE
         )
 
         if (codexTab == 1) {
-            drawCombatBounties(canvas, w, h, tabY + 70f)
+            drawCombatBounties(canvas, w, h, tabY + 66f)
             return
         }
 
-        val listTop = tabY + 70f
+        val listTop = tabY + 66f
         val listBottom = h - 24f
         canvas.save()
         canvas.clipRect(0f, listTop, w, listBottom)
 
-        val bosses = BossArchetype.entries
-        val isBossTab = (codexTab == 2)
-        val totalItems = if (isBossTab) bosses.size else codexEraEnemies.size
         val cardW = min(740f, w - 44f)
         val cardLeft = (w - cardW) * 0.5f
         val itemH = 166f
         val gap = 16f
+
+        if (codexTab == 0) {
+            val heroes = HeroClass.entries
+            modalMaxScroll = max(0f, heroes.size * (itemH + gap) - (listBottom - listTop) + 20f)
+            modalScrollY = modalScrollY.coerceIn(0f, modalMaxScroll)
+
+            for (i in heroes.indices) {
+                val cy = listTop + i * (itemH + gap) - modalScrollY
+                if (cy + itemH < listTop || cy > listBottom) continue
+                val hc = heroes[i]
+                val isUnlocked = upgrades.isClassUnlocked(hc)
+                val isSelected = upgrades.selectedClass == hc
+
+                renderer.buildChamferedRect(panelPath, cardLeft, cy, cardLeft + cardW, cy + itemH, 16f)
+                uiFill.color = if (isSelected) 0xEE112438.toInt() else 0xDE0B1222.toInt()
+                canvas.drawPath(panelPath, uiFill)
+                uiStroke.color = if (isUnlocked) hc.accentColor else 0xFF475569.toInt()
+                uiStroke.strokeWidth = if (isSelected) 3f else 2f
+                canvas.drawPath(panelPath, uiStroke)
+
+                val pfpCx = cardLeft + 68f
+                val pfpCy = cy + itemH * 0.5f
+                tempRect.set(pfpCx - 48f, pfpCy - 48f, pfpCx + 48f, pfpCy + 48f)
+                canvas.drawBitmap(renderer.spriteCache.getHeroPortrait(hc), null, tempRect, null)
+                PortraitRenderer.drawLivePortraitOverlay(canvas, uiStroke, pfpCx, pfpCy, 48f, hc.accentColor, totalTimeSec)
+
+                VectorIconRenderer.drawIcon(
+                    canvas,
+                    if (isUnlocked) VectorIconKind.CHECK else VectorIconKind.LOCK,
+                    cardLeft + 132f, cy + 36f, 20f,
+                    if (isUnlocked) 0xFF10B981.toInt() else 0xFF94A3B8.toInt(),
+                    uiFill, uiStroke, panelPath
+                )
+
+                val statusSuffix = when {
+                    isSelected -> " • مُجهّز"
+                    isUnlocked -> " • مفتوح"
+                    else -> " • فتح ${hc.unlockGold} (أو م${hc.unlockWave})"
+                }
+                renderer.drawShadowedText(canvas, "${hc.nameAr}$statusSuffix", cardLeft + cardW - 24f, cy + 40f, 21f, hc.accentColor, align = Paint.Align.RIGHT)
+                renderer.drawShadowedText(canvas, hc.descAr, cardLeft + cardW - 24f, cy + 78f, 16f, Color.WHITE, align = Paint.Align.RIGHT)
+                renderer.drawShadowedText(
+                    canvas,
+                    "القدرة الفائقة: ${hc.ultNameAr} • سرعة x${hc.speedMult} • ضرر x${hc.damageMult}",
+                    cardLeft + cardW - 24f, cy + 114f, 15f, 0xFF94A3B8.toInt(), align = Paint.Align.RIGHT
+                )
+            }
+            canvas.restore()
+            return
+        }
+
+        val bosses = BossArchetype.entries
+        val isBossTab = (codexTab == 2)
+        val totalItems = if (isBossTab) bosses.size else codexEraEnemies.size
         modalMaxScroll = max(0f, totalItems * (itemH + gap) - (listBottom - listTop) + 20f)
         modalScrollY = modalScrollY.coerceIn(0f, modalMaxScroll)
 
@@ -996,31 +1279,39 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             uiStroke.strokeWidth = 2.4f
             canvas.drawPath(panelPath, uiStroke)
 
-            val previewBmp = if (isBossTab) {
-                renderer.spriteCache.getBossBitmap(bosses[i])
-            } else {
-                renderer.spriteCache.getEnemyBitmap(codexEraEnemies[i])
-            }
             val iconCx = cardLeft + 68f
             val iconCy = cy + itemH * 0.5f
             tempRect.set(iconCx - 46f, iconCy - 46f, iconCx + 46f, iconCy + 46f)
-            canvas.drawBitmap(previewBmp, null, tempRect, null)
+            if (isBossTab) {
+                canvas.drawBitmap(renderer.spriteCache.getBossPortrait(bosses[i]), null, tempRect, null)
+                PortraitRenderer.drawLivePortraitOverlay(canvas, uiStroke, iconCx, iconCy, 46f, bosses[i].color, totalTimeSec)
+            } else {
+                canvas.drawBitmap(renderer.spriteCache.getEnemyBitmap(codexEraEnemies[i]), null, tempRect, null)
+            }
 
             val title = if (isBossTab) {
-                "👑 ${bosses[i].nameAr} • زعيم حقبة"
+                "${bosses[i].nameAr} • زعيم حقبة"
             } else {
                 val t = codexEraEnemies[i]
                 "${t.nameAr} • الحقبة ${t.era} • ${t.threatAr}"
             }
-            renderer.drawShadowedText(canvas, if (unlocked) title else "🔒 ملف مشفّر ($title)", cardLeft + cardW - 24f, cy + 36f, 20f, accentCol, align = Paint.Align.RIGHT)
+            renderer.drawShadowedText(canvas, if (unlocked) title else "ملف مشفر ($title)", cardLeft + cardW - 24f, cy + 36f, 20f, accentCol, align = Paint.Align.RIGHT)
 
             val statsLine = if (isBossTab) {
-                "كيان قيادي عملاق • يسقط نواة الأبيكس الحصرية عند هزيمته"
+                val bestSec = engine.bossRush.getBestTime(bosses[i])
+                val bestStr = if (bestSec > 0f) {
+                    val m = (bestSec / 60f).toInt()
+                    val s = bestSec % 60f
+                    "%02d:%04.1f".format(m, s)
+                } else {
+                    "--:--"
+                }
+                "أفضل وقت Boss Rush: $bestStr • يسقط نواة الأبيكس عند هزيمته"
             } else {
                 val t = codexEraEnemies[i]
                 "صحة: ${t.baseHp.toInt()} • سرعة: ${t.baseSpeed.toInt()} • قتل: ${upgrades.getBestiaryKills(t)} • ${t.tipAr}"
             }
-            renderer.drawShadowedText(canvas, statsLine, cardLeft + cardW - 24f, cy + 70f, 16f, 0xFF38BDF8.toInt(), align = Paint.Align.RIGHT)
+            renderer.drawShadowedText(canvas, statsLine, cardLeft + cardW - 24f, cy + 70f, 15f, 0xFF38BDF8.toInt(), align = Paint.Align.RIGHT)
 
             if (unlocked) {
                 val story = if (isBossTab) upgrades.codexBossLore(bosses[i]) else upgrades.codexEnemyLore(codexEraEnemies[i])
@@ -1039,7 +1330,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 val canBuy = upgrades.voidShards >= cost
                 drawChamferedButton(
                     canvas, cardLeft + 148f, cy + 112f, 190f, 42f,
-                    "فك القصة 🔮$cost",
+                    "فك القصة $cost",
                     if (canBuy) 0xFFA855F7.toInt() else 0xFF1E293B.toInt(),
                     0xFFA855F7.toInt(), ACT_UNLOCK_LORE, loreArg, 16f,
                     if (canBuy) Color.WHITE else 0xFF64748B.toInt()
@@ -1055,53 +1346,111 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         canvas.save()
         canvas.clipRect(0f, topY, w, listBottom)
 
+        val supports = TacticalSupportType.entries
+        val weapons = MysteryWeapon.entries
         val bounties = CombatBounty.entries
-        val cardH = 136f
-        val gap = 16f
-        val totalH = bounties.size * (cardH + gap) + 40f
+        val supH = 96f
+        val wepH = 96f
+        val bountyH = 136f
+        val gap = 14f
+        val totalH = supports.size * (supH + gap) + weapons.size * (wepH + gap) + bounties.size * (bountyH + gap) + 120f
         val viewH = (listBottom - topY).coerceAtLeast(100f)
         modalMaxScroll = max(0f, totalH - viewH)
         modalScrollY = modalScrollY.coerceIn(0f, modalMaxScroll)
 
+        var cursorY = topY + 8f - modalScrollY
+
+        renderer.drawShadowedText(canvas, "الدعم التكتيكي (Tactical Support)", w - 36f, cursorY + 22f, 18f, 0xFF22D3EE.toInt(), align = Paint.Align.RIGHT)
+        cursorY += 34f
+        for (i in supports.indices) {
+            val s = supports[i]
+            if (cursorY + supH >= topY && cursorY <= listBottom) {
+                renderer.buildChamferedRect(panelPath, 24f, cursorY, w - 24f, cursorY + supH, 14f)
+                uiFill.color = 0xEE0F172A.toInt()
+                canvas.drawPath(panelPath, uiFill)
+                uiStroke.color = s.accentColor
+                uiStroke.strokeWidth = 2f
+                canvas.drawPath(panelPath, uiStroke)
+
+                val iconKind = when (s) {
+                    TacticalSupportType.AI_PHANTOM -> VectorIconKind.SUPPORT_PHANTOM
+                    TacticalSupportType.NEURAL_HIJACK -> VectorIconKind.SUPPORT_HIJACK
+                    TacticalSupportType.CYBER_SUMMON -> VectorIconKind.SUPPORT_SUMMON
+                }
+                VectorIconRenderer.drawIcon(canvas, iconKind, 68f, cursorY + supH * 0.5f, 30f, s.accentColor, uiFill, uiStroke, panelPath)
+                renderer.drawShadowedText(canvas, s.nameAr, w - 44f, cursorY + 38f, 20f, s.accentColor, align = Paint.Align.RIGHT)
+                renderer.drawShadowedText(canvas, s.descAr, w - 44f, cursorY + 70f, 15f, 0xFFCBD5E1.toInt(), align = Paint.Align.RIGHT)
+            }
+            cursorY += supH + gap
+        }
+
+        renderer.drawShadowedText(canvas, "الأسلحة الخاصة (Mystery Weapons)", w - 36f, cursorY + 22f, 18f, 0xFFA855F7.toInt(), align = Paint.Align.RIGHT)
+        cursorY += 34f
+        for (i in weapons.indices) {
+            val mw = weapons[i]
+            if (cursorY + wepH >= topY && cursorY <= listBottom) {
+                val owned = upgrades.isWeaponUnlocked(mw)
+                renderer.buildChamferedRect(panelPath, 24f, cursorY, w - 24f, cursorY + wepH, 14f)
+                uiFill.color = if (owned) 0xEE112438.toInt() else 0xEE0F172A.toInt()
+                canvas.drawPath(panelPath, uiFill)
+                uiStroke.color = if (owned) 0xFFA855F7.toInt() else 0xFF475569.toInt()
+                uiStroke.strokeWidth = 2f
+                canvas.drawPath(panelPath, uiStroke)
+
+                val wIcon = when (i % 3) {
+                    0 -> VectorIconKind.WEAPON_PLASMA
+                    1 -> VectorIconKind.WEAPON_ARC
+                    else -> VectorIconKind.WEAPON_SWARM
+                }
+                VectorIconRenderer.drawIcon(canvas, wIcon, 68f, cursorY + wepH * 0.5f, 28f, if (owned) 0xFFA855F7.toInt() else 0xFF64748B.toInt(), uiFill, uiStroke, panelPath)
+                renderer.drawShadowedText(canvas, "${mw.nameAr} ${if (owned) "• مفتوح" else "• مغلق"}", w - 44f, cursorY + 38f, 20f, Color.WHITE, align = Paint.Align.RIGHT)
+                renderer.drawShadowedText(canvas, mw.descAr, w - 44f, cursorY + 70f, 15f, 0xFF94A3B8.toInt(), align = Paint.Align.RIGHT)
+            }
+            cursorY += wepH + gap
+        }
+
+        renderer.drawShadowedText(canvas, "مهام الصيد (Combat Bounties)", w - 36f, cursorY + 22f, 18f, 0xFF10B981.toInt(), align = Paint.Align.RIGHT)
+        cursorY += 34f
         for (i in bounties.indices) {
             val b = bounties[i]
-            val cy = topY + 8f + i * (cardH + gap) - modalScrollY
-            if (cy + cardH < topY || cy > listBottom) continue
+            val cy = cursorY
+            if (cy + bountyH >= topY && cy <= listBottom) {
+                val prog = upgrades.getBountyProgress(b).coerceAtMost(b.target)
+                val claimed = upgrades.isBountyClaimed(b)
+                val ready = !claimed && prog >= b.target
+                val borderCol = if (claimed) 0xFF10B981.toInt() else if (ready) 0xFFFACC15.toInt() else 0xFF06B6D4.toInt()
 
-            val prog = upgrades.getBountyProgress(b).coerceAtMost(b.target)
-            val claimed = upgrades.isBountyClaimed(b)
-            val ready = !claimed && prog >= b.target
-            val borderCol = if (claimed) 0xFF10B981.toInt() else if (ready) 0xFFFACC15.toInt() else 0xFF06B6D4.toInt()
+                renderer.buildChamferedRect(panelPath, 24f, cy, w - 24f, cy + bountyH, 16f)
+                uiFill.color = 0xEE0F172A.toInt()
+                canvas.drawPath(panelPath, uiFill)
+                uiStroke.color = borderCol
+                uiStroke.strokeWidth = if (ready) 3f else 2f
+                canvas.drawPath(panelPath, uiStroke)
 
-            renderer.buildChamferedRect(panelPath, 24f, cy, w - 24f, cy + cardH, 16f)
-            uiFill.color = 0xEE0F172A.toInt()
-            canvas.drawPath(panelPath, uiFill)
-            uiStroke.color = borderCol
-            uiStroke.strokeWidth = if (ready) 3f else 2f
-            canvas.drawPath(panelPath, uiStroke)
+                renderer.drawShadowedText(canvas, b.titleAr, w - 44f, cy + 38f, 22f, Color.WHITE, align = Paint.Align.RIGHT)
+                val rewardTxt = if (b.unlockLoreKey != null) "+${b.rewardShards} شظايا + فتح ملف الأرشيف" else "+${b.rewardShards} شظايا"
+                renderer.drawShadowedText(canvas, rewardTxt, w - 44f, cy + 72f, 17f, 0xFFA855F7.toInt(), align = Paint.Align.RIGHT)
 
-            renderer.drawShadowedText(canvas, b.titleAr, w - 44f, cy + 38f, 22f, Color.WHITE, align = Paint.Align.RIGHT)
-            val rewardTxt = if (b.unlockLoreKey != null) "+${b.rewardShards} 🔮 + فتح ملف الأرشيف" else "+${b.rewardShards} 🔮"
-            renderer.drawShadowedText(canvas, rewardTxt, w - 44f, cy + 72f, 17f, 0xFFA855F7.toInt(), align = Paint.Align.RIGHT)
-
-            val barL = 190f
-            val barR = w - 44f
-            val barY = cy + 94f
-            val frac = (prog.toFloat() / b.target.toFloat()).coerceIn(0f, 1f)
-            uiFill.color = 0xFF1E293B.toInt()
-            tempRect.set(barL, barY, barR, barY + 22f)
-            canvas.drawRoundRect(tempRect, 8f, 8f, uiFill)
-            if (frac > 0f) {
-                uiFill.color = borderCol
-                tempRect.set(barL, barY, barL + (barR - barL) * frac, barY + 22f)
+                val barL = 190f
+                val barR = w - 44f
+                val barY = cy + 94f
+                val frac = (prog.toFloat() / b.target.toFloat()).coerceIn(0f, 1f)
+                uiFill.color = 0xFF1E293B.toInt()
+                tempRect.set(barL, barY, barR, barY + 22f)
                 canvas.drawRoundRect(tempRect, 8f, 8f, uiFill)
-            }
-            renderer.drawShadowedText(canvas, "$prog / ${b.target}", (barL + barR) * 0.5f, barY + 17f, 15f, Color.WHITE)
+                if (frac > 0f) {
+                    uiFill.color = borderCol
+                    tempRect.set(barL, barY, barL + (barR - barL) * frac, barY + 22f)
+                    canvas.drawRoundRect(tempRect, 8f, 8f, uiFill)
+                }
+                renderer.drawShadowedText(canvas, "$prog / ${b.target}", (barL + barR) * 0.5f, barY + 17f, 15f, Color.WHITE)
 
-            val btnLbl = if (claimed) "تم الاستلام ✓" else if (ready) "استلم +${b.rewardShards}" else "قيد التنفيذ"
-            val btnBg = if (claimed) 0xFF064E3B.toInt() else if (ready) 0xFFFACC15.toInt() else 0xFF1E293B.toInt()
-            val btnTxt = if (ready) 0xFF050811.toInt() else if (claimed) 0xFF10B981.toInt() else 0xFF64748B.toInt()
-            drawChamferedButton(canvas, 38f, cy + 32f, 136f, 72f, btnLbl, btnBg, borderCol, if (ready) ACT_CLAIM_BOUNTY else -1, i, 17f, btnTxt)
+                val btnLbl = if (claimed) "تم الاستلام" else if (ready) "استلم +${b.rewardShards}" else "قيد التنفيذ"
+                val btnBg = if (claimed) 0xFF064E3B.toInt() else if (ready) 0xFFFACC15.toInt() else 0xFF1E293B.toInt()
+                val btnTxt = if (ready) 0xFF050811.toInt() else if (claimed) 0xFF10B981.toInt() else 0xFF64748B.toInt()
+                drawChamferedButton(canvas, 38f, cy + 32f, 136f, 72f, btnLbl, btnBg, borderCol, if (ready) ACT_CLAIM_BOUNTY else -1, i, 17f, btnTxt)
+            }
+            cursorY += bountyH + gap
         }
 
         canvas.restore()
@@ -1122,17 +1471,17 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         uiStroke.strokeWidth = 3.5f
         canvas.drawPath(panelPath, uiStroke)
 
-        renderer.drawShadowedText(canvas, "CHAPTER CLEARED! 🏆", w * 0.5f, top + 72f, 40f, 0xFFFACC15.toInt())
+        renderer.drawShadowedText(canvas, "CHAPTER CLEARED! ", w * 0.5f, top + 72f, 40f, 0xFFFACC15.toInt())
         renderer.drawShadowedText(canvas, victoryChapter.nameAr, w * 0.5f, top + 124f, 28f, victoryChapter.gridColor)
         renderer.drawShadowedText(canvas, "الصعوبة: ${engine.currentDifficulty.nameAr}", w * 0.5f, top + 168f, 21f, engine.currentDifficulty.color)
 
         val mins = (engine.elapsedRunTime / 60f).toInt()
         val secs = (engine.elapsedRunTime % 60f).toInt()
         renderer.drawShadowedText(canvas, "القتلى: ${engine.kills}  •  الزعماء: ${engine.bossesSlainThisRun}  •  %02d:%02d".format(mins, secs), w * 0.5f, top + 224f, 20f, Color.WHITE)
-        renderer.drawShadowedText(canvas, "مكافأة النصر: +$victoryBonusShards 🔮 شظايا", w * 0.5f, top + 278f, 25f, 0xFFA855F7.toInt())
+        renderer.drawShadowedText(canvas, "مكافأة النصر: +$victoryBonusShards  شظايا", w * 0.5f, top + 278f, 25f, 0xFFA855F7.toInt())
 
         if (victoryChapter == GameChapter.THRONE_OF_ABYSS) {
-            renderer.drawShadowedText(canvas, "⚡ تم فتح الوضع اللانهائي (Endless Mode)!", w * 0.5f, top + 332f, 21f, 0xFFEC4899.toInt())
+            renderer.drawShadowedText(canvas, " تم فتح الوضع اللانهائي (Endless Mode)!", w * 0.5f, top + 332f, 21f, 0xFFEC4899.toInt())
         } else {
             val nextCh = GameChapter.entries.getOrNull(victoryChapter.ordinal + 1)
             if (nextCh != null) {
@@ -1153,7 +1502,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         val topY = safeTop + 20f
         drawChamferedButton(canvas, 24f, topY, 130f, 54f, "رجوع", 0xDD0F172A.toInt(), 0xFF06B6D4.toInt(), ACT_BACK_TO_MENU, textSize = 24f)
         val count = upgrades.unlockedAchievementCount()
-        renderer.drawShadowedText(canvas, "🏆 قاعة الإنجازات ($count/15)", w * 0.5f, topY + 34f, 29f, 0xFFFEF08A.toInt())
+        renderer.drawShadowedText(canvas, " قاعة الإنجازات ($count/15)", w * 0.5f, topY + 34f, 29f, 0xFFFEF08A.toInt())
         renderer.drawShadowedText(canvas, "مكافأة القوة الدائمة الحالية: +${count * 2}% ضرر وصحة", w * 0.5f, topY + 66f, 19f, 0xFF10B981.toInt())
 
         val listTop = topY + 86f
@@ -1182,7 +1531,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             uiStroke.strokeWidth = if (done) 3f else 2f
             canvas.drawPath(panelPath, uiStroke)
 
-            val badge = if (done) "🏆 مكتمل" else "+${ach.rewardGold}🪙"
+            val badge = if (done) " مكتمل" else "+${ach.rewardGold}"
             drawChamferedPill(canvas, cardLeft + 18f, cy + 32f, 128f, 46f, badge, 0xFF152238.toInt(), if (done) 0xFF10B981.toInt() else 0xFFF59E0B.toInt(), 19f)
 
             renderer.drawShadowedText(canvas, ach.titleAr, cardLeft + cardW - 24f, cy + 44f, 24f, if (done) 0xFF6EE7B7.toInt() else Color.WHITE, align = Paint.Align.RIGHT)
@@ -1231,7 +1580,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         val rooms = coop.discoveredRooms
         if (rooms.isNotEmpty()) {
-            renderer.drawShadowedText(canvas, "📡 غرف مكتشفة على الشبكة (اضغط للانضمام):", w * 0.5f, h * 0.465f, 20f, 0xFF10B981.toInt())
+            renderer.drawShadowedText(canvas, " غرف مكتشفة على الشبكة (اضغط للانضمام):", w * 0.5f, h * 0.465f, 20f, 0xFF10B981.toInt())
             for (rIdx in rooms.indices.take(3)) {
                 val rm = rooms[rIdx]
                 val ry = h * 0.495f + rIdx * 76f
@@ -1242,7 +1591,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 )
             }
         } else {
-            renderer.drawShadowedText(canvas, "🔍 جاري البحث تلقائياً عن غرف Wi-Fi قريبة...", w * 0.5f, h * 0.485f, 20f, 0xFF94A3B8.toInt())
+            renderer.drawShadowedText(canvas, " جاري البحث تلقائياً عن غرف Wi-Fi قريبة...", w * 0.5f, h * 0.485f, 20f, 0xFF94A3B8.toInt())
         }
 
         drawChamferedButton(canvas, btnL, h * 0.75f, btnW, 76f, "انضمام يدوي ($cachedSuggestedIp)", 0xDD0F172A.toInt(), 0xFFA855F7.toInt(), ACT_JOIN_COOP, textSize = 22f)
@@ -1255,7 +1604,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         canvas.drawRect(0f, 0f, w, h, uiFill)
 
         renderer.drawShadowedText(canvas, "ارتقاء المستوى! (${engine.level})", w * 0.5f, h * 0.14f, 42f, 0xFFF59E0B.toInt())
-        renderer.drawShadowedText(canvas, "اختر ترقية تكتيكية • رصيد الذهب: 🪙${upgrades.gold}", w * 0.5f, h * 0.185f, 22f, 0xFFCBD5E1.toInt())
+        renderer.drawShadowedText(canvas, "اختر ترقية تكتيكية • رصيد الذهب: ${upgrades.gold}", w * 0.5f, h * 0.185f, 22f, 0xFFCBD5E1.toInt())
 
         val cardW = min(680f, w - 56f)
         val cardLeft = (w - cardW) * 0.5f
@@ -1306,7 +1655,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             // Register main card pick hitbox (leaving small banish corner if banishesLeft > 0)
             if (engine.banishesLeft > 0) {
                 registerHitBox(cardLeft + 145f, cy, cardLeft + cardW, cy + cardH, ACT_PICK_DRAFT, i)
-                drawChamferedButton(canvas, cardLeft + 18f, cy + 96f, 118f, 44f, "🚫 استبعاد", 0xFF450A0A.toInt(), 0xFFEF4444.toInt(), ACT_BANISH_DRAFT, i, 17f, 0xFFFCA5A5.toInt())
+                drawChamferedButton(canvas, cardLeft + 18f, cy + 96f, 118f, 44f, " استبعاد", 0xFF450A0A.toInt(), 0xFFEF4444.toInt(), ACT_BANISH_DRAFT, i, 17f, 0xFFFCA5A5.toInt())
             } else {
                 registerHitBox(cardLeft, cy, cardLeft + cardW, cy + cardH, ACT_PICK_DRAFT, i)
             }
@@ -1315,9 +1664,9 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         // Lucky Reroll Button below the 3 cards
         val rerollY = startY + 3 * (cardH + 20f) + 12f
         val rerollLabel = if (engine.freeRerollsLeft > 0) {
-            "🎲 إعادة السحب (مجاناً x${engine.freeRerollsLeft})"
+            " إعادة السحب (مجاناً x${engine.freeRerollsLeft})"
         } else {
-            "🎲 إعادة السحب (🪙${engine.rerollGoldCost})"
+            " إعادة السحب (${engine.rerollGoldCost})"
         }
         val canReroll = engine.canRerollDraft()
         drawChamferedButton(
@@ -1359,13 +1708,13 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             renderer.drawShadowedText(canvas, "جاري فتح الصندوق...", w * 0.5f, top + 160f, 32f, Color.WHITE)
             renderer.drawShadowedText(canvas, rouletteSpinLabels[idx], w * 0.5f, top + 250f, 36f, 0xFF22D3EE.toInt())
         } else {
-            renderer.drawShadowedText(canvas, "جائزة كبرى: +$chestGold 🪙", w * 0.5f, top + 145f, 32f, 0xFF10B981.toInt())
+            renderer.drawShadowedText(canvas, "جائزة كبرى: +$chestGold ", w * 0.5f, top + 145f, 32f, 0xFF10B981.toInt())
             for (i in chestRewards.indices) {
                 val r = chestRewards[i]
                 renderer.drawShadowedText(canvas, "${r.iconTag}  ${r.titleAr}", w * 0.5f, top + 215f + i * 60f, 26f, Color.WHITE)
             }
             chestDroppedRelic?.let { rel ->
-                renderer.drawShadowedText(canvas, "✨ أثر جديد: ${rel.nameAr}!", w * 0.5f, top + 360f, 26f, 0xFFFACC15.toInt())
+                renderer.drawShadowedText(canvas, " أثر جديد: ${rel.nameAr}!", w * 0.5f, top + 360f, 26f, 0xFFFACC15.toInt())
             }
             drawChamferedButton(canvas, cardLeft + 48f, top + 465f, cardW - 96f, 84f, "استمرار القتال", 0xFFF59E0B.toInt(), Color.WHITE, ACT_CLOSE_CHEST, textSize = 28f, textColor = 0xFF050811.toInt())
         }
@@ -1448,7 +1797,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         val wepSummary = if (engine.activeWeapons.isEmpty() && engine.evolvedWeapons.isEmpty()) {
             "الأسلحة (0/3) • القدرات (${engine.ownedPassiveLevels.size}/3)"
         } else {
-            val evos = engine.evolvedWeapons.joinToString("، ") { "👑${it.nameAr}" }
+            val evos = engine.evolvedWeapons.joinToString("، ") { "${it.nameAr}" }
             val weps = engine.activeWeapons.entries.joinToString("، ") { "${it.key.nameAr}(م${it.value})" }
             val combined = if (evos.isNotEmpty() && weps.isNotEmpty()) "$evos • $weps" else "$evos$weps"
             "أسلحة ${engine.activeWeapons.size}/3 • قدرات ${engine.ownedPassiveLevels.size}/3: $combined"
@@ -1456,7 +1805,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         renderer.drawShadowedText(canvas, wepSummary, w * 0.5f, top + 198f, 17f, 0xFFFACC15.toInt())
 
         val evoCatalog = WeaponEvolution.entries.joinToString(" • ") { evo ->
-            if (upgrades.isEvolutionDiscovered(evo)) "👑${evo.nameAr}" else "???"
+            if (upgrades.isEvolutionDiscovered(evo)) "${evo.nameAr}" else "???"
         }
         renderer.drawShadowedText(canvas, "التطورات: $evoCatalog", w * 0.5f, top + 230f, 15f, 0xFFC084FC.toInt())
 
@@ -1470,11 +1819,11 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         val btnW = cardW - 64f
         val btnL = cardLeft + 32f
         drawChamferedButton(canvas, btnL, top + 306f, btnW, 78f, "متابعة القتال", 0xFF06B6D4.toInt(), Color.WHITE, ACT_RESUME_GAME, textSize = 27f, textColor = 0xFF050811.toInt())
-        drawChamferedButton(canvas, btnL, top + 402f, btnW, 66f, if (audio.isMuted) "الصوت: مكتوم 🔇" else "الصوت: مفعل 🔊", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_TOGGLE_MUTE, textSize = 23f)
-        drawChamferedButton(canvas, btnL, top + 482f, btnW, 66f, if (audio.isMusicEnabled) "الموسيقى: مفعلة 🎵" else "الموسيقى: معطلة 🔕", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_TOGGLE_MUSIC, textSize = 23f)
+        drawChamferedButton(canvas, btnL, top + 402f, btnW, 66f, if (audio.isMuted) "الصوت: مكتوم " else "الصوت: مفعل ", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_TOGGLE_MUTE, textSize = 23f)
+        drawChamferedButton(canvas, btnL, top + 482f, btnW, 66f, if (audio.isMusicEnabled) "الموسيقى: مفعلة " else "الموسيقى: معطلة ", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_TOGGLE_MUSIC, textSize = 23f)
         val halfBtnW = (btnW - 12f) * 0.5f
-        drawChamferedButton(canvas, btnL, top + 562f, halfBtnW, 66f, if (audio.isHapticsEnabled) "الاهتزاز: مفعل 📳" else "الاهتزاز: معطل 📴", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_TOGGLE_HAPTICS, textSize = 19f)
-        drawChamferedButton(canvas, btnL + halfBtnW + 12f, top + 562f, halfBtnW, 66f, if (upgrades.performanceMode) "الأداء: سريع ⚡" else "الأداء: فائق ✨", 0xFF152238.toInt(), if (upgrades.performanceMode) 0xFF10B981.toInt() else 0xFFA855F7.toInt(), ACT_TOGGLE_PERF_MODE, textSize = 19f)
+        drawChamferedButton(canvas, btnL, top + 562f, halfBtnW, 66f, if (audio.isHapticsEnabled) "الاهتزاز: مفعل " else "الاهتزاز: معطل ", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_TOGGLE_HAPTICS, textSize = 19f)
+        drawChamferedButton(canvas, btnL + halfBtnW + 12f, top + 562f, halfBtnW, 66f, if (upgrades.performanceMode) "الأداء: سريع " else "الأداء: فائق ", 0xFF152238.toInt(), if (upgrades.performanceMode) 0xFF10B981.toInt() else 0xFFA855F7.toInt(), ACT_TOGGLE_PERF_MODE, textSize = 19f)
         drawChamferedButton(canvas, btnL, top + 642f, halfBtnW, 60f, "إعادة تعريف الأعداء", 0xFF152238.toInt(), 0xFFFACC15.toInt(), ACT_RESET_SEEN_ENEMIES, textSize = 16f, textColor = 0xFFFEF08A.toInt())
         drawChamferedButton(canvas, btnL + halfBtnW + 12f, top + 642f, halfBtnW, 60f, "إنهاء الجولة", 0xFF7F1D1D.toInt(), 0xFFEF4444.toInt(), ACT_END_RUN, textSize = 20f)
     }
@@ -1509,7 +1858,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         uiStroke.strokeWidth = 3.5f
         canvas.drawPath(panelPath, uiStroke)
 
-        renderer.drawShadowedText(canvas, "⚠️ تهديد جديد مرصود! • الفصل ${type.era}", w * 0.5f, top + 46f, 21f, 0xFFFACC15.toInt())
+        renderer.drawShadowedText(canvas, " تهديد جديد مرصود! • الفصل ${type.era}", w * 0.5f, top + 46f, 21f, 0xFFFACC15.toInt())
         val bmp = renderer.spriteCache.getEnemyBitmap(type)
         tempRect.set(w * 0.5f - 52f, top + 66f, w * 0.5f + 52f, top + 170f)
         canvas.drawBitmap(bmp, null, tempRect, null)
@@ -1545,7 +1894,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         val estShards = (lastKills / 5) + lastWave * 4 + engine.bossesSlainThisRun * 18
         val topWep = engine.weaponDamageMap.maxByOrNull { it.value }?.key ?: "المدفع الأساسي"
         renderer.drawShadowedText(canvas, "الموجة: $lastWave  •  القتلى: $lastKills  •  الزعماء: ${engine.bossesSlainThisRun}  •  %02d:%02d".format(mins, secs), w * 0.5f, top + 114f, 21f, Color.WHITE)
-        renderer.drawShadowedText(canvas, "الذهب: +$lastGold 🪙  •  الشظايا: +$estShards 🔮  •  الأقوى: $topWep", w * 0.5f, top + 150f, 19f, 0xFFF59E0B.toInt())
+        renderer.drawShadowedText(canvas, "الذهب: +$lastGold   •  الشظايا: +$estShards   •  الأقوى: $topWep", w * 0.5f, top + 150f, 19f, 0xFFF59E0B.toInt())
 
         if (engine.isCoopActive) {
             val p2Dmg = (engine.weaponDamageMap["الشريك"] ?: 0f).toInt()
@@ -1665,6 +2014,79 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             ACT_OPEN_BASTION -> {
                 audio.hapticTick()
                 onLaunchBastion?.invoke()
+            }
+            ACT_OPEN_SETTINGS -> {
+                audio.hapticTick()
+                showModeModal = false
+                showSettingsModal = true
+            }
+            ACT_CLOSE_SETTINGS -> {
+                audio.hapticTick()
+                showSettingsModal = false
+            }
+            ACT_EXPORT_SAVE -> {
+                audio.hapticTick()
+                val code = upgrades.exportSaveCode()
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("VOID_CORE_SAVE", code))
+                saveStatusMsg = "تم نسخ كود الحفظ إلى الحافظة!"
+                saveStatusColor = 0xFF10B981.toInt()
+                saveStatusTimer = 3.5f
+                audio.playUnlock()
+            }
+            ACT_IMPORT_SAVE -> {
+                audio.hapticTick()
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                val clipText = cm?.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+                if (clipText.isNotEmpty() && upgrades.importSaveCode(clipText)) {
+                    previewClassIdx = upgrades.selectedClass.ordinal
+                    saveStatusMsg = "تم استيراد التقدم بنجاح!"
+                    saveStatusColor = 0xFF22D3EE.toInt()
+                    saveStatusTimer = 3.5f
+                    audio.playUnlock()
+                } else {
+                    saveStatusMsg = "كود الحفظ في الحافظة غير صالح أو تالف"
+                    saveStatusColor = 0xFFEF4444.toInt()
+                    saveStatusTimer = 3.5f
+                }
+            }
+            ACT_OPEN_MODE_MODAL -> {
+                audio.hapticTick()
+                showSettingsModal = false
+                showModeModal = true
+            }
+            ACT_CLOSE_MODE_MODAL -> {
+                audio.hapticTick()
+                showModeModal = false
+            }
+            ACT_SELECT_MODE -> {
+                audio.hapticTick()
+                selectedMenuMode = argIndex.coerceIn(0, 3)
+                showModeModal = false
+            }
+            ACT_DEPLOY_SELECTED_MODE -> {
+                audio.hapticTick()
+                when (selectedMenuMode) {
+                    1 -> {
+                        val rushBoss = if (selectedRushBossIdx >= 0) BossArchetype.entries[selectedRushBossIdx] else BossArchetype.entries[0]
+                        engine.startNewRun(
+                            dailyChallenge = false,
+                            bossRush = true,
+                            bossRushBoss = rushBoss,
+                            bossRushGauntlet = selectedRushBossIdx < 0
+                        )
+                        if (state != GameState.LEVEL_UP) state = GameState.PLAYING
+                    }
+                    2 -> onLaunchBastion?.invoke()
+                    3 -> {
+                        engine.startNewRun(dailyChallenge = true, bossRush = false)
+                        if (state != GameState.LEVEL_UP) state = GameState.PLAYING
+                    }
+                    else -> {
+                        engine.startNewRun(dailyChallenge = false, bossRush = false)
+                        if (state != GameState.LEVEL_UP) state = GameState.PLAYING
+                    }
+                }
             }
             ACT_PREV_CLASS -> {
                 val size = HeroClass.entries.size
@@ -2114,7 +2536,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             val by = baseY + i * 64f
             val ready = pvc.canUseSkill(sk)
             val cd = pvc.skillCooldowns[i]
-            val lbl = if (cd > 0.1f) "${sk.labelAr} (${cd.toInt()}ث)" else "${sk.labelAr} ⚡${sk.energyCost.toInt()}"
+            val lbl = if (cd > 0.1f) "${sk.labelAr} (${cd.toInt()}ث)" else "${sk.labelAr} ${sk.energyCost.toInt()}"
             val border = if (ready) 0xFFFF2A4B.toInt() else 0xFF475569.toInt()
             val bg = if (ready) 0xDD2A0A12.toInt() else 0xAA0F172A.toInt()
             drawChamferedButton(canvas, rightX, by, btnW, btnH, lbl, bg, border, ACT_PVP_SKILL, i, 13f)
@@ -2135,9 +2557,9 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         uiStroke.strokeWidth = 3f
         canvas.drawPath(panelPath, uiStroke)
 
-        val title = if (winner == PvpRole.HUNTER) "🏆 انتصار الصياد!" else "👑 انتصار الزعيم!"
+        val title = if (winner == PvpRole.HUNTER) " انتصار الصياد!" else " انتصار الزعيم!"
         renderer.drawShadowedText(canvas, title, w * 0.5f, top + 72f, 34f, uiStroke.color)
-        drawChamferedButton(canvas, cl + 28f, top + 122f, cw - 56f, 68f, "🔄 تبديل الأدوار وإعادة المواجهة", 0xFF06B6D4.toInt(), Color.WHITE, ACT_PVP_SWAP_REMATCH, textSize = 20f, textColor = 0xFF050811.toInt())
+        drawChamferedButton(canvas, cl + 28f, top + 122f, cw - 56f, 68f, " تبديل الأدوار وإعادة المواجهة", 0xFF06B6D4.toInt(), Color.WHITE, ACT_PVP_SWAP_REMATCH, textSize = 20f, textColor = 0xFF050811.toInt())
         drawChamferedButton(canvas, cl + 28f, top + 208f, cw - 56f, 58f, "رجوع للقائمة", 0xFF152238.toInt(), 0xFF64748B.toInt(), ACT_BACK_TO_MENU, textSize = 19f)
     }
 
@@ -2156,10 +2578,10 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         if (coop.isReconnecting) {
             val sec = kotlin.math.ceil(coop.reconnectRemainingSec.toDouble()).toInt().coerceIn(0, 8)
-            renderer.drawShadowedText(canvas, "⏳ جاري إعادة الاتصال بالشريك... ($sec ث)", w * 0.5f, top + 96f, 24f, 0xFFFACC15.toInt())
+            renderer.drawShadowedText(canvas, " جاري إعادة الاتصال بالشريك... ($sec ث)", w * 0.5f, top + 96f, 24f, 0xFFFACC15.toInt())
             renderer.drawShadowedText(canvas, "تم حفظ حالة اللعب بالكامل لمدة 8 ثوانٍ", w * 0.5f, top + 148f, 18f, 0xFFCBD5E1.toInt())
         } else if (coop.reconnectTimedOut) {
-            renderer.drawShadowedText(canvas, "⚠️ انتهت مهلة إعادة الاتصال (8 ثوانٍ)", w * 0.5f, top + 72f, 24f, 0xFFFF2A4B.toInt())
+            renderer.drawShadowedText(canvas, " انتهت مهلة إعادة الاتصال (8 ثوانٍ)", w * 0.5f, top + 72f, 24f, 0xFFFF2A4B.toInt())
             if (engine.isCoopHost) {
                 drawChamferedButton(canvas, cl + 28f, top + 114f, cw - 56f, 62f, "متابعة اللعب منفرداً (Continue Solo)", 0xFF10B981.toInt(), Color.WHITE, ACT_COOP_CONTINUE_SOLO, textSize = 19f, textColor = 0xFF050811.toInt())
                 drawChamferedButton(canvas, cl + 28f, top + 190f, cw - 56f, 54f, "خروج", 0xFF152238.toInt(), 0xFF64748B.toInt(), ACT_COOP_EXIT_TIMEOUT, textSize = 18f)

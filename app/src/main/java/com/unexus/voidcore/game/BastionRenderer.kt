@@ -269,11 +269,14 @@ class BastionRenderer {
             canvas.drawLine(145f, bBot - 130f, 210f, bBot - 80f, strokePaint)
         }
 
-        // Upper Commander Balcony + Garrisoned Hero + Player-Aimed Commander Main Cannon
+        // Upper Commander Balcony + Garrisoned Hero PFP + Player-Aimed Commander Main Cannon
         fillPaint.color = 0xFF16223A.toInt()
         canvas.drawRect(36f, bTop - 12f, 218f, bTop + 72f, fillPaint)
+        val heroPfp = spriteCache.getHeroPortrait(engine.garrisonClass)
+        tempRect.set(42f, bTop + 4f, 94f, bTop + 56f)
+        canvas.drawBitmap(heroPfp, null, tempRect, bitmapPaint)
         entityRenderer.drawHeroClass(
-            canvas, engine.garrisonClass, 78f, bTop + 28f,
+            canvas, engine.garrisonClass, 122f, bTop + 28f,
             0f, 0.85f, 0.85f, 0f, 0.2f, false, timeSec, engine.upgrades.performanceMode
         )
         drawCommanderCannon(canvas, engine)
@@ -298,7 +301,7 @@ class BastionRenderer {
                 strokePaint.color = 0x6664748B
                 strokePaint.strokeWidth = 2.2f
                 canvas.drawCircle(tx, ty, 24f, strokePaint)
-                drawText(canvas, "🔒", tx, ty + 6f, 16f, 0xFF94A3B8.toInt())
+                VectorIconRenderer.drawIcon(canvas, VectorIconKind.LOCK, tx, ty, 22f, 0xFF94A3B8.toInt(), fillPaint, strokePaint, panelPath)
             } else if (slot.type == null) {
                 val pulse = 0.7f + 0.3f * sin(timeSec * 5f + i)
                 fillPaint.color = 0xDD0F172A.toInt()

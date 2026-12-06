@@ -522,9 +522,9 @@ class BastionEngine(
                 } else 0
                 upgrades.recordBastionWaveCleared(currentWave)
                 statusBannerText = if (lastWavePerfectBonus > 0) {
-                    "تم صد الموجة $currentWave! +$lastWaveClearBonus 🔮 (دفاع مثالي +$lastWavePerfectBonus!)"
+                    "تم صد الموجة $currentWave! +$lastWaveClearBonus شظية (دفاع مثالي +$lastWavePerfectBonus!)"
                 } else {
-                    "تم صد الموجة $currentWave! +$lastWaveClearBonus 🔮"
+                    "تم صد الموجة $currentWave! +$lastWaveClearBonus شظية"
                 }
                 statusBannerTimer = 2.6f
                 audio.playChest()
@@ -806,7 +806,7 @@ class BastionEngine(
                 val bounty = nemesisSystem.recordVengeanceKill()
                 if (bounty > 0) {
                     upgrades.addVoidShards(bounty)
-                    statusBannerText = "انتقام! هُزم النيميسيس +$bounty 🔮"
+                    statusBannerText = "انتقام! هُزم النيميسيس +$bounty شظية"
                     statusBannerTimer = 2.8f
                 }
             }

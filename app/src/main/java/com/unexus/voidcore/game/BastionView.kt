@@ -178,7 +178,7 @@ class BastionView(
 
         // 3. Battle Scrap + Void Shards
         val curX = waveLeft + waveProgW + dp(14f)
-        renderer.drawText(canvas, "🪙${engine.battleScrap}   🔮${upgrades.voidShards}", curX + dp(68f), btnY + dp(21f), sp(12f), 0xFFFACC15.toInt())
+        renderer.drawText(canvas, "خردة ${engine.battleScrap}   شظايا ${upgrades.voidShards}", curX + dp(68f), btnY + dp(21f), sp(11.5f), 0xFFFACC15.toInt())
 
         // 4. 1x / 2x Speed Toggle
         drawBtn(
@@ -214,21 +214,21 @@ class BastionView(
 
         // Bottom-Left: FORTIFY Button
         val botY = h - dp(62f)
-        drawBtn(canvas, dp(16f), botY, dp(136f), dp(46f), "🛡️ تحصين وترقية", 0xDD0F172A.toInt(), 0xFF38BDF8.toInt(), ACT_OPEN_FORTIFY, 0, sp(12f))
+        drawBtn(canvas, dp(16f), botY, dp(136f), dp(46f), "تحصين وترقية", 0xDD0F172A.toInt(), 0xFF38BDF8.toInt(), ACT_OPEN_FORTIFY, 0, sp(12f))
 
         // Bottom-Right: Pulsing LAUNCH WAVE Button
         val pulse = (0.85f + 0.15f * sin(timeSec * 6f))
         val lW = dp(176f)
-        drawBtn(canvas, w - dp(16f) - lW, botY, lW, dp(46f), "🚀 إطلاق الموجة", Color.argb((pulse * 255).toInt(), 16, 185, 129), Color.WHITE, ACT_LAUNCH_WAVE, 0, sp(14f), 0xFF050811.toInt())
+        drawBtn(canvas, w - dp(16f) - lW, botY, lW, dp(46f), "إطلاق الموجة", Color.argb((pulse * 255).toInt(), 16, 185, 129), Color.WHITE, ACT_LAUNCH_WAVE, 0, sp(14f), 0xFF050811.toInt())
     }
 
     private fun drawSiegeHud(canvas: Canvas, w: Float, h: Float) {
         val barY = h - dp(58f)
         val bw = min(dp(156f), w * 0.40f)
         val bh = dp(44f)
-        val beamLbl = if (engine.orbitalTargetingActive) "🎯 اضغط للقصف"
-        else if (engine.orbitalBeamCooldown <= 0f) "☄️ شعاع مداري"
-        else "☄️ ${engine.orbitalBeamCooldown.toInt()}ث"
+        val beamLbl = if (engine.orbitalTargetingActive) "اضغط للقصف"
+        else if (engine.orbitalBeamCooldown <= 0f) "شعاع مداري"
+        else "مداري ${engine.orbitalBeamCooldown.toInt()}ث"
         drawBtn(
             canvas, dp(14f), barY, bw, bh, beamLbl,
             if (engine.orbitalTargetingActive) 0xFF00E5FF.toInt() else 0xCC0F172A.toInt(),
@@ -236,8 +236,8 @@ class BastionView(
             if (engine.orbitalTargetingActive) 0xFF050811.toInt() else Color.WHITE
         )
 
-        val shLbl = if (engine.shieldOverchargeCooldown <= 0f) "🛡️ شحن الحاجز"
-        else "🛡️ ${engine.shieldOverchargeCooldown.toInt()}ث"
+        val shLbl = if (engine.shieldOverchargeCooldown <= 0f) "شحن الحاجز"
+        else "حاجز ${engine.shieldOverchargeCooldown.toInt()}ث"
         drawBtn(
             canvas, w - dp(14f) - bw, barY, bw, bh, shLbl,
             if (engine.shieldOverchargeCooldown <= 0f) 0xCC0F172A.toInt() else 0x880B0F1A.toInt(),
@@ -256,33 +256,33 @@ class BastionView(
         uiFill.color = 0xF00B1222.toInt(); canvas.drawPath(panelPath, uiFill)
         uiStroke.color = 0xFF00E5FF.toInt(); uiStroke.strokeWidth = 2.5f; canvas.drawPath(panelPath, uiStroke)
 
-        renderer.drawText(canvas, "التحصينات الدائمة (🔮 ${upgrades.voidShards})", w * 0.5f, top + dp(28f), sp(14f), 0xFF38BDF8.toInt())
+        renderer.drawText(canvas, "التحصينات الدائمة (شظايا ${upgrades.voidShards})", w * 0.5f, top + dp(28f), sp(14f), 0xFF38BDF8.toInt())
 
         val bw = (cw - dp(36f)) * 0.5f
         val bh = dp(44f)
         val rowY = top + dp(46f)
         val stepY = dp(52f)
 
-        drawBtn(canvas, cl + dp(12f), rowY, bw, bh, "إصلاح الحاجز (🪙40)", 0xFF152238.toInt(), 0xFF10B981.toInt(), ACT_REPAIR_SCRAP, 0, sp(10.5f))
+        drawBtn(canvas, cl + dp(12f), rowY, bw, bh, "إصلاح الحاجز (خردة 40)", 0xFF152238.toInt(), 0xFF10B981.toInt(), ACT_REPAIR_SCRAP, 0, sp(10.5f))
         drawBtn(canvas, cl + dp(24f) + bw, rowY, bw, bh, "البطل: ${engine.garrisonClass.nameAr}", 0xFF152238.toInt(), engine.garrisonClass.accentColor, ACT_CYCLE_GARRISON, 0, sp(10.5f))
 
         val hullCost = BastionPricing.costForLevel(130, engine.hullLevel - 1)
         val barCost = BastionPricing.costForLevel(110, engine.barricadeLevel - 1)
-        drawBtn(canvas, cl + dp(12f), rowY + stepY, bw, bh, "هيكل م${engine.hullLevel} (🔮$hullCost)", 0xFF152238.toInt(), 0xFF06B6D4.toInt(), ACT_UPGRADE_HULL, 0, sp(10.5f))
-        drawBtn(canvas, cl + dp(24f) + bw, rowY + stepY, bw, bh, "حاجز م${engine.barricadeLevel} (🔮$barCost)", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_UPGRADE_BARRICADE, 0, sp(10.5f))
+        drawBtn(canvas, cl + dp(12f), rowY + stepY, bw, bh, "هيكل م${engine.hullLevel} ($hullCost شظية)", 0xFF152238.toInt(), 0xFF06B6D4.toInt(), ACT_UPGRADE_HULL, 0, sp(10.5f))
+        drawBtn(canvas, cl + dp(24f) + bw, rowY + stepY, bw, bh, "حاجز م${engine.barricadeLevel} ($barCost شظية)", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_UPGRADE_BARRICADE, 0, sp(10.5f))
 
         val staCost = BastionPricing.costForLevel(140, engine.stasisLevel)
         val minCost = BastionPricing.costForLevel(130, engine.minefieldLevel)
-        drawBtn(canvas, cl + dp(12f), rowY + stepY * 2, bw, bh, "ركود م${engine.stasisLevel} (🔮$staCost)", 0xFF152238.toInt(), 0xFF22D3EE.toInt(), ACT_UPGRADE_STASIS, 0, sp(10.5f))
-        drawBtn(canvas, cl + dp(24f) + bw, rowY + stepY * 2, bw, bh, "ألغام م${engine.minefieldLevel} (🔮$minCost)", 0xFF152238.toInt(), 0xFF14B8A6.toInt(), ACT_UPGRADE_MINES, 0, sp(10.5f))
+        drawBtn(canvas, cl + dp(12f), rowY + stepY * 2, bw, bh, "ركود م${engine.stasisLevel} ($staCost شظية)", 0xFF152238.toInt(), 0xFF22D3EE.toInt(), ACT_UPGRADE_STASIS, 0, sp(10.5f))
+        drawBtn(canvas, cl + dp(24f) + bw, rowY + stepY * 2, bw, bh, "ألغام م${engine.minefieldLevel} ($minCost شظية)", 0xFF152238.toInt(), 0xFF14B8A6.toInt(), ACT_UPGRADE_MINES, 0, sp(10.5f))
 
         val scrapCost = BastionPricing.costForLevel(120, engine.startingScrapLevel)
         val cmdCost = BastionPricing.costForLevel(130, engine.commanderLevel - 1)
-        drawBtn(canvas, cl + dp(12f), rowY + stepY * 3, bw, bh, "خردة بداية م${engine.startingScrapLevel} (🔮$scrapCost)", 0xFF152238.toInt(), 0xFFFACC15.toInt(), ACT_UPGRADE_SCRAP_START, 0, sp(10f))
-        drawBtn(canvas, cl + dp(24f) + bw, rowY + stepY * 3, bw, bh, "مدفع القائد م${engine.commanderLevel} (🔮$cmdCost)", 0xFF152238.toInt(), 0xFF00E5FF.toInt(), ACT_UPGRADE_COMMANDER, 0, sp(10f))
+        drawBtn(canvas, cl + dp(12f), rowY + stepY * 3, bw, bh, "خردة بداية م${engine.startingScrapLevel} ($scrapCost)", 0xFF152238.toInt(), 0xFFFACC15.toInt(), ACT_UPGRADE_SCRAP_START, 0, sp(10f))
+        drawBtn(canvas, cl + dp(24f) + bw, rowY + stepY * 3, bw, bh, "مدفع القائد م${engine.commanderLevel} ($cmdCost)", 0xFF152238.toInt(), 0xFF00E5FF.toInt(), ACT_UPGRADE_COMMANDER, 0, sp(10f))
 
-        val pad3Lbl = if (engine.turretSlots[2].unlocked) "منصة #3 مفتوحة ✓" else "فتح منصة #3 (🔮${BastionPricing.costForLevel(120, 1)})"
-        val pad4Lbl = if (engine.turretSlots[3].unlocked) "منصة #4 مفتوحة ✓" else "فتح منصة #4 (🔮${BastionPricing.costForLevel(120, 2)})"
+        val pad3Lbl = if (engine.turretSlots[2].unlocked) "منصة #3 مفتوحة" else "فتح منصة #3 (${BastionPricing.costForLevel(120, 1)})"
+        val pad4Lbl = if (engine.turretSlots[3].unlocked) "منصة #4 مفتوحة" else "فتح منصة #4 (${BastionPricing.costForLevel(120, 2)})"
         drawBtn(canvas, cl + dp(12f), rowY + stepY * 4, bw, bh, pad3Lbl, 0xFF152238.toInt(), 0xFFA855F7.toInt(), ACT_UNLOCK_PAD, 2, sp(10f))
         drawBtn(canvas, cl + dp(24f) + bw, rowY + stepY * 4, bw, bh, pad4Lbl, 0xFF152238.toInt(), 0xFFA855F7.toInt(), ACT_UNLOCK_PAD, 3, sp(10f))
 
@@ -301,7 +301,7 @@ class BastionView(
         uiStroke.color = if (victory) 0xFF10B981.toInt() else 0xFFFF2A4B.toInt()
         uiStroke.strokeWidth = 3f; canvas.drawPath(panelPath, uiStroke)
 
-        val title = if (victory) "تم صد الموجة ${engine.currentWave}! 🏆" else "سقط الحصن في الموجة ${engine.currentWave}"
+        val title = if (victory) "تم صد الموجة ${engine.currentWave}!" else "سقط الحصن في الموجة ${engine.currentWave}"
         renderer.drawText(canvas, title, w * 0.5f, top + dp(44f), sp(16f), uiStroke.color)
         if (victory && engine.currentWave < 20) {
             drawBtn(canvas, cl + dp(22f), top + dp(76f), cw - dp(44f), dp(48f), "الموجة التالية (${engine.currentWave + 1})", 0xFF10B981.toInt(), Color.WHITE, ACT_NEXT_WAVE, 0, sp(14f), 0xFF050811.toInt())

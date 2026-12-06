@@ -13,10 +13,33 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+enum class BgEnvironment {
+    CHAPTER_1_SWARM,
+    CHAPTER_2_SNIPER_BRIDGE,
+    CHAPTER_3_TECH_LAB,
+    CHAPTER_4_PHASE_RIFT,
+    CHAPTER_5_ABYSS,
+    VOID_BASTION,
+    BOSS_RUSH_ARENA;
+
+    companion object {
+        fun forChapter(chapter: GameChapter, isBossRush: Boolean = false): BgEnvironment {
+            if (isBossRush) return BOSS_RUSH_ARENA
+            return when (chapter) {
+                GameChapter.SECTOR_BREACH -> CHAPTER_1_SWARM
+                GameChapter.KILLZONE_GRID -> CHAPTER_2_SNIPER_BRIDGE
+                GameChapter.REPLICATION_FOUNDRY -> CHAPTER_3_TECH_LAB
+                GameChapter.PHANTOM_RIFT -> CHAPTER_4_PHASE_RIFT
+                GameChapter.THRONE_OF_ABYSS -> CHAPTER_5_ABYSS
+                GameChapter.ENDLESS -> CHAPTER_5_ABYSS
+            }
+        }
+    }
+}
+
 /**
- * Pre-baked neon bitmap sprite cache (v7.5).
- * Renders rigid vector silhouettes ONCE into compact ARGB_8888 Bitmaps with a real
- * soft outer neon bloom (BlurMaskFilter) and a crisp off-white inner core (#F4FAFF).
+ * Pre-baked neon bitmap sprite cache (v8.4).
+ * Renders rigid vector silhouettes, 7 procedural backgrounds, and 21 Hero/Boss PFPs ONCE.
  * Zero BlurMaskFilter or Bitmap allocations ever occur inside onDraw().
  */
 class SpriteCache {
@@ -26,6 +49,7 @@ class SpriteCache {
         const val ENEMY_SIZE = 96
         const val BOSS_SIZE = 192
         const val XP_ORB_SIZE = 36
+        const val BG_SIZE = 512
         const val INNER_CORE_COLOR = 0xFFF4FAFF.toInt()
 
         fun enemySilhouetteId(type: EnemyType): String = when (type) {
@@ -58,6 +82,9 @@ class SpriteCache {
     private val skinBitmaps = EnumMap<ShipSkin, Bitmap>(ShipSkin::class.java)
     private val enemyBitmaps = EnumMap<EnemyType, Bitmap>(EnemyType::class.java)
     private val bossBitmaps = EnumMap<BossArchetype, Bitmap>(BossArchetype::class.java)
+    private val heroPortraits = EnumMap<HeroClass, Bitmap>(HeroClass::class.java)
+    private val bossPortraits = EnumMap<BossArchetype, Bitmap>(BossArchetype::class.java)
+    private val envBitmaps = EnumMap<BgEnvironment, Bitmap>(BgEnvironment::class.java)
     private val xpBitmaps = Array<Bitmap?>(3) { null }
 
     private var baked = false
@@ -89,11 +116,33 @@ class SpriteCache {
         }
         for (boss in BossArchetype.entries) {
             bossBitmaps[boss] = bakeBoss(boss, canvas, bloomPaint, fillPaint, strokePaint, corePaint, path)
+            bossPortraits[boss] = PortraitRenderer.bakeBossPortrait(boss)
+        }
+        for (hc in HeroClass.entries) {
+            heroPortraits[hc] = PortraitRenderer.bakeHeroPortrait(hc)
+        }
+        for (env in BgEnvironment.entries) {
+            envBitmaps[env] = bakeEnvironment(env, canvas, fillPaint, strokePaint, path)
         }
         val xpColors = intArrayOf(0xFF06B6D4.toInt(), 0xFF10B981.toInt(), 0xFFFACC15.toInt())
         for (tier in 0 until 3) {
             xpBitmaps[tier] = bakeXpOrb(xpColors[tier], canvas, bloomPaint, fillPaint, corePaint)
         }
+    }
+
+    fun getHeroPortrait(hc: HeroClass): Bitmap {
+        ensureBaked()
+        return heroPortraits[hc] ?: heroPortraits.values.first()
+    }
+
+    fun getBossPortrait(arch: BossArchetype): Bitmap {
+        ensureBaked()
+        return bossPortraits[arch] ?: bossPortraits.values.first()
+    }
+
+    fun getEnvironmentBitmap(env: BgEnvironment): Bitmap {
+        ensureBaked()
+        return envBitmaps[env] ?: envBitmaps.values.first()
     }
 
     fun getSkinBitmap(skin: ShipSkin): Bitmap {
@@ -464,5 +513,98 @@ class SpriteCache {
             if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
         }
         path.close()
+    }
+
+    private fun bakeEnvironment(
+        env: BgEnvironment,
+        canvas: Canvas,
+        fill: Paint,
+        stroke: Paint,
+        path: Path
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(BG_SIZE, BG_SIZE, Bitmap.Config.RGB_565)
+        canvas.setBitmap(bmp)
+        val s = BG_SIZE.toFloat()
+
+        when (env) {
+            BgEnvironment.CHAPTER_1_SWARM -> {
+                canvas.drawColor(0xFF090F1C.toInt())
+                // Warship deck plating & beveled steel seams
+                stroke.color = 0xFF162338.toInt(); stroke.strokeWidth = 2f
+                for (i in 0..4) {
+                    val p = i * (s / 4f)
+                    canvas.drawLine(p, 0f, p, s, stroke)
+                    canvas.drawLine(0f, p, s, p, stroke)
+                }
+                // Bolted corner plates & recessed vents
+                fill.color = 0xFF111B2E.toInt()
+                canvas.drawRect(24f, 24f, 112f, 68f, fill)
+                canvas.drawRect(s - 112f, s - 68f, s - 24f, s - 24f, fill)
+                stroke.color = 0x3300E5FF; stroke.strokeWidth = 2.5f
+                canvas.drawLine(0f, s * 0.5f, s, s * 0.5f, stroke)
+            }
+            BgEnvironment.CHAPTER_2_SNIPER_BRIDGE -> {
+                canvas.drawColor(0xFF080E1A.toInt())
+                // Gunmetal platform + calibration grid ticks
+                fill.color = 0xFF10192B.toInt()
+                canvas.drawRect(0f, 32f, s, s - 32f, fill)
+                stroke.color = 0x2238BDF8; stroke.strokeWidth = 1.5f
+                for (i in 0..8) {
+                    val p = i * (s / 8f)
+                    canvas.drawLine(p, 32f, p, s - 32f, stroke)
+                }
+                stroke.color = 0x4438BDF8; stroke.strokeWidth = 2f
+                canvas.drawCircle(s * 0.5f, s * 0.5f, 140f, stroke)
+            }
+            BgEnvironment.CHAPTER_3_TECH_LAB -> {
+                canvas.drawColor(0xFF071219.toInt())
+                // Recessed reactor pipes & emerald replication cells
+                stroke.color = 0x2810B981; stroke.strokeWidth = 8f
+                canvas.drawLine(0f, s * 0.25f, s, s * 0.25f, stroke)
+                canvas.drawLine(0f, s * 0.75f, s, s * 0.75f, stroke)
+                fill.color = 0x1E10B981
+                canvas.drawRect(64f, 64f, s - 64f, s - 64f, fill)
+                stroke.color = 0x3300FF9C; stroke.strokeWidth = 2f
+                canvas.drawRect(64f, 64f, s - 64f, s - 64f, stroke)
+            }
+            BgEnvironment.CHAPTER_4_PHASE_RIFT -> {
+                canvas.drawColor(0xFF0B0A1F.toInt())
+                // Cosmic nebula chasm + hexagonal slabs + temporal rift fractures
+                fill.color = 0x1A6366F1
+                canvas.drawCircle(s * 0.5f, s * 0.5f, 210f, fill)
+                stroke.color = 0x33818CF8; stroke.strokeWidth = 2f
+                buildStarOrPoly(path, 6, 180f, 180f)
+                canvas.save(); canvas.translate(s * 0.5f, s * 0.5f); canvas.drawPath(path, stroke); canvas.restore()
+                stroke.color = 0x44C084FC; stroke.strokeWidth = 2.5f
+                canvas.drawLine(40f, 90f, 210f, 240f, stroke)
+                canvas.drawLine(210f, 240f, 440f, 380f, stroke)
+            }
+            BgEnvironment.CHAPTER_5_ABYSS -> {
+                canvas.drawColor(0xFF0A0614.toInt())
+                // Concentric geometric circuit runes around muted deep violet void core
+                stroke.color = 0x33A855F7; stroke.strokeWidth = 2.2f
+                canvas.drawCircle(s * 0.5f, s * 0.5f, 220f, stroke)
+                canvas.drawCircle(s * 0.5f, s * 0.5f, 140f, stroke)
+                fill.color = 0x22C832FF
+                canvas.drawCircle(s * 0.5f, s * 0.5f, 70f, fill)
+            }
+            BgEnvironment.VOID_BASTION -> {
+                // Twilight cyber sky + armored bridge deck
+                fill.color = 0xFF0A0F1E.toInt(); canvas.drawRect(0f, 0f, s, s * 0.35f, fill)
+                fill.color = 0xFF151D2E.toInt(); canvas.drawRect(0f, s * 0.35f, s, s, fill)
+                stroke.color = 0x3300E5FF; stroke.strokeWidth = 2f
+                canvas.drawLine(0f, s * 0.35f, s, s * 0.35f, stroke)
+            }
+            BgEnvironment.BOSS_RUSH_ARENA -> {
+                canvas.drawColor(0xFF070A14.toInt())
+                // Circular obsidian-and-steel duel arena platform
+                fill.color = 0xFF111829.toInt()
+                canvas.drawCircle(s * 0.5f, s * 0.5f, s * 0.44f, fill)
+                stroke.color = 0x4400E5FF; stroke.strokeWidth = 2.5f
+                canvas.drawCircle(s * 0.5f, s * 0.5f, s * 0.44f, stroke)
+                canvas.drawCircle(s * 0.5f, s * 0.5f, s * 0.28f, stroke)
+            }
+        }
+        return bmp
     }
 }

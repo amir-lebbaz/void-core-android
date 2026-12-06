@@ -24,104 +24,104 @@ enum class EnemyType(
     // ERA I — THE SWARM (Bosses 1–3)
     SWARMER(
         1, 0xFFEF4444.toInt(), 30f, 185f, 19f, 1, 0.25f,
-        "المهاجم السريع", "★☆☆☆☆", "يتحرك في أسراب سريعة — استخدم الأسلحة المدارية لصدّه"
+        "المهاجم السريع", "", "يتحرك في أسراب سريعة — استخدم الأسلحة المدارية لصدّه"
     ),
     SPITTER(
         1, 0xFF84CC16.toInt(), 42f, 125f, 22f, 2, 0.35f,
-        "الباصق الحمضي", "★★☆☆☆", "يبقي مسافة متوسطة ويطلق مقذوفات بطيئة"
+        "الباصق الحمضي", "", "يبقي مسافة متوسطة ويطلق مقذوفات بطيئة"
     ),
     BRUTE(
         1, 0xFFA855F7.toInt(), 165f, 86f, 34f, 3, 0.80f,
-        "المدرّع الغاشم", "★★★☆☆", "مدرّع ثقيل وبطيء يسقط كميات كبيرة من الذهب"
+        "المدرّع الغاشم", "", "مدرّع ثقيل وبطيء يسقط كميات كبيرة من الذهب"
     ),
     VOLATILE_RUNNER(
         1, 0xFFF43F5E.toInt(), 52f, 175f, 22f, 2, 0.40f,
-        "العدّاء المتفجر", "★★★★☆", "ينقض قربك وينفجر بعد تحذير أحمر قصير"
+        "العدّاء المتفجر", "", "ينقض قربك وينفجر بعد تحذير أحمر قصير"
     ),
 
     // ERA II — TACTICAL PRECISION (Bosses 4–6)
     LASER_SNIPER(
         2, 0xFFFB923C.toInt(), 56f, 108f, 23f, 2, 0.45f,
-        "قناص الليزر", "★★★☆☆", "يتتبعك 0.8ث ثم يثبّت التصويب 0.25ث قبل إطلاق طلقة خارقة"
+        "قناص الليزر", "", "يتتبعك 0.8ث ثم يثبّت التصويب 0.25ث قبل إطلاق طلقة خارقة"
     ),
     SHIELD_LANCER(
         2, 0xFF38BDF8.toInt(), 98f, 114f, 27f, 3, 0.55f,
-        "حامل الدرع", "★★★☆☆", "درعه الأمامي يصد الطلقات — هاجمه من الجوانب أو الخلف"
+        "حامل الدرع", "", "درعه الأمامي يصد الطلقات — هاجمه من الجوانب أو الخلف"
     ),
     MINE_LAYER(
         2, 0xFFF59E0B.toInt(), 76f, 118f, 25f, 2, 0.50f,
-        "زارع الألغام", "★★★☆☆", "يسقط ألغاماً متوهجة تنفجر عند الاقتراب منها"
+        "زارع الألغام", "", "يسقط ألغاماً متوهجة تنفجر عند الاقتراب منها"
     ),
     FIELD_MEDIC(
         2, 0xFF10B981.toInt(), 72f, 112f, 24f, 3, 0.50f,
-        "المسعف الميداني", "★★★☆☆", "يبعث نبضات خضراء تشفي الأعداء المحيطين به"
+        "المسعف الميداني", "", "يبعث نبضات خضراء تشفي الأعداء المحيطين به"
     ),
 
     // ERA III — TECH & REPLICATION (Bosses 7–9)
     MITOSIS_SPLITTER(
         3, 0xFF06B6D4.toInt(), 92f, 128f, 28f, 2, 0.45f,
-        "الخلية المنقسمة", "★★★☆☆", "ينقسم لنسختين أضعف عند الموت (جيل واحد فقط)"
+        "الخلية المنقسمة", "", "ينقسم لنسختين أضعف عند الموت (جيل واحد فقط)"
     ),
     STRIKER_DRONE(
         3, 0xFF60A5FA.toInt(), 68f, 160f, 22f, 2, 0.45f,
-        "درون الضربة", "★★★☆☆", "يدور حولك على مسافة متوسطة ويطلق رشقات طاقة"
+        "درون الضربة", "", "يدور حولك على مسافة متوسطة ويطلق رشقات طاقة"
     ),
     ARC_PYLON(
         3, 0xFF22D3EE.toInt(), 110f, 95f, 27f, 3, 0.55f,
-        "برج الصعق", "★★★★☆", "يتوقف ويشحن منطقة صعق كهربائي محذّرة حوله"
+        "برج الصعق", "", "يتوقف ويشحن منطقة صعق كهربائي محذّرة حوله"
     ),
     MICRO_MISSILE_MECH(
         3, 0xFFF97316.toInt(), 145f, 94f, 32f, 3, 0.65f,
-        "آلي الصواريخ", "★★★★☆", "يطلق صواريخ موجهة بطيئة يمكن تفاديها بالحركة"
+        "آلي الصواريخ", "", "يطلق صواريخ موجهة بطيئة يمكن تفاديها بالحركة"
     ),
 
     // ERA IV — PHASE & ILLUSION (Bosses 10–12)
     BLINK_STALKER(
         4, 0xFFC084FC.toInt(), 88f, 148f, 24f, 3, 0.50f,
-        "مطارد الوميض", "★★★★☆", "ينتقل آنياً بعد تحذير أرضي 0.8ث وبمسافة آمنة"
+        "مطارد الوميض", "", "ينتقل آنياً بعد تحذير أرضي 0.8ث وبمسافة آمنة"
     ),
     CLOAK_PHANTOM(
         4, 0xFF818CF8.toInt(), 78f, 168f, 23f, 3, 0.50f,
-        "الشبح المتخفي", "★★★★☆", "يتخفى أثناء الالتفاف ويظهر قبل الهجوم"
+        "الشبح المتخفي", "", "يتخفى أثناء الالتفاف ويظهر قبل الهجوم"
     ),
     GRAVITY_ANCHOR(
         4, 0xFFA855F7.toInt(), 155f, 88f, 32f, 3, 0.65f,
-        "مرساة الجاذبية", "★★★★☆", "يولّد حقل سحب خفيف يجذبك نحوه"
+        "مرساة الجاذبية", "", "يولّد حقل سحب خفيف يجذبك نحوه"
     ),
     RING_CASTER(
         4, 0xFFE879F9.toInt(), 94f, 118f, 26f, 3, 0.55f,
-        "قاصف الحلقات", "★★★★☆", "يطلق حلقات طاقة هندسية ذات فجوات واضحة للمراوغة"
+        "قاصف الحلقات", "", "يطلق حلقات طاقة هندسية ذات فجوات واضحة للمراوغة"
     ),
 
     // ERA V — THE ABYSS (Bosses 13–15)
     ABYSSAL_VANGUARD(
         5, 0xFFDC2626.toInt(), 185f, 155f, 32f, 3, 0.70f,
-        "طليعة الهاوية", "★★★★★", "مدرّع سريع يندفع بعد تحذير أحمر خاطف"
+        "طليعة الهاوية", "", "مدرّع سريع يندفع بعد تحذير أحمر خاطف"
     ),
     VOID_RAILGUNNER(
         5, 0xFFF59E0B.toInt(), 120f, 115f, 26f, 3, 0.65f,
-        "قناص الفراغ المزدوج", "★★★★★", "يصوّب بشعاعين (0.8ث تتبع + 0.25ث تثبيت) قبل الإطلاق"
+        "قناص الفراغ المزدوج", "", "يصوّب بشعاعين (0.8ث تتبع + 0.25ث تثبيت) قبل الإطلاق"
     ),
     RIFT_SUMMONER(
         5, 0xFF9333EA.toInt(), 135f, 110f, 28f, 3, 0.65f,
-        "مستدعي الصدع", "★★★★★", "ينتقل لمسافة آمنة ويطلق شظايا فراغ شعاعية"
+        "مستدعي الصدع", "", "ينتقل لمسافة آمنة ويطلق شظايا فراغ شعاعية"
     ),
     OBLIVION_REAVER(
         5, 0xFFEF4444.toInt(), 165f, 185f, 29f, 3, 0.75f,
-        "حاصد العدم", "★★★★★", "نخبة فائقة السرعة تجمع بين الوميض والرشق الكثيف"
+        "حاصد العدم", "", "نخبة فائقة السرعة تجمع بين الوميض والرشق الكثيف"
     ),
 
     MINI_BOSS(
         0, 0xFFA855F7.toInt(), 1450f, 94f, 64f, 18, 1.0f,
-        "الزعيم الفرعي", "★★★★☆", "يطلق حلقات حلزونية من البلازما ويسقط نواة قمة مؤكدة"
+        "الزعيم الفرعي", "", "يطلق حلقات حلزونية من البلازما ويسقط نواة قمة مؤكدة"
     ),
     MEGA_BOSS(
         0, 0xFFF59E0B.toInt(), 3200f, 86f, 86f, 35, 1.0f,
-        "الزعيم الأعظم", "★★★★★", "يدخل مرحلة الغضب تحت 50% صحة مضاعفاً هجماته"
+        "الزعيم الأعظم", "", "يدخل مرحلة الغضب تحت 50% صحة مضاعفاً هجماته"
     ),
     TREASURE_DRONE(
         0, 0xFFFACC15.toInt(), 210f, 190f, 26f, 12, 1.0f,
-        "درون الكنز", "★★☆☆☆", "يهرب عبر الساحة حاملاً ثروة ضخمة — طارده بالاندفاع فوراً"
+        "درون الكنز", "", "يهرب عبر الساحة حاملاً ثروة ضخمة — طارده بالاندفاع فوراً"
     )
 }
 
@@ -1365,7 +1365,7 @@ class GameEngine(
     }
 
     private fun showAchievementToast(ach: Achievement) {
-        achToastTitle = "🏆 إنجاز: ${ach.titleAr} (+${ach.rewardGold}🪙)"
+        achToastTitle = " إنجاز: ${ach.titleAr} (+${ach.rewardGold})"
         achToastTimer = 3.2f
         audio.playUnlock()
     }
@@ -2236,7 +2236,7 @@ class GameEngine(
             if (bonus > 0) {
                 runGold += bonus
                 audio.playChest()
-                pushTicker("تحدي اليوم مكتمل! +$bonus 🪙", 0xFFFACC15.toInt())
+                pushTicker("تحدي اليوم مكتمل! +$bonus ", 0xFFFACC15.toInt())
             }
         }
 
@@ -3085,7 +3085,7 @@ class GameEngine(
             2 -> "ترقية للفئة الثالثة: مدى مضاعف وتأثير أقوى"
             else -> "ذروة الفئة: تعزيز القوة القصوى (+25% ضرر كلي)"
         }
-        val pillar1 = ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, ultName, ultDesc, "⚡", 0xFFA855F7.toInt(), badgeTag = tierTag)
+        val pillar1 = ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, ultName, ultDesc, "", 0xFFA855F7.toInt(), badgeTag = tierTag)
 
         // Pillar 2: Instant Lv 5 Evolution (if Lv 4-5 weapon eligible) OR Class-Exclusive Core Augmentation / Clone
         var eligibleEvo: WeaponEvolution? = null
@@ -3103,7 +3103,7 @@ class GameEngine(
                 ApexRelicType.INSTANT_EVOLUTION,
                 eligibleEvo.nameAr,
                 eligibleEvo.descAr,
-                "🌟",
+                "",
                 0xFFFACC15.toInt(),
                 badgeTag = "EVOLVE",
                 evolution = eligibleEvo
@@ -3113,7 +3113,7 @@ class GameEngine(
                 ApexRelicType.SUMMON_CLONE,
                 "نسخة مساعدة (AI)",
                 "استدعاء نسخة AI تقاتل معك بأسلحة فئتك (${shadowClones.size + 1}/2)",
-                "👥",
+                "",
                 0xFF38BDF8.toInt(),
                 badgeTag = "ALLY"
             )
@@ -3122,7 +3122,7 @@ class GameEngine(
                 ApexRelicType.CORE_AUGMENTATION,
                 "تعزيز النواة التكتيكي",
                 "+35% سرعة إطلاق و+25% ضرر للنسخ المساعدة",
-                "💠",
+                "",
                 0xFF06B6D4.toInt(),
                 badgeTag = "CORE MOD"
             )
@@ -3133,9 +3133,9 @@ class GameEngine(
         val deal = deals[Random.nextInt(deals.size)]
         val pillar3 = ApexRelicOption(
             ApexRelicType.CURSED_DEAL,
-            "☠️ ${deal.titleAr}",
+            " ${deal.titleAr}",
             deal.descAr,
-            "☠️",
+            "",
             0xFFFF2A4B.toInt(),
             cursedDeal = deal,
             badgeTag = "CURSED"
@@ -3250,7 +3250,7 @@ class GameEngine(
                 if (kotlin.math.abs(e.x - camX) <= halfW && kotlin.math.abs(e.y - camY) <= halfH) {
                     upgrades.markEnemySeen(e.type)
                     if (isCoopActive) {
-                        pushTicker("⚠️ تهديد جديد: ${e.type.nameAr} — ${e.type.tipAr}", e.type.color, 3.5f)
+                        pushTicker(" تهديد جديد: ${e.type.nameAr} — ${e.type.tipAr}", e.type.color, 3.5f)
                     } else {
                         onNewThreatDetected?.invoke(e.type, e.id)
                     }
@@ -4412,7 +4412,7 @@ class GameEngine(
             if (bounty > 0) {
                 upgrades.addVoidShards(bounty)
                 hp = min(maxHp, hp + maxHp * 0.35f)
-                pushTicker("انتقام! هُزم النيميسيس +$bounty 🔮", 0xFFFACC15.toInt(), 3.0f)
+                pushTicker("انتقام! هُزم النيميسيس +$bounty ", 0xFFFACC15.toInt(), 3.0f)
                 audio.playChest()
             }
         } else if (wasCrit) {
@@ -4565,7 +4565,7 @@ class GameEngine(
             invulnTimer = max(invulnTimer, 0.55f)
             if (isBossRushRun) bossRush.perfectDodgeCount++
             audio.playParry()
-            pushTicker("تفادي مثالي! ضربة الغريزة ⚡", 0xFF22D3EE.toInt())
+            pushTicker("تفادي مثالي! ضربة الغريزة ", 0xFF22D3EE.toInt())
             spawnParticles(playerX, playerY, 0xFF22D3EE.toInt(), 14, 260f)
             val counterTarget = findNearestEnemyTo(playerX, playerY, emptySet())
             if (counterTarget != null) {
