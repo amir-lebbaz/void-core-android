@@ -800,7 +800,11 @@ class GameEngine(
             activeRelics.addAll(upgrades.equippedRelics)
         }
         quantumMagnetTimer = 6.0f
-        freeRerollsLeft = 1
+        freeRerollsLeft = 1 + upgrades.bastionBonusRerolls()
+        if (upgrades.hasBastionStartShield()) {
+            hasRegenShield = true
+            shieldActive = true
+        }
         rerollGoldCost = 30
         banishesLeft = 1
         banishedUpgradeIds.clear()

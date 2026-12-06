@@ -86,10 +86,14 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         private const val ACT_TOGGLE_PERF_MODE = 46
         private const val ACT_RESET_SEEN_ENEMIES = 47
         private const val ACT_DISMISS_SPOTLIGHT = 48
+        private const val ACT_OPEN_BASTION = 49
     }
 
     private val audio = ProceduralAudio(context)
     private val upgrades = UpgradeSystem(context)
+    val sharedAudio: ProceduralAudio get() = audio
+    val sharedUpgrades: UpgradeSystem get() = upgrades
+    var onLaunchBastion: (() -> Unit)? = null
     private val coop = LocalCoopManager(context)
     private val engine = GameEngine(upgrades, audio).apply { coopManager = coop }
     private val demoEngine = GameEngine(upgrades, audio).apply { isDemoMode = true }
@@ -622,10 +626,17 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         drawChamferedButton(canvas, btnLeft, h * 0.775f, halfW, 62f, "لعب مشترك (Wi-Fi)", 0xDD0F172A.toInt(), 0xFF38BDF8.toInt(), ACT_OPEN_COOP, textSize = 19f, textColor = 0xFF38BDF8.toInt())
 
         // Bestiary + Achievements Row
-        drawChamferedButton(canvas, btnLeft + thirdW * 1.5f + 18f, h * 0.855f, halfW, 56f, "👾 موسوعة الأعداء", 0xDD0F172A.toInt(), 0xFFA855F7.toInt(), ACT_OPEN_BESTIARY, textSize = 19f, textColor = 0xFFE9D5FF.toInt())
-        drawChamferedButton(canvas, btnLeft, h * 0.855f, halfW, 56f, "🏆 قاعة الإنجازات", 0xDD0F172A.toInt(), 0xFF10B981.toInt(), ACT_OPEN_ACHIEVEMENTS, textSize = 19f, textColor = 0xFF6EE7B7.toInt())
+        drawChamferedButton(canvas, btnLeft + thirdW * 1.5f + 18f, h * 0.842f, halfW, 52f, "👾 موسوعة الأعداء", 0xDD0F172A.toInt(), 0xFFA855F7.toInt(), ACT_OPEN_BESTIARY, textSize = 19f, textColor = 0xFFE9D5FF.toInt())
+        drawChamferedButton(canvas, btnLeft, h * 0.842f, halfW, 52f, "🏆 قاعة الإنجازات", 0xDD0F172A.toInt(), 0xFF10B981.toInt(), ACT_OPEN_ACHIEVEMENTS, textSize = 19f, textColor = 0xFF6EE7B7.toInt())
 
-        renderer.drawShadowedText(canvas, "اسحب للتحرك • زر الاندفاع بالأسفل • التصويب تلقائي", w * 0.5f, h - 28f, 18f, 0xFF94A3B8.toInt())
+        // VOID BASTION (Game 2) Entry Card
+        drawChamferedButton(
+            canvas, btnLeft, h * 0.902f, btnW, 54f,
+            "🏰 VOID BASTION — دفاع الحصن (الموجة ${upgrades.bastionHighestWave}/20)",
+            0xDD0B192E.toInt(), 0xFF38BDF8.toInt(), ACT_OPEN_BASTION, textSize = 19f, textColor = 0xFFBAE6FD.toInt()
+        )
+
+        renderer.drawShadowedText(canvas, "اسحب للتحرك • زر الاندفاع بالأسفل • التصويب تلقائي", w * 0.5f, h - 18f, 16f, 0xFF94A3B8.toInt())
     }
 
     private fun drawArmory(canvas: Canvas, w: Float, h: Float) {
@@ -1576,6 +1587,10 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                     audio.hapticTick()
                     state = GameState.PLAYING
                 }
+            }
+            ACT_OPEN_BASTION -> {
+                audio.hapticTick()
+                onLaunchBastion?.invoke()
             }
             ACT_PREV_CLASS -> {
                 val size = HeroClass.entries.size

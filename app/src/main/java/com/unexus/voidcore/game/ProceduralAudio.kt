@@ -520,6 +520,10 @@ class ProceduralAudio(context: Context) {
         safePlay(sfxRailgun, 0.72f, 2, 0.96f + Random.nextFloat() * 0.08f)
     }
 
+    fun playMortar() = safePlay(sfxNova, 0.70f, 2, 0.78f)
+    fun playTesla() = safePlay(sfxLaser, 0.65f, 2, 1.35f)
+    fun playBarricadeHit() = safePlay(sfxHit, 0.55f, 1, 0.72f)
+
     fun playDash() {
         safePlay(sfxDash, 0.75f, 3)
         hapticTick()

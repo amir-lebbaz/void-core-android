@@ -9,11 +9,14 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import com.unexus.voidcore.game.BastionView
 import com.unexus.voidcore.game.GameView
 
 class MainActivity : Activity() {
 
     private lateinit var gameView: GameView
+    private var bastionView: BastionView? = null
+    private var isBastionActive = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,8 +35,30 @@ class MainActivity : Activity() {
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
 
         gameView = GameView(this)
+        gameView.onLaunchBastion = { launchBastionMode() }
         setContentView(gameView)
 
+        applyImmersiveFullscreen()
+    }
+
+    private fun launchBastionMode() {
+        isBastionActive = true
+        gameView.onHostPause()
+        val bv = BastionView(this, gameView.sharedUpgrades, gameView.sharedAudio) {
+            exitBastionMode()
+        }
+        bastionView = bv
+        setContentView(bv)
+        bv.startLoop()
+        applyImmersiveFullscreen()
+    }
+
+    private fun exitBastionMode() {
+        isBastionActive = false
+        bastionView?.destroyView()
+        bastionView = null
+        setContentView(gameView)
+        gameView.onHostResume()
         applyImmersiveFullscreen()
     }
 
@@ -46,21 +71,26 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        gameView.onHostResume()
+        if (isBastionActive) bastionView?.startLoop() else gameView.onHostResume()
     }
 
     override fun onPause() {
-        gameView.onHostPause()
+        if (isBastionActive) bastionView?.stopLoop() else gameView.onHostPause()
         super.onPause()
     }
 
     override fun onDestroy() {
+        bastionView?.destroyView()
         gameView.onHostDestroy()
         super.onDestroy()
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (isBastionActive) {
+            exitBastionMode()
+            return
+        }
         if (!gameView.handleBackPress()) {
             @Suppress("DEPRECATION")
             super.onBackPressed()

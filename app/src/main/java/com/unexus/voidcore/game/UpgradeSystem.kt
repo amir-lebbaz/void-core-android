@@ -67,7 +67,8 @@ enum class ShipSkin(
     PLASMA_ANGEL("plasma_angel", "ملاك البلازما", 0xFF38BDF8.toInt(), 0xFFBAE6FD.toInt(), 3200, 0, false),
     GOLDEN_SOVEREIGN("golden_sovereign", "السيادة الذهبية", 0xFFFACC15.toInt(), 0xFFFEF08A.toInt(), 0, 10, true),
     VOID_MONARCH("void_monarch", "ملك الفراغ", 0xFFC084FC.toInt(), 0xFF38BDF8.toInt(), 0, 15, true),
-    UNMATCHED_TITAN("unmatched_titan", "سيد منقطع النظير", 0xFFFACC15.toInt(), 0xFF38BDF8.toInt(), 0, 99, true)
+    UNMATCHED_TITAN("unmatched_titan", "سيد منقطع النظير", 0xFFFACC15.toInt(), 0xFF38BDF8.toInt(), 0, 99, true),
+    BASTION_SOVEREIGN("bastion_sovereign", "سيادة الحصن", 0xFF38BDF8.toInt(), 0xFFFACC15.toInt(), 0, 99, true)
 }
 
 enum class HeroClass(
@@ -417,6 +418,8 @@ class UpgradeSystem(context: Context) {
         private set
     var unmatchedCleared: Boolean = false
         private set
+    var bastionHighestWave: Int = 0
+        private set
     var performanceMode: Boolean = false
         private set
 
@@ -506,7 +509,21 @@ class UpgradeSystem(context: Context) {
         return true
     }
 
-    fun shardMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.SHARD_MULT) * 0.20f
+    fun shardMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.SHARD_MULT) * 0.20f + (if (bastionHighestWave >= 5) 0.10f else 0f)
+
+    fun bastionBonusRerolls(): Int = if (bastionHighestWave >= 10) 1 else 0
+
+    fun hasBastionStartShield(): Boolean = bastionHighestWave >= 10
+
+    fun recordBastionWaveCleared(waveNum: Int) {
+        if (waveNum > bastionHighestWave) {
+            bastionHighestWave = waveNum
+        }
+        if (bastionHighestWave >= 20) {
+            unlockedSkins.add(ShipSkin.BASTION_SOVEREIGN.id)
+        }
+        save()
+    }
 
     fun addVoidShards(rawAmount: Int): Int {
         if (rawAmount <= 0) return 0
@@ -908,7 +925,7 @@ class UpgradeSystem(context: Context) {
         return newlyUnlocked
     }
 
-    fun damageMultiplier(): Float = (1f + getArmoryLevel(ArmoryUpgrade.BASE_DAMAGE) * 0.12f) * globalAchievementBonus()
+    fun damageMultiplier(): Float = (1f + getArmoryLevel(ArmoryUpgrade.BASE_DAMAGE) * 0.12f) * globalAchievementBonus() * (if (bastionHighestWave >= 15) 1.08f else 1f)
     fun fireRateMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.FIRE_RATE) * 0.10f
     fun bonusMaxHp(): Float = getArmoryLevel(ArmoryUpgrade.MAX_HP) * 15f
     fun maxHpMultiplier(): Float = 1f + getArmoryLevel(ArmoryUpgrade.MAX_HP) * 0.15f
@@ -1151,6 +1168,7 @@ class UpgradeSystem(context: Context) {
         root.put("highestChapterCleared", highestChapterCleared)
         root.put("endlessUnlocked", endlessUnlocked)
         root.put("unmatchedCleared", unmatchedCleared)
+        root.put("bastion_highest_wave", bastionHighestWave)
         root.put("performanceMode", performanceMode)
         root.put("selectedChapter", selectedChapter.id)
         root.put("selectedClass", selectedClass.id)
@@ -1247,6 +1265,7 @@ class UpgradeSystem(context: Context) {
             highestChapterCleared = root.optInt("highestChapterCleared", 0)
             endlessUnlocked = root.optBoolean("endlessUnlocked", false)
             unmatchedCleared = root.optBoolean("unmatchedCleared", false)
+            bastionHighestWave = root.optInt("bastion_highest_wave", 0)
             performanceMode = root.optBoolean("performanceMode", false)
             val chId = root.optString("selectedChapter", GameChapter.SECTOR_BREACH.id)
             selectedChapter = GameChapter.entries.firstOrNull { it.id == chId } ?: GameChapter.SECTOR_BREACH
