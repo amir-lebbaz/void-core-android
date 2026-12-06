@@ -2765,7 +2765,7 @@ class GameEngine(
         ultimateActiveTimer = 2.5f
         hitStopTimer = 0.030f
         shakeIntensity = 14f
-        audio.hapticHeavy()
+        audio.hapticBoss()
         val ultDmg = damage * (5.5f + ultimateLevel * 1.8f)
 
         when (playerClass) {
@@ -3305,7 +3305,7 @@ class GameEngine(
                     if (!e.enraged && e.hp <= e.maxHp * 0.5f) {
                         e.enraged = true
                         hitStopTimer = 0.030f
-                        audio.hapticHeavy()
+                        audio.hapticBoss()
                         shakeIntensity = 16f
                         addRipple(e.x, e.y, 380f)
                         addParticle(Particle(e.x, e.y, 0f, 0f, 240f, 0xFFFF2A4B.toInt(), 0.40f, 0.40f, isRing = true))
@@ -4025,7 +4025,7 @@ class GameEngine(
 
         if (e.isBoss) {
             hitStopTimer = 0.032f
-            audio.hapticHeavy()
+            audio.hapticBoss()
         } else if (wasCrit) {
             hitStopTimer = 0.025f
         }

@@ -108,7 +108,7 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         canvas.translate(offsetX, offsetY)
 
         // Glowing Arena Boundary Walls
-        val boundR = engine.arenaRadius
+        val boundR = 2400f
         additiveLinePaint.color = engine.currentChapter.gridColor
         additiveLinePaint.alpha = 95
         additiveLinePaint.strokeWidth = 14f
