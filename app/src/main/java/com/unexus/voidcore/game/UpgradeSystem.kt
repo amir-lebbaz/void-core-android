@@ -454,10 +454,10 @@ class UpgradeSystem(context: Context) {
     var selectedChapter: GameChapter = GameChapter.SECTOR_BREACH
         private set
     var selectedDifficulty: DifficultyTier = DifficultyTier.STANDARD
-    var selectedSupport: TacticalSupportType = TacticalSupportType.AI_PHANTOM
         private set
     var selectedSkin: ShipSkin = ShipSkin.CORE_CLASSIC
         private set
+    var selectedSupport: TacticalSupportType = TacticalSupportType.AI_PHANTOM
 
     private val armoryLevels = mutableMapOf<String, Int>()
     private val unlockedWeapons = MysteryWeapon.entries.map { it.id }.toMutableSet()
