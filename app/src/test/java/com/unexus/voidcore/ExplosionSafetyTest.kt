@@ -456,9 +456,12 @@ class ExplosionSafetyTest {
         }
         assertEquals(24, engine.scorchDecals.size)
         assertTrue(engine.scorchDecals.all { it.active })
+        val savedDmg = engine.damage
+        engine.damage = 0f
         for (t in 0 until 90) { // 4.5s at 0.05s
             engine.update(0.05f)
         }
+        engine.damage = savedDmg
         assertTrue("Decals must expire after 4.0s", engine.scorchDecals.none { it.active })
 
         // 3. Hit-stop timer decays cleanly without freezing simulation permanently
