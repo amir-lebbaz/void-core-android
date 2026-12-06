@@ -79,6 +79,9 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         private const val ACT_COOP_CYCLE_SKIN = 40
         private const val ACT_CYCLE_CHAPTER = 41
         private const val ACT_CLAIM_BOUNTY = 42
+        private const val ACT_BUY_HERO_SHARDS = 43
+        private const val ACT_JOIN_DISCOVERED_ROOM = 44
+        private const val ACT_PICK_APEX_RELIC = 45
     }
 
     private val audio = ProceduralAudio(context)
@@ -974,9 +977,9 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             uiStroke.strokeWidth = if (ready) 3f else 2f
             canvas.drawPath(panelPath, uiStroke)
 
-            renderer.drawShadowedText(canvas, b.titleAr, w - 44f, cy + 38f, 22f, Color.WHITE, Paint.Align.RIGHT)
+            renderer.drawShadowedText(canvas, b.titleAr, w - 44f, cy + 38f, 22f, Color.WHITE, align = Paint.Align.RIGHT)
             val rewardTxt = if (b.unlockLoreKey != null) "+${b.rewardShards} 🔮 + فتح ملف الأرشيف" else "+${b.rewardShards} 🔮"
-            renderer.drawShadowedText(canvas, rewardTxt, w - 44f, cy + 72f, 17f, 0xFFA855F7.toInt(), Paint.Align.RIGHT)
+            renderer.drawShadowedText(canvas, rewardTxt, w - 44f, cy + 72f, 17f, 0xFFA855F7.toInt(), align = Paint.Align.RIGHT)
 
             val barL = 190f
             val barR = w - 44f
