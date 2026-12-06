@@ -226,7 +226,7 @@ class ExplosionSafetyTest {
                 )
                 for (c in cards) {
                     c.weapon?.let { assertEquals("Weapon ${it.name} leaked into ${cls.name}", cls, it.ownerClass) }
-                    c.evolution?.let { assertEquals("Evolution ${it.name} leaked into ${cls.name}", cls, it.ownerClass) }
+                    c.evolution?.let { assertEquals("Evolution ${it.name} leaked into ${cls.name}", cls, it.baseWeapon.ownerClass) }
                     if (c.ownerClass != null) {
                         assertEquals("Passive ${c.id} leaked into ${cls.name}", cls, c.ownerClass)
                     }
@@ -240,16 +240,16 @@ class ExplosionSafetyTest {
         assertEquals(15, BossArchetype.entries.size)
 
         // Test Apex Relics: Shadow Clone, Ultimate, Awakening
-        engine.applyApexRelic(ApexRelicOption(ApexRelicType.SHADOW_CLONE, "Clone", "Desc", 0xFF8B5CF6.toInt()))
+        engine.applyApexRelic(ApexRelicOption(ApexRelicType.SUMMON_CLONE, "Clone", "Desc", "👥", 0xFF8B5CF6.toInt()))
         assertEquals(1, engine.shadowClones.size)
-        engine.applyApexRelic(ApexRelicOption(ApexRelicType.SHADOW_CLONE, "Clone 2", "Desc", 0xFF8B5CF6.toInt()))
+        engine.applyApexRelic(ApexRelicOption(ApexRelicType.SUMMON_CLONE, "Clone 2", "Desc", "👥", 0xFF8B5CF6.toInt()))
         assertEquals(2, engine.shadowClones.size)
 
-        engine.applyApexRelic(ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, "Ult", "Desc", 0xFFF59E0B.toInt()))
+        engine.applyApexRelic(ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, "Ult", "Desc", "⚡", 0xFFF59E0B.toInt()))
         assertEquals(1, engine.ultimateLevel)
         assertTrue(engine.triggerUltimate())
 
-        engine.applyApexRelic(ApexRelicOption(ApexRelicType.CLASS_AWAKENING, "Awaken", "Desc", 0xFF10B981.toInt()))
+        engine.applyApexRelic(ApexRelicOption(ApexRelicType.AWAKEN_OR_RECLASS, "Awaken", "Desc", "🔥", 0xFF10B981.toInt()))
         assertTrue(engine.isClassAwakened)
         audio.release()
     }
