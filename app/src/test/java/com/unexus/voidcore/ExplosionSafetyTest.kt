@@ -101,7 +101,7 @@ class ExplosionSafetyTest {
             engine.update(0.05f)
             engine.hp = engine.maxHp
             assertEquals("Wave must stay locked during Boss Phase", lockedWave, engine.wave)
-            assertEquals("Kill milestone must stay frozen at 100 during Boss 1", 100, engine.nextBossKillMilestone)
+            assertEquals("Kill milestone must stay frozen at 80 during Boss 1", 80, engine.nextBossKillMilestone)
             assertTrue("Boss Phase must stay active", engine.isBossPhaseActive)
             assertEquals("Strictly ONE Boss may exist", 1, engine.enemies.count { it.isBoss })
             assertTrue("Support minions must be capped <= 6", engine.enemies.count { !it.isBoss } <= 6)
@@ -126,7 +126,7 @@ class ExplosionSafetyTest {
 
         assertFalse(engine.isBossPhaseActive)
         assertEquals(1, bossPhaseEndedCount)
-        assertEquals(300, engine.nextBossKillMilestone)
+        assertEquals(190, engine.nextBossKillMilestone)
         assertTrue(engine.bossChests.isNotEmpty())
         assertTrue(engine.bossVictoryRestTimer > 0f)
         assertEquals("Wave stays locked during 2.5s victory breather", lockedWave, engine.wave)
