@@ -1,9 +1,13 @@
 package com.unexus.voidcore
 
+import com.unexus.voidcore.game.ApexRelicOption
+import com.unexus.voidcore.game.ApexRelicType
 import com.unexus.voidcore.game.ArenaProp
+import com.unexus.voidcore.game.BossArchetype
 import com.unexus.voidcore.game.Enemy
 import com.unexus.voidcore.game.EnemyType
 import com.unexus.voidcore.game.GameEngine
+import com.unexus.voidcore.game.HeroClass
 import com.unexus.voidcore.game.LocalCoopManager
 import com.unexus.voidcore.game.MysteryWeapon
 import com.unexus.voidcore.game.ProceduralAudio
@@ -230,7 +234,7 @@ class ExplosionSafetyTest {
             }
         }
 
-        val audio = ProceduralAudio()
+        val audio = ProceduralAudio(context)
         val engine = GameEngine(upgrades, audio)
         engine.startNewRun()
         assertEquals(15, BossArchetype.entries.size)
