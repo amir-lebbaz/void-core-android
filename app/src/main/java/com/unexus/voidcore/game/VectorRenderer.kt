@@ -51,6 +51,7 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
     private val tempRect = RectF()
     private val polyPath = Path()
     private val hudPath = Path()
+    private val pvpBossAdapter = Enemy(9999, EnemyType.MEGA_BOSS, 0f, 0f, 1f, 1f, 0f, 70f)
 
     // Cached HUD strings (zero per-frame string allocations when values are unchanged)
     private var cachedHpVal = -1
@@ -396,7 +397,60 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
                     canvas.drawCircle(0f, 0f, e.radius * 1.12f, strokePaint)
                 }
                 canvas.restore()
+                if (e.isNemesis) {
+                    // Nemesis stolen-trait aura + crimson-gold spiked crown ON TOP
+                    strokePaint.color = e.nemesisStolenClass?.accentColor ?: 0xFFFF2A4B.toInt()
+                    strokePaint.strokeWidth = 3f
+                    canvas.drawCircle(e.x, e.y, e.radius * 1.28f + sin(timeSec * 8f) * 4f, strokePaint)
+
+                    val cy = e.y - e.radius - 18f
+                    hudPath.reset()
+                    hudPath.moveTo(e.x - 16f, cy)
+                    hudPath.lineTo(e.x - 18f, cy - 15f)
+                    hudPath.lineTo(e.x - 6f, cy - 6f)
+                    hudPath.lineTo(e.x, cy - 19f)
+                    hudPath.lineTo(e.x + 6f, cy - 6f)
+                    hudPath.lineTo(e.x + 18f, cy - 15f)
+                    hudPath.lineTo(e.x + 16f, cy)
+                    hudPath.close()
+                    fillPaint.color = 0xFFFF2A4B.toInt()
+                    canvas.drawPath(hudPath, fillPaint)
+                    strokePaint.color = 0xFFFACC15.toInt()
+                    strokePaint.strokeWidth = 2.2f
+                    canvas.drawPath(hudPath, strokePaint)
+                }
             }
+        }
+
+        // PvP Playable Boss & Red Telegraph Warning Line
+        if (engine.isPvpMode && engine.pvpBoss.active) {
+            val pvc = engine.pvpBoss
+            if (pvc.telegraphTimer > 0f) {
+                val tx2 = pvc.bossX + cos(pvc.telegraphAngle) * 1400f
+                val ty2 = pvc.bossY + sin(pvc.telegraphAngle) * 1400f
+                strokePaint.color = 0xCCFF2A4B.toInt()
+                strokePaint.strokeWidth = 5f + sin(timeSec * 28f) * 2f
+                canvas.drawLine(pvc.bossX, pvc.bossY, tx2, ty2, strokePaint)
+            }
+            pvpBossAdapter.x = pvc.bossX
+            pvpBossAdapter.y = pvc.bossY
+            pvpBossAdapter.angle = pvc.bossAngle
+            pvpBossAdapter.radius = pvc.bossRadius
+            pvpBossAdapter.bossArchetype = pvc.bossArchetype
+            pvpBossAdapter.hp = pvc.bossHp
+            pvpBossAdapter.maxHp = pvc.bossMaxHp
+            pvpBossAdapter.enraged = pvc.enrageActiveTimer > 0f || pvc.bossHp < pvc.bossMaxHp * 0.5f
+            entityRenderer.drawBoss(canvas, pvpBossAdapter, timeSec)
+        }
+
+        // Boss Rush Personal-Best Ghost Replay (Translucent Cyan-White)
+        if (engine.isBossRushRun && engine.bossRush.hasGhostData) {
+            val br = engine.bossRush
+            entityRenderer.drawHeroClass(
+                canvas, engine.playerClass, br.ghostX, br.ghostY,
+                br.ghostAngle, 0.95f, 0.95f, 0f, 0.4f, br.ghostDashing, timeSec,
+                engine.upgrades.performanceMode, alpha = 95
+            )
         }
 
         // Class Mechanics Visuals (Chrono Time Echo, Reaper Soul Wisps, Striker Decoys, Mech Laser Fence)
@@ -956,6 +1010,45 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         canvas.drawRect(0f, safeTop + 7f, w * xpFrac, safeTop + 10f, fillPaint)
 
         val topY = safeTop + 26f
+
+        if (engine.isPvpMode && engine.pvpBoss.active) {
+            val pvc = engine.pvpBoss
+            val barW = min(280f, w * 0.34f)
+            // Hunter HP (Right)
+            val hFrac = (engine.hp / engine.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            fillPaint.color = 0xDD0F172A.toInt()
+            canvas.drawRect(w - barW - 22f, topY, w - 22f, topY + 22f, fillPaint)
+            fillPaint.color = 0xFF10B981.toInt()
+            canvas.drawRect(w - barW - 22f, topY, w - barW - 22f + barW * hFrac, topY + 22f, fillPaint)
+            drawShadowedText(canvas, "الصياد: ${engine.hp.toInt()}", w - barW * 0.5f - 22f, topY + 17f, 14f, Color.WHITE)
+
+            // Boss HP + Energy (Left)
+            val bFrac = (pvc.bossHp / pvc.bossMaxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            fillPaint.color = 0xDD0F172A.toInt()
+            canvas.drawRect(22f, topY, 22f + barW, topY + 22f, fillPaint)
+            fillPaint.color = 0xFFFF2A4B.toInt()
+            canvas.drawRect(22f, topY, 22f + barW * bFrac, topY + 22f, fillPaint)
+            drawShadowedText(canvas, "${pvc.bossArchetype.nameAr}: ${pvc.bossHp.toInt()}", 22f + barW * 0.5f, topY + 17f, 14f, Color.WHITE)
+
+            val eFrac = (pvc.bossEnergy / pvc.bossMaxEnergy).coerceIn(0f, 1f)
+            fillPaint.color = 0xDD0F172A.toInt()
+            canvas.drawRect(22f, topY + 28f, 22f + barW, topY + 38f, fillPaint)
+            fillPaint.color = 0xFFFACC15.toInt()
+            canvas.drawRect(22f, topY + 28f, 22f + barW * eFrac, topY + 38f, fillPaint)
+            drawShadowedText(canvas, "%.1fث".format(java.util.Locale.US, pvc.matchElapsed), w * 0.5f, topY + 20f, 18f, 0xFFE2E8F0.toInt())
+        }
+
+        if (engine.isBossRushRun && engine.bossRush.active) {
+            val br = engine.bossRush
+            val split = br.liveSplitDelta()
+            val timeStr = "%.2fث".format(java.util.Locale.US, br.trialElapsed)
+            drawShadowedText(canvas, "⏱️ $timeStr", w * 0.5f, topY + 22f, 22f, Color.WHITE)
+            if (split != null) {
+                val sign = if (split <= 0f) "" else "+"
+                val col = if (split <= 0f) 0xFF10B981.toInt() else 0xFFF59E0B.toInt()
+                drawShadowedText(canvas, "$sign%.2fث".format(java.util.Locale.US, split), w * 0.5f, topY + 46f, 17f, col)
+            }
+        }
 
         // Chamfered Sci-Fi Hero HP Bar with Delayed White Catch-Up Indicator
         val myHp = if (isClient) engine.p2Hp else engine.hp

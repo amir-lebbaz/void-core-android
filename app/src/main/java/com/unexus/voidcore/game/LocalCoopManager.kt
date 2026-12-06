@@ -24,6 +24,8 @@ class LocalCoopManager(private val context: Context) {
     companion object {
         const val PORT = 45454
         const val DISCOVERY_PORT = 48912
+        const val HEARTBEAT_SILENCE_MS = 1500L
+        const val RECONNECT_WINDOW_MS = 8000L
     }
 
     data class DiscoveredRoom(
@@ -47,7 +49,61 @@ class LocalCoopManager(private val context: Context) {
         private set
 
     val isConnectionHealthy: Boolean
-        get() = isConnected && (System.currentTimeMillis() - lastPacketReceivedMs) < 2500L
+        get() = isConnected && !isReconnecting && (System.currentTimeMillis() - lastPacketReceivedMs) < HEARTBEAT_SILENCE_MS
+
+    // 8-Second Graceful Reconnect State
+    @Volatile var sessionToken: String = ""
+        private set
+    @Volatile var isReconnecting: Boolean = false
+        private set
+    @Volatile var reconnectStartMs: Long = 0L
+        private set
+    @Volatile var reconnectTimedOut: Boolean = false
+        private set
+    val immediateStatePushRequested = AtomicBoolean(false)
+
+    val reconnectRemainingSec: Float
+        get() = if (!isReconnecting) 0f else ((RECONNECT_WINDOW_MS - (System.currentTimeMillis() - reconnectStartMs)) / 1000f).coerceIn(0f, 8.0f)
+
+    fun updateConnectionWatchdog(nowMs: Long = System.currentTimeMillis()) {
+        if (!isConnected && !isReconnecting) return
+        if (reconnectTimedOut) return
+        val silence = nowMs - lastPacketReceivedMs
+        if (silence >= HEARTBEAT_SILENCE_MS) {
+            if (!isReconnecting) {
+                isReconnecting = true
+                reconnectStartMs = nowMs
+                remoteInputX = 0f
+                remoteInputY = 0f
+                statusText = "انقطع الاتصال مؤقتاً — جاري إعادة الربط..."
+            } else if (nowMs - reconnectStartMs >= RECONNECT_WINDOW_MS) {
+                isReconnecting = false
+                reconnectTimedOut = true
+                isConnected = false
+                statusText = "انتهت مهلة إعادة الاتصال (8 ثوانٍ)"
+            }
+        } else if (isReconnecting) {
+            isReconnecting = false
+            reconnectTimedOut = false
+            statusText = "تمت إعادة الاتصال!"
+        }
+    }
+
+    fun continueSoloAfterTimeout() {
+        stop()
+    }
+
+    // Asymmetric PvP ("Be The Boss") Mode & Role Selection
+    @Volatile var matchMode: CoopMatchMode = CoopMatchMode.COOP_SURVIVAL
+    @Volatile var hostPvpRole: PvpRole = PvpRole.HUNTER
+    @Volatile var selectedPvpBoss: BossArchetype = BossArchetype.JUGGERNAUT
+    @Volatile var remotePvpSkillRequested: Int = -1
+    val pvpRematchRequested = AtomicBoolean(false)
+    @Volatile var pvpRematchSwapRoles: Boolean = false
+    @Volatile var latestPvpStatePacket: String? = null
+
+    val clientPvpRole: PvpRole
+        get() = if (hostPvpRole == PvpRole.HUNTER) PvpRole.BOSS else PvpRole.HUNTER
 
     // Remote player input & handshake metadata (read by Host)
     @Volatile var remoteInputX: Float = 0f
@@ -215,6 +271,9 @@ class LocalCoopManager(private val context: Context) {
         stop()
         role = Role.HOST
         isConnected = false
+        isReconnecting = false
+        reconnectTimedOut = false
+        sessionToken = ((System.currentTimeMillis() and 0xFFFFF) + 100000).toString(16)
         hostIpDisplay = getLocalIpAddress()
         statusText = "في انتظار اللاعب الثاني على $hostIpDisplay:$PORT"
         running.set(true)
@@ -224,10 +283,16 @@ class LocalCoopManager(private val context: Context) {
         val t = Thread({
             try {
                 val sock = DatagramSocket(PORT)
-                sock.soTimeout = 400
+                sock.soTimeout = 350
                 socket = sock
-                val buf = ByteArray(1024)
+                val buf = ByteArray(2048)
+                var lastIdleHb = 0L
                 while (running.get()) {
+                    val now = System.currentTimeMillis()
+                    if (isConnected && !isReconnecting && now - lastIdleHb > 450L) {
+                        lastIdleHb = now
+                        sendRaw("HB|$sessionToken")
+                    }
                     try {
                         val pkt = DatagramPacket(buf, buf.size)
                         sock.receive(pkt)
@@ -240,16 +305,37 @@ class LocalCoopManager(private val context: Context) {
                             if (jParts.size >= 3) {
                                 remoteClientClassId = jParts[1]
                                 remoteClientSkinId = jParts[2]
+                                if (jParts.size >= 4) {
+                                    val bossOrd = jParts[3].toIntOrNull()
+                                    if (bossOrd != null) {
+                                        selectedPvpBoss = BossArchetype.entries.getOrNull(bossOrd) ?: selectedPvpBoss
+                                    }
+                                }
                                 clientMetaUpdated.set(true)
                             }
+                            val welcomeMsg = "WELCOME|$sessionToken|${matchMode.ordinal}|${hostPvpRole.ordinal}|${selectedPvpBoss.ordinal}"
                             if (!isConnected) {
                                 isConnected = true
+                                isReconnecting = false
+                                reconnectTimedOut = false
                                 statusText = "متصل مع ${pkt.address.hostAddress}"
-                                sendRaw("WELCOME")
+                                sendRaw(welcomeMsg)
                                 onClientJoined()
                             } else {
-                                sendRaw("WELCOME")
+                                sendRaw(welcomeMsg)
                             }
+                        } else if (msg.startsWith("RECONNECT|")) {
+                            val tok = msg.removePrefix("RECONNECT|")
+                            if (tok == sessionToken || sessionToken.isEmpty()) {
+                                isConnected = true
+                                isReconnecting = false
+                                reconnectTimedOut = false
+                                statusText = "تمت إعادة الاتصال مع ${pkt.address.hostAddress}"
+                                sendRaw("RECONNECT_OK|$sessionToken")
+                                immediateStatePushRequested.set(true)
+                            }
+                        } else if (msg.startsWith("HB|")) {
+                            // Heartbeat keeps lastPacketReceivedMs fresh
                         } else if (msg.startsWith("IN:")) {
                             val parts = msg.removePrefix("IN:").split(",")
                             if (parts.size >= 3) {
@@ -258,6 +344,18 @@ class LocalCoopManager(private val context: Context) {
                                 if (parts[2] == "1") remoteDashRequested.set(true)
                                 if (parts.size >= 4 && parts[3] == "1") remoteUltRequested.set(true)
                             }
+                        } else if (msg.startsWith("PVPIN|")) {
+                            val parts = msg.removePrefix("PVPIN|").split("|")
+                            if (parts.size >= 3) {
+                                remoteInputX = (parts[0].toFloatOrNull() ?: 0f).coerceIn(-1f, 1f)
+                                remoteInputY = (parts[1].toFloatOrNull() ?: 0f).coerceIn(-1f, 1f)
+                                val sk = parts[2].toIntOrNull() ?: -1
+                                if (sk >= 0) remotePvpSkillRequested = sk
+                            }
+                        } else if (msg.startsWith("PVPREMATCH|")) {
+                            val swap = msg.removePrefix("PVPREMATCH|") == "1"
+                            pvpRematchSwapRoles = swap
+                            pvpRematchRequested.set(true)
                         } else if (msg.startsWith("PICK:")) {
                             val pParts = msg.removePrefix("PICK:").split("|")
                             if (pParts.size >= 2) {
@@ -266,10 +364,7 @@ class LocalCoopManager(private val context: Context) {
                             }
                         }
                     } catch (_: java.net.SocketTimeoutException) {
-                        if (isConnected && System.currentTimeMillis() - lastPacketReceivedMs > 1200L) {
-                            remoteInputX = 0f
-                            remoteInputY = 0f
-                        }
+                        updateConnectionWatchdog()
                     }
                 }
             } catch (e: Exception) {
@@ -296,36 +391,82 @@ class LocalCoopManager(private val context: Context) {
                 peerAddress = addr
                 peerPort = PORT
                 val sock = DatagramSocket()
-                sock.soTimeout = 400
+                sock.soTimeout = 350
                 socket = sock
-                val joinMsg = "JOIN|$localClientClassId|$localClientSkinId"
+                val joinMsg = "JOIN|$localClientClassId|$localClientSkinId|${selectedPvpBoss.ordinal}"
                 sendRaw(joinMsg)
 
                 val buf = ByteArray(16384)
                 var lastJoinPing = System.currentTimeMillis()
+                var lastReconnectPing = 0L
+                var lastClientHb = 0L
                 while (running.get()) {
-                    if (!isConnected && System.currentTimeMillis() - lastJoinPing > 500L) {
-                        lastJoinPing = System.currentTimeMillis()
+                    val now = System.currentTimeMillis()
+                    if (!isConnected && !isReconnecting && !reconnectTimedOut && now - lastJoinPing > 500L) {
+                        lastJoinPing = now
                         sendRaw(joinMsg)
+                    } else if (isReconnecting && !reconnectTimedOut && now - lastReconnectPing >= 500L) {
+                        lastReconnectPing = now
+                        sendRaw("RECONNECT|$sessionToken")
+                    } else if (isConnected && !isReconnecting && now - lastClientHb > 450L) {
+                        lastClientHb = now
+                        sendRaw("HB|$sessionToken")
                     }
                     try {
                         val pkt = DatagramPacket(buf, buf.size)
                         sock.receive(pkt)
                         lastPacketReceivedMs = System.currentTimeMillis()
                         val msg = String(pkt.data, 0, pkt.length, Charsets.UTF_8)
-                        if (msg == "WELCOME" && !isConnected) {
-                            isConnected = true
-                            statusText = "متصل بالمضيف!"
-                            onConnected()
-                        } else if (msg.startsWith("ST:")) {
+                        if (msg.startsWith("WELCOME")) {
+                            val wParts = msg.split("|")
+                            if (wParts.size >= 5) {
+                                sessionToken = wParts[1]
+                                matchMode = CoopMatchMode.entries.getOrNull(wParts[2].toIntOrNull() ?: 0) ?: CoopMatchMode.COOP_SURVIVAL
+                                hostPvpRole = PvpRole.entries.getOrNull(wParts[3].toIntOrNull() ?: 0) ?: PvpRole.HUNTER
+                                selectedPvpBoss = BossArchetype.entries.getOrNull(wParts[4].toIntOrNull() ?: 0) ?: selectedPvpBoss
+                            }
                             if (!isConnected) {
                                 isConnected = true
+                                isReconnecting = false
+                                reconnectTimedOut = false
                                 statusText = "متصل بالمضيف!"
                                 onConnected()
                             }
+                        } else if (msg.startsWith("RECONNECT_OK|")) {
+                            isConnected = true
+                            isReconnecting = false
+                            reconnectTimedOut = false
+                            statusText = "تمت إعادة الاتصال!"
+                        } else if (msg.startsWith("HB|")) {
+                            if (isReconnecting) {
+                                isReconnecting = false
+                                reconnectTimedOut = false
+                            }
+                        } else if (msg.startsWith("ST:")) {
+                            if (!isConnected) {
+                                isConnected = true
+                                isReconnecting = false
+                                statusText = "متصل بالمضيف!"
+                                onConnected()
+                            } else if (isReconnecting) {
+                                isReconnecting = false
+                                reconnectTimedOut = false
+                            }
                             latestStatePacket = msg
+                        } else if (msg.startsWith("PVP_ST|")) {
+                            if (!isConnected) {
+                                isConnected = true
+                                isReconnecting = false
+                                statusText = "متصل بالمضيف!"
+                                onConnected()
+                            } else if (isReconnecting) {
+                                isReconnecting = false
+                                reconnectTimedOut = false
+                            }
+                            latestPvpStatePacket = msg
                         }
                     } catch (_: java.net.SocketTimeoutException) {
+                        updateConnectionWatchdog()
                     }
                 }
             } catch (e: Exception) {
@@ -356,6 +497,79 @@ class LocalCoopManager(private val context: Context) {
         if (role != Role.CLIENT || !running.get()) return
         val payload = "PICK:$modalType|$choiceId"
         sendExecutor?.execute { sendRaw(payload) }
+    }
+
+    fun sendPvpInput(dx: Float, dy: Float, skillIdx: Int = -1) {
+        if (role != Role.CLIENT || !running.get()) return
+        val now = System.currentTimeMillis()
+        if (skillIdx < 0 && now - lastSendMs < 33L) return
+        lastSendMs = now
+        val payload = "PVPIN|%.3f|%.3f|%d".format(
+            java.util.Locale.US,
+            dx.coerceIn(-1f, 1f),
+            dy.coerceIn(-1f, 1f),
+            skillIdx
+        )
+        sendExecutor?.execute { sendRaw(payload) }
+    }
+
+    fun sendPvpRematch(swapRoles: Boolean) {
+        val payload = "PVPREMATCH|${if (swapRoles) 1 else 0}"
+        sendExecutor?.execute { sendRaw(payload) }
+    }
+
+    fun sendHostPvpState(engine: GameEngine) {
+        if (role != Role.HOST || !running.get() || !isConnected) return
+        val now = System.currentTimeMillis()
+        val force = immediateStatePushRequested.compareAndSet(true, false)
+        if (!force && now - lastHostStateSendMs < 40L) return
+        lastHostStateSendMs = now
+        val pvc = engine.pvpBoss
+        val dashRatio = (engine.dashCooldown / engine.dashMaxCooldown.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+        val winOrd = pvc.winnerRole?.ordinal ?: -1
+        val sb = StringBuilder(512)
+        sb.append("PVP_ST|")
+        sb.append(engine.playerX.toInt()).append('|')
+        sb.append(engine.playerY.toInt()).append('|')
+        sb.append("%.2f".format(java.util.Locale.US, engine.playerAngle)).append('|')
+        sb.append(engine.hp.toInt()).append('|')
+        sb.append(engine.maxHp.toInt()).append('|')
+        sb.append("%.2f".format(java.util.Locale.US, dashRatio)).append('|')
+        sb.append(engine.playerClass.ordinal).append('|')
+        sb.append(engine.playerSkin.ordinal).append('|')
+        sb.append(pvc.bossX.toInt()).append('|')
+        sb.append(pvc.bossY.toInt()).append('|')
+        sb.append("%.2f".format(java.util.Locale.US, pvc.bossAngle)).append('|')
+        sb.append(pvc.bossHp.toInt()).append('|')
+        sb.append(pvc.bossMaxHp.toInt()).append('|')
+        sb.append(pvc.bossEnergy.toInt()).append('|')
+        sb.append(pvc.bossArchetype.ordinal).append('|')
+        sb.append("%.2f".format(java.util.Locale.US, pvc.telegraphTimer)).append('|')
+        sb.append("%.2f".format(java.util.Locale.US, pvc.telegraphAngle)).append('|')
+        sb.append("%.2f".format(java.util.Locale.US, pvc.chargeTimer)).append('|')
+        sb.append("%.2f".format(java.util.Locale.US, pvc.enrageActiveTimer)).append('|')
+        sb.append("%.1f".format(java.util.Locale.US, pvc.matchElapsed)).append('|')
+        sb.append(winOrd).append('|')
+        sb.append("%.1f".format(java.util.Locale.US, pvc.skillCooldowns[0])).append('|')
+        sb.append("%.1f".format(java.util.Locale.US, pvc.skillCooldowns[1])).append('|')
+        sb.append("%.1f".format(java.util.Locale.US, pvc.skillCooldowns[2])).append('|')
+        sb.append("%.1f".format(java.util.Locale.US, pvc.skillCooldowns[3]))
+        // Append up to 16 active projectiles + enemy bullets for client visibility
+        var pCount = 0
+        for (i in engine.projectiles.indices) {
+            val pr = engine.projectiles[i]
+            sb.append('|').append(pr.x.toInt()).append(',').append(pr.y.toInt()).append(',').append(0)
+            pCount++
+            if (pCount >= 8) break
+        }
+        for (i in engine.enemyBullets.indices) {
+            val eb = engine.enemyBullets[i]
+            sb.append('|').append(eb.x.toInt()).append(',').append(eb.y.toInt()).append(',').append(1)
+            pCount++
+            if (pCount >= 16) break
+        }
+        val pktStr = sb.toString()
+        sendExecutor?.execute { sendRaw(pktStr) }
     }
 
     private val hostPacketSb = StringBuilder(2048)
@@ -486,12 +700,17 @@ class LocalCoopManager(private val context: Context) {
         stopDiscovery()
         running.set(false)
         isConnected = false
+        isReconnecting = false
+        reconnectTimedOut = false
+        sessionToken = ""
         role = Role.NONE
         statusText = "غير متصل"
         remoteInputX = 0f
         remoteInputY = 0f
         remoteDashRequested.set(false)
         remoteUltRequested.set(false)
+        remotePvpSkillRequested = -1
+        pvpRematchRequested.set(false)
         remotePickModalType = 0
         remotePickId = ""
         try {
@@ -504,5 +723,6 @@ class LocalCoopManager(private val context: Context) {
         sendExecutor?.shutdownNow()
         sendExecutor = null
         latestStatePacket = null
+        latestPvpStatePacket = null
     }
 }

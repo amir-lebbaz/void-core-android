@@ -233,6 +233,12 @@ class Enemy(
     var teleportCooldown = 2.6f + Random.nextFloat() * 1.4f
     var elemTag: Int = 0 // 0=none, 1=CRYO, 2=VOLT, 3=VOID
     var isMarked: Boolean = false
+
+    // v8.1 Nemesis Rival state
+    var isNemesis: Boolean = false
+    var nemesisRank: Int = 0
+    var nemesisStolenClass: HeroClass? = null
+    var nemesisTraitTimer: Float = 0f
 }
 
 class SoulWisp(
@@ -601,12 +607,24 @@ class GameEngine(
     var lifesteal = false
     var corpseExplosion = false
 
-    // Modes: Daily Challenge & Boss Rush
+    // Modes: Daily Challenge, Boss Rush, PvP & Nemesis (v8.1)
     var isDailyChallengeRun = false
     var isBossRushRun = false
     var bossesSlainThisRun = 0
     private var dailyModIndex = -1
     private var dailyRewardClaimedThisRun = false
+
+    val nemesisSystem = NemesisSystem(upgrades.appContext)
+    val pvpBoss = PvpBossController()
+    val bossRush = BossRushManager(upgrades.appContext)
+    var isPvpMode = false
+    var localPvpRole = PvpRole.HUNTER
+    var bulletTimeTimer = 0f
+    var perfectDodgeWindowTimer = 0f
+    private var lastAttackerType: EnemyType? = null
+    private var nemesisInvasionSpawned = false
+    var pendingClientPvpSkill = -1
+    var onBossRushTrialComplete: ((boss: BossArchetype, elapsed: Float, isNewBest: Boolean, perfectDodges: Int) -> Unit)? = null
 
     // Equipped Space Relics & Draft Reroll/Banish
     val activeRelics = LinkedHashSet<SpaceRelic>(4)
@@ -758,7 +776,11 @@ class GameEngine(
         dailyChallenge: Boolean = false,
         coopHost: Boolean = false,
         coopClient: Boolean = false,
-        bossRush: Boolean = false
+        bossRush: Boolean = false,
+        pvpMode: Boolean = false,
+        pvpBossArch: BossArchetype = BossArchetype.JUGGERNAUT,
+        bossRushBoss: BossArchetype? = null,
+        bossRushGauntlet: Boolean = false
     ) {
         playerClass = upgrades.selectedClass
         playerSkin = upgrades.selectedSkin
@@ -794,6 +816,24 @@ class GameEngine(
 
         isCoopActive = coopHost || coopClient
         isCoopHost = coopHost
+        isPvpMode = pvpMode
+        bulletTimeTimer = 0f
+        perfectDodgeWindowTimer = 0f
+        lastAttackerType = null
+        nemesisInvasionSpawned = false
+        pendingClientPvpSkill = -1
+        if (pvpMode) {
+            pvpBoss.reset(pvpBossArch)
+            localPvpRole = if (coopHost) (coopManager?.hostPvpRole ?: PvpRole.HUNTER) else (coopManager?.clientPvpRole ?: PvpRole.BOSS)
+            this.bossRush.stop()
+        } else {
+            pvpBoss.active = false
+            if (bossRush) {
+                this.bossRush.startTrial(bossRushBoss ?: BossArchetype.JUGGERNAUT, bossRushGauntlet)
+            } else {
+                this.bossRush.stop()
+            }
+        }
 
         activeRelics.clear()
         if (!isDemoMode) {
@@ -923,6 +963,17 @@ class GameEngine(
         drone2Y = playerY
 
         invulnTimer = 0.5f
+        if (bossRush && bossRushBoss != null) {
+            ultimateLevel = 1
+            dashMaxCooldown = min(dashMaxCooldown, 2.5f)
+            for (k in activeWeapons.keys.toList()) {
+                activeWeapons[k] = 4
+            }
+            isBossPhaseActive = true
+            bossSpawnedThisWave = true
+            spawnEnemy(EnemyType.MEGA_BOSS, allowElite = false, forcedArchetype = bossRushBoss)
+            pushTicker("غريزة الفراغ: مواجهة ${bossRushBoss.nameAr}!", 0xFF22D3EE.toInt(), 2.4f)
+        }
         playerHitFlash = 0f
         achToastTimer = 0f
 
@@ -1086,13 +1137,15 @@ class GameEngine(
     }
 
     fun triggerDash(): Boolean {
-        if (isCoopActive && !isCoopHost) {
+        if (isCoopActive && !isCoopHost && !isPvpMode) {
             coopManager?.sendClientInput(inputX, inputY, true)
             return true
         }
+        if (isPvpMode && localPvpRole == PvpRole.BOSS) return false
         if (dashDisabledByCurse || dashCooldown > 0f || dashActiveTimer > 0f) return false
         dashCooldown = dashMaxCooldown
         dashActiveTimer = 0.18f
+        perfectDodgeWindowTimer = BossRushManager.PERFECT_DODGE_WINDOW_SEC
         squashX = 1.28f
         squashY = 0.76f
         invulnTimer = max(invulnTimer, 0.32f)
@@ -1250,6 +1303,19 @@ class GameEngine(
     }
 
     fun update(dt: Float) {
+        if (isCoopActive) {
+            val cm = coopManager
+            cm?.updateConnectionWatchdog()
+            if (cm != null && (cm.isReconnecting || cm.reconnectTimedOut)) {
+                return // 8-second Reconnect Freeze preserves full Host/Client state cleanly
+            }
+        }
+
+        if (isPvpMode && pvpBoss.active) {
+            updatePvpMatch(dt)
+            return
+        }
+
         if (isCoopActive && !isCoopHost) {
             coopManager?.sendClientInput(inputX, inputY, false)
             applyCoopClientSnapshot(dt)
@@ -1296,8 +1362,20 @@ class GameEngine(
                 justFinishedBossIntro = true
             }
         }
-        val simDt = if (inBossIntro) dt * 0.25f else dt
+        if (bulletTimeTimer > 0f) bulletTimeTimer = max(0f, bulletTimeTimer - dt)
+        if (perfectDodgeWindowTimer > 0f) perfectDodgeWindowTimer = max(0f, perfectDodgeWindowTimer - dt)
+        val simDt = when {
+            inBossIntro -> dt * 0.25f
+            bulletTimeTimer > 0f -> dt * BossRushManager.BULLET_TIME_SCALE
+            else -> dt
+        }
         elapsedRunTime += simDt
+        if (isBossRushRun && bossRush.active) {
+            bossRush.recordSample(simDt, playerX, playerY, playerAngle, dashActiveTimer > 0f)
+        }
+        if (!isPvpMode && !isBossRushRun && !isDemoMode && !nemesisInvasionSpawned && nemesisSystem.activeNemesis != null && elapsedRunTime >= 18f) {
+            spawnNemesisInvader()
+        }
         if (!isBossPhaseActive && !inBossIntro) {
             escalationCombatTime += simDt
         }
@@ -3916,7 +3994,7 @@ class GameEngine(
 
             if (e.type != EnemyType.TREASURE_DRONE && !p1Downed && hypot(playerX - e.x, playerY - e.y) < playerRadius + e.radius * 0.85f) {
                 val dmg = (if (e.isBoss) 32f else 18f) * (1f + combatMinutes * 0.12f) * dmgMult
-                damagePlayer(dmg + wave * 1.1f)
+                damagePlayer(dmg + wave * 1.1f, e.type)
             }
             if (isCoopActive && isCoopHost && !p2Downed && e.type != EnemyType.TREASURE_DRONE && hypot(p2X - e.x, p2Y - e.y) < playerRadius + e.radius * 0.85f) {
                 val dmg = (if (e.isBoss) 24f else 14f) * (1f + combatMinutes * 0.12f) * dmgMult
@@ -4199,6 +4277,28 @@ class GameEngine(
         if (e.isBoss) {
             hitStopTimer = 0.032f
             audio.hapticBoss()
+            if (isBossRushRun && bossRush.active) {
+                val isNewBest = bossRush.onBossDefeated()
+                if (bossRush.isGauntlet && bossRush.currentBossIndex + 1 < BossArchetype.entries.size) {
+                    val nextArch = BossArchetype.entries[bossRush.currentBossIndex + 1]
+                    bossRush.startTrial(nextArch, true)
+                    spawnEnemy(EnemyType.MEGA_BOSS, allowElite = false, forcedArchetype = nextArch)
+                    pushTicker("الزعيم التالي: ${nextArch.nameAr}", 0xFF22D3EE.toInt())
+                } else {
+                    bossRush.stop()
+                    audio.notifyMenuOrRestState(true)
+                    onBossRushTrialComplete?.invoke(bossRush.currentBoss, bossRush.trialElapsed, isNewBest, bossRush.perfectDodgeCount)
+                }
+            }
+        } else if (e.isNemesis) {
+            hitStopTimer = 0.055f
+            val bounty = nemesisSystem.recordVengeanceKill()
+            if (bounty > 0) {
+                upgrades.addVoidShards(bounty)
+                hp = min(maxHp, hp + maxHp * 0.35f)
+                pushTicker("انتقام! هُزم النيميسيس +$bounty 🔮", 0xFFFACC15.toInt(), 3.0f)
+                audio.playChest()
+            }
         } else if (wasCrit) {
             hitStopTimer = 0.025f
         }
@@ -4342,8 +4442,24 @@ class GameEngine(
         hp = min(maxHp, hp + amount)
     }
 
-    private fun damagePlayer(rawAmount: Float) {
+    private fun damagePlayer(rawAmount: Float, attackerType: EnemyType? = null) {
+        if (perfectDodgeWindowTimer > 0f) {
+            perfectDodgeWindowTimer = 0f
+            bulletTimeTimer = BossRushManager.BULLET_TIME_DURATION_SEC
+            invulnTimer = max(invulnTimer, 0.55f)
+            if (isBossRushRun) bossRush.perfectDodgeCount++
+            audio.playParry()
+            pushTicker("تفادي مثالي! ضربة الغريزة ⚡", 0xFF22D3EE.toInt())
+            spawnParticles(playerX, playerY, 0xFF22D3EE.toInt(), 14, 260f)
+            val counterTarget = findNearestEnemyTo(playerX, playerY, null)
+            if (counterTarget != null) {
+                addParticle(Particle(counterTarget.x, counterTarget.y, 0f, 0f, 120f, 0xFF22D3EE.toInt(), 0.25f, 0.25f, isRing = true))
+                damageEnemy(counterTarget, damage * 4.5f, true, 0f, 0f, "غريزة التفادي")
+            }
+            return
+        }
         if (invulnTimer > 0f || p1Downed) return
+        if (attackerType != null) lastAttackerType = attackerType
 
         if (playerClass == HeroClass.CYBER_VANGUARD || thornsEnabled) {
             addParticle(Particle(playerX, playerY, 0f, 0f, 190f, 0xFF06B6D4.toInt(), 0.30f, 0.30f, isRing = true))
@@ -4412,6 +4528,11 @@ class GameEngine(
             } else {
                 hp = 0f
                 isBossPhaseActive = false
+                if (!isDemoMode && !isPvpMode && !isBossRushRun) {
+                    (attackerType ?: lastAttackerType)?.let { killer ->
+                        nemesisSystem.promoteKiller(killer, playerClass, NemesisSourceMode.GAME1_ARENA)
+                    }
+                }
                 audio.notifyMenuOrRestState(true)
                 val unlocked = upgrades.recordRunEnd(runGold, wave, kills, isBossRushRun, bossesSlainThisRun)
                 onGameOver?.invoke(wave, kills, runGold, unlocked)
@@ -4772,5 +4893,222 @@ class GameEngine(
         bannerSubText = sub
         bannerColor = color
         bannerTimer = duration
+    }
+
+    private fun spawnNemesisInvader() {
+        val nem = nemesisSystem.activeNemesis ?: return
+        nemesisInvasionSpawned = true
+        val ang = Random.nextFloat() * 2f * PI.toFloat()
+        val dist = 620f
+        val sx = playerX + cos(ang) * dist
+        val sy = playerY + sin(ang) * dist
+        val e = Enemy(
+            id = nextEnemyId++,
+            type = nem.enemyType,
+            x = sx,
+            y = sy,
+            hp = nem.enemyType.baseHp * nemesisSystem.hpMultiplier(nem.rank) * (1f + wave * 0.15f),
+            maxHp = nem.enemyType.baseHp * nemesisSystem.hpMultiplier(nem.rank) * (1f + wave * 0.15f),
+            speed = nem.enemyType.baseSpeed * nemesisSystem.speedMultiplier(nem.rank),
+            radius = nem.enemyType.radius * 1.35f
+        )
+        e.isNemesis = true
+        e.nemesisRank = nem.rank
+        e.nemesisStolenClass = nem.stolenClass
+        enemies.add(e)
+        pushTicker("غزو النيميسيس: ${nem.callsign} • رتبة ${nem.rank}", 0xFFFF2A4B.toInt(), 3.2f)
+        audio.playNemesisInvasion()
+    }
+
+    private var pvpAutoFireTimer = 0f
+
+    fun triggerPvpBossSkill(skillIdx: Int) {
+        if (!isPvpMode || !pvpBoss.active || localPvpRole != PvpRole.BOSS) return
+        if (!isCoopHost) {
+            pendingClientPvpSkill = skillIdx
+            coopManager?.sendPvpInput(inputX, inputY, skillIdx)
+            return
+        }
+        executePvpBossSkill(skillIdx)
+    }
+
+    private fun executePvpBossSkill(skillIdx: Int) {
+        val used = pvpBoss.triggerSkill(skillIdx, playerX, playerY) ?: return
+        if (used == PvpBossSkillSlot.PATTERN_BURST) {
+            val count = if (pvpBoss.enrageActiveTimer > 0f) 14 else 10
+            for (k in 0 until count) {
+                val a = (k.toFloat() / count) * 2f * PI.toFloat() + pvpBoss.bossAngle
+                enemyBullets.add(
+                    EnemyBullet(
+                        pvpBoss.bossX, pvpBoss.bossY,
+                        cos(a) * 340f, sin(a) * 340f,
+                        16f, 10f, 3.2f, 0xFFFF2A4B.toInt()
+                    )
+                )
+            }
+            audio.playBossSiren()
+        } else if (used == PvpBossSkillSlot.ENRAGE_SURGE) {
+            pushTicker("ثورة غضب الزعيم!", 0xFFFF2A4B.toInt(), 2.0f)
+            audio.playBossEntrance()
+        }
+    }
+
+    private fun updatePvpMatch(dt: Float) {
+        val cm = coopManager
+        if (!isCoopHost) {
+            if (localPvpRole == PvpRole.BOSS) {
+                cm?.sendPvpInput(inputX, inputY, pendingClientPvpSkill)
+                pendingClientPvpSkill = -1
+            } else {
+                cm?.sendClientInput(inputX, inputY, false)
+            }
+            applyPvpClientSnapshot(dt)
+            return
+        }
+
+        // Check rematch request
+        if (cm != null && cm.pvpRematchRequested.compareAndSet(true, false)) {
+            if (cm.pvpRematchSwapRoles) {
+                cm.hostPvpRole = if (cm.hostPvpRole == PvpRole.HUNTER) PvpRole.BOSS else PvpRole.HUNTER
+            }
+            startNewRun(
+                coopHost = true,
+                pvpMode = true,
+                pvpBossArch = cm.selectedPvpBoss
+            )
+            return
+        }
+
+        if (pvpBoss.winnerRole != null) {
+            cm?.sendHostPvpState(this)
+            return
+        }
+
+        // 1. Hunter movement (Host if hostPvpRole==HUNTER, else Client)
+        val hDx = if (localPvpRole == PvpRole.HUNTER) inputX else (cm?.remoteInputX ?: 0f)
+        val hDy = if (localPvpRole == PvpRole.HUNTER) inputY else (cm?.remoteInputY ?: 0f)
+        if (localPvpRole == PvpRole.BOSS && cm?.remoteDashRequested?.compareAndSet(true, false) == true && dashCooldown <= 0f) {
+            dashCooldown = dashMaxCooldown
+            dashActiveTimer = 0.18f
+            invulnTimer = max(invulnTimer, 0.32f)
+        }
+        if (dashCooldown > 0f) dashCooldown = max(0f, dashCooldown - dt)
+        if (invulnTimer > 0f) invulnTimer = max(0f, invulnTimer - dt)
+        if (dashActiveTimer > 0f) {
+            dashActiveTimer = max(0f, dashActiveTimer - dt)
+            playerX += dashDirX * 820f * dt
+            playerY += dashDirY * 820f * dt
+        } else {
+            val mag = hypot(hDx, hDy)
+            if (mag > 0.05f) {
+                val nx = hDx / mag; val ny = hDy / mag
+                playerX += nx * moveSpeed * dt
+                playerY += ny * moveSpeed * dt
+                playerAngle = atan2(ny, nx)
+            }
+        }
+        playerX = playerX.coerceIn(-1200f, 1200f)
+        playerY = playerY.coerceIn(-1200f, 1200f)
+
+        // Hunter auto-fire toward Boss
+        pvpAutoFireTimer -= dt
+        if (pvpAutoFireTimer <= 0f) {
+            pvpAutoFireTimer = 0.26f
+            val a = atan2(pvpBoss.bossY - playerY, pvpBoss.bossX - playerX)
+            projectiles.add(Projectile(playerX, playerY, cos(a) * 760f, sin(a) * 760f, 42f, 9f, 1, 0, false, false, playerSkin.primaryColor))
+            audio.playShoot()
+        }
+
+        // 2. Boss movement & skills
+        val bDx = if (localPvpRole == PvpRole.BOSS) inputX else (cm?.remoteInputX ?: 0f)
+        val bDy = if (localPvpRole == PvpRole.BOSS) inputY else (cm?.remoteInputY ?: 0f)
+        if (localPvpRole == PvpRole.HUNTER && cm != null && cm.remotePvpSkillRequested >= 0) {
+            val sk = cm.remotePvpSkillRequested
+            cm.remotePvpSkillRequested = -1
+            executePvpBossSkill(sk)
+        }
+        val laserFired = pvpBoss.update(dt, bDx, bDy)
+        if (laserFired) {
+            val lx = cos(pvpBoss.telegraphAngle)
+            val ly = sin(pvpBoss.telegraphAngle)
+            val rx = playerX - pvpBoss.bossX
+            val ry = playerY - pvpBoss.bossY
+            val proj = rx * lx + ry * ly
+            val perp = kotlin.math.abs(rx * ly - ry * lx)
+            if (proj > 0f && perp <= playerRadius + 24f) {
+                damagePlayer(32f)
+            }
+            audio.playRailgun()
+        }
+
+        // Boss contact / charge damage
+        if (hypot(playerX - pvpBoss.bossX, playerY - pvpBoss.bossY) <= playerRadius + pvpBoss.bossRadius * 0.85f) {
+            damagePlayer(if (pvpBoss.chargeTimer > 0f) 34f else 22f)
+        }
+
+        // 3. Projectiles & EnemyBullets update
+        for (i in projectiles.indices.reversed()) {
+            val p = projectiles[i]
+            p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt
+            if (p.life <= 0f) { projectiles.removeAt(i); continue }
+            if (hypot(p.x - pvpBoss.bossX, p.y - pvpBoss.bossY) <= pvpBoss.bossRadius + p.radius) {
+                pvpBoss.bossHp = max(0f, pvpBoss.bossHp - p.damage)
+                projectiles.removeAt(i)
+                audio.playHit()
+            }
+        }
+        for (i in enemyBullets.indices.reversed()) {
+            val b = enemyBullets[i]
+            b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt
+            if (b.life <= 0f) { enemyBullets.removeAt(i); continue }
+            if (hypot(b.x - playerX, b.y - playerY) <= playerRadius + b.radius) {
+                damagePlayer(b.damage)
+                enemyBullets.removeAt(i)
+            }
+        }
+
+        if (pvpBoss.bossHp <= 0f) {
+            pvpBoss.winnerRole = PvpRole.HUNTER
+        } else if (hp <= 0f) {
+            pvpBoss.winnerRole = PvpRole.BOSS
+        }
+
+        camX = if (localPvpRole == PvpRole.BOSS) pvpBoss.bossX else playerX
+        camY = if (localPvpRole == PvpRole.BOSS) pvpBoss.bossY else playerY
+        cm?.sendHostPvpState(this)
+    }
+
+    private fun applyPvpClientSnapshot(dt: Float) {
+        val raw = coopManager?.latestPvpStatePacket ?: return
+        val p = raw.removePrefix("PVP_ST|").split("|")
+        if (p.size < 25) return
+        val lerpT = (1f - kotlin.math.exp(-16f * dt)).coerceIn(0.15f, 1f)
+        playerX += ((p[0].toFloatOrNull() ?: playerX) - playerX) * lerpT
+        playerY += ((p[1].toFloatOrNull() ?: playerY) - playerY) * lerpT
+        playerAngle = p[2].toFloatOrNull() ?: playerAngle
+        hp = p[3].toFloatOrNull() ?: hp
+        maxHp = p[4].toFloatOrNull() ?: maxHp
+        playerClass = HeroClass.entries.getOrNull(p[6].toIntOrNull() ?: 0) ?: playerClass
+        playerSkin = ShipSkin.entries.getOrNull(p[7].toIntOrNull() ?: 0) ?: playerSkin
+
+        pvpBoss.bossX += ((p[8].toFloatOrNull() ?: pvpBoss.bossX) - pvpBoss.bossX) * lerpT
+        pvpBoss.bossY += ((p[9].toFloatOrNull() ?: pvpBoss.bossY) - pvpBoss.bossY) * lerpT
+        pvpBoss.bossAngle = p[10].toFloatOrNull() ?: pvpBoss.bossAngle
+        pvpBoss.bossHp = p[11].toFloatOrNull() ?: pvpBoss.bossHp
+        pvpBoss.bossMaxHp = p[12].toFloatOrNull() ?: pvpBoss.bossMaxHp
+        pvpBoss.bossEnergy = p[13].toFloatOrNull() ?: pvpBoss.bossEnergy
+        pvpBoss.bossArchetype = BossArchetype.entries.getOrNull(p[14].toIntOrNull() ?: 0) ?: pvpBoss.bossArchetype
+        pvpBoss.telegraphTimer = p[15].toFloatOrNull() ?: 0f
+        pvpBoss.telegraphAngle = p[16].toFloatOrNull() ?: 0f
+        pvpBoss.chargeTimer = p[17].toFloatOrNull() ?: 0f
+        pvpBoss.enrageActiveTimer = p[18].toFloatOrNull() ?: 0f
+        pvpBoss.matchElapsed = p[19].toFloatOrNull() ?: 0f
+        val winOrd = p[20].toIntOrNull() ?: -1
+        pvpBoss.winnerRole = if (winOrd >= 0) PvpRole.entries.getOrNull(winOrd) else null
+        for (i in 0 until 4) {
+            pvpBoss.skillCooldowns[i] = p[21 + i].toFloatOrNull() ?: 0f
+        }
+        camX = if (localPvpRole == PvpRole.BOSS) pvpBoss.bossX else playerX
+        camY = if (localPvpRole == PvpRole.BOSS) pvpBoss.bossY else playerY
     }
 }

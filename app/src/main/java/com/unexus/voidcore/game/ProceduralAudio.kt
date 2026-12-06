@@ -523,6 +523,14 @@ class ProceduralAudio(context: Context) {
     fun playMortar() = safePlay(sfxNova, 0.70f, 2, 0.78f)
     fun playTesla() = safePlay(sfxRailgun, 0.60f, 2, 1.45f)
     fun playBarricadeHit() = safePlay(sfxHit, 0.55f, 1, 0.72f)
+    fun playParry() {
+        safePlay(sfxRailgun, 0.85f, 4, 1.65f)
+        hapticCrit()
+    }
+    fun playNemesisInvasion() {
+        safePlay(sfxBossSiren, 0.90f, 4, 0.82f)
+        hapticBoss()
+    }
 
     fun playDash() {
         safePlay(sfxDash, 0.75f, 3)

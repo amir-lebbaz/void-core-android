@@ -79,6 +79,8 @@ class BastionEnemy(
     var hitFlash: Float = 0f,
     var attackCooldown: Float = 0f,
     var shieldActive: Boolean = false,
+    var isNemesis: Boolean = false,
+    var nemesisRank: Int = 0,
     var active: Boolean = false
 ) {
     val isBoss: Boolean get() = type == EnemyType.MINI_BOSS || type == EnemyType.MEGA_BOSS

@@ -309,8 +309,27 @@ class BastionRenderer {
             val hpFrac = (e.hp / e.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
             fillPaint.color = 0xAA0F172A.toInt()
             canvas.drawRect(ex - 22f, ey - e.radius - 12f, ex + 22f, ey - e.radius - 6f, fillPaint)
-            fillPaint.color = if (e.isBoss) 0xFFFF2A4B.toInt() else 0xFFFF7A00.toInt()
+            fillPaint.color = if (e.isBoss || e.isNemesis) 0xFFFF2A4B.toInt() else 0xFFFF7A00.toInt()
             canvas.drawRect(ex - 22f, ey - e.radius - 12f, ex - 22f + 44f * hpFrac, ey - e.radius - 6f, fillPaint)
+
+            // Nemesis Crimson-Gold Spiked Crown (ON TOP)
+            if (e.isNemesis) {
+                val cy = ey - e.radius - 20f
+                panelPath.reset()
+                panelPath.moveTo(ex - 16f, cy)
+                panelPath.lineTo(ex - 18f, cy - 14f)
+                panelPath.lineTo(ex - 6f, cy - 6f)
+                panelPath.lineTo(ex, cy - 18f)
+                panelPath.lineTo(ex + 6f, cy - 6f)
+                panelPath.lineTo(ex + 18f, cy - 14f)
+                panelPath.lineTo(ex + 16f, cy)
+                panelPath.close()
+                fillPaint.color = 0xFFFF2A4B.toInt()
+                canvas.drawPath(panelPath, fillPaint)
+                strokePaint.color = 0xFFFACC15.toInt()
+                strokePaint.strokeWidth = 2.2f
+                canvas.drawPath(panelPath, strokePaint)
+            }
 
             // Tap-to-Focus Cyan Crosshair Reticle
             if (e.id == engine.focusedEnemyId) {

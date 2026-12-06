@@ -92,6 +92,9 @@ class BastionEngine(
     private var lastWaveClearBonus = 0
     var lastWavePerfectBonus = 0
     var tookHullDamageThisWave = false
+    val nemesisSystem = NemesisSystem(upgrades.appContext)
+    private var lastFortressAttackerType: EnemyType? = null
+    private var nemesisSpawnedThisWave = false
     var statusBannerText: String? = null
     var statusBannerTimer = 0f
 
@@ -154,6 +157,8 @@ class BastionEngine(
         focusedEnemyId = -1
         tookHullDamageThisWave = false
         lastWavePerfectBonus = 0
+        lastFortressAttackerType = null
+        nemesisSpawnedThisWave = false
         for (i in groupSpawned.indices) groupSpawned[i] = 0
         rearmMines()
         if (!upgrades.isDemoModeSafe) {
@@ -386,8 +391,19 @@ class BastionEngine(
         if (bastionHp <= 0f) {
             bastionHp = 0f
             phase = BastionPhase.DEFEAT
+            lastFortressAttackerType?.let {
+                nemesisSystem.promoteKiller(it, garrisonClass, NemesisSourceMode.GAME2_BASTION)
+            }
             audio.notifyMenuOrRestState(true)
             return
+        }
+        val activeNem = nemesisSystem.activeNemesis
+        if (activeNem != null && !nemesisSpawnedThisWave && waveElapsed >= 2.5f) {
+            nemesisSpawnedThisWave = true
+            spawnBastionEnemy(activeNem.enemyType, 1, null, nemesisProfile = activeNem)
+            statusBannerText = "غزو النيميسيس: ${activeNem.callsign} • رتبة ${activeNem.rank}"
+            statusBannerTimer = 3.0f
+            audio.playNemesisInvasion()
         }
         if (allGroupsDone) {
             var anyAlive = false
@@ -414,7 +430,7 @@ class BastionEngine(
         }
     }
 
-    private fun spawnBastionEnemy(type: EnemyType, lane: Int, bossArch: BossArchetype?) {
+    private fun spawnBastionEnemy(type: EnemyType, lane: Int, bossArch: BossArchetype?, nemesisProfile: NemesisProfile? = null) {
         for (i in enemies.indices) {
             val slot = enemies[i]
             if (!slot.active) {
@@ -425,15 +441,19 @@ class BastionEngine(
                 slot.lane = lane
                 slot.x = SPAWN_X + (lane * 18f)
                 slot.y = laneY(lane)
-                slot.maxHp = type.baseHp * scale * (if (type == EnemyType.MEGA_BOSS) 1.35f else 1f)
+                val nemHpMult = if (nemesisProfile != null) nemesisSystem.hpMultiplier(nemesisProfile.rank) else 1f
+                val nemSpdMult = if (nemesisProfile != null) nemesisSystem.speedMultiplier(nemesisProfile.rank) else 1f
+                slot.maxHp = type.baseHp * scale * (if (type == EnemyType.MEGA_BOSS) 1.35f else 1f) * nemHpMult
                 slot.hp = slot.maxHp
-                slot.speed = type.baseSpeed * 0.42f
-                slot.radius = if (type == EnemyType.MEGA_BOSS) 58f else type.radius * 1.1f
+                slot.speed = type.baseSpeed * 0.42f * nemSpdMult
+                slot.radius = (if (type == EnemyType.MEGA_BOSS) 58f else type.radius * 1.1f) * (if (nemesisProfile != null) 1.35f else 1f)
                 slot.damage = (if (type == EnemyType.MEGA_BOSS) 36f else 12f) + currentWave * 1.6f
                 slot.slowTimer = 0f
                 slot.hitFlash = 0f
                 slot.attackCooldown = 0.8f
                 slot.stunTimer = 0f
+                slot.isNemesis = nemesisProfile != null
+                slot.nemesisRank = nemesisProfile?.rank ?: 0
                 slot.shieldActive = type == EnemyType.SHIELD_LANCER || type == EnemyType.ABYSSAL_VANGUARD
                 slot.active = true
                 return
@@ -629,7 +649,7 @@ class BastionEngine(
                         spawnProjectile(e.x - 16f, e.y, -480f, 0f, e.damage, 0xFFFF2A4B.toInt(), isMortar = false, isEnemy = true)
                     } else {
                         // Melee / Volatile breach hit
-                        applyFortressDamage(e.damage)
+                        applyFortressDamage(e.damage, e.type)
                         if (e.type == EnemyType.VOLATILE_RUNNER) {
                             spawnParticle(e.x, e.y, 0f, 0f, 80f, 0xFFFF7A00.toInt(), 0.3f, isRing = true)
                             e.active = false
@@ -640,7 +660,8 @@ class BastionEngine(
         }
     }
 
-    private fun applyFortressDamage(amount: Float) {
+    private fun applyFortressDamage(amount: Float, attackerType: EnemyType? = null) {
+        if (attackerType != null) lastFortressAttackerType = attackerType
         if (barricadeHp > 0f) {
             barricadeHp = max(0f, barricadeHp - amount)
             audio.playBarricadeHit()
@@ -661,6 +682,14 @@ class BastionEngine(
             if (focusedEnemyId == e.id) focusedEnemyId = -1
             spawnParticle(e.x, e.y, 0f, 0f, e.radius * 1.4f, e.type.color, 0.25f, isRing = true)
             audio.playShatter()
+            if (e.isNemesis) {
+                val bounty = nemesisSystem.recordVengeanceKill()
+                if (bounty > 0) {
+                    upgrades.addVoidShards(bounty)
+                    statusBannerText = "انتقام! هُزم النيميسيس +$bounty 🔮"
+                    statusBannerTimer = 2.8f
+                }
+            }
             if (e.type == EnemyType.MITOSIS_SPLITTER) {
                 // Spawn 1 mini Swarmer split
                 spawnBastionEnemy(EnemyType.SWARMER, e.lane, null)

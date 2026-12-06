@@ -87,6 +87,15 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         private const val ACT_RESET_SEEN_ENEMIES = 47
         private const val ACT_DISMISS_SPOTLIGHT = 48
         private const val ACT_OPEN_BASTION = 49
+        private const val ACT_TOGGLE_COOP_MODE = 50
+        private const val ACT_TOGGLE_PVP_ROLE = 51
+        private const val ACT_CYCLE_PVP_BOSS = 52
+        private const val ACT_PVP_SKILL = 53
+        private const val ACT_PVP_SWAP_REMATCH = 54
+        private const val ACT_COOP_CONTINUE_SOLO = 55
+        private const val ACT_COOP_EXIT_TIMEOUT = 56
+        private const val ACT_TOGGLE_GHOST_REPLAY = 57
+        private const val ACT_CYCLE_RUSH_BOSS = 58
     }
 
     private val audio = ProceduralAudio(context)
@@ -135,6 +144,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private var apexRelicOptions: List<ApexRelicOption> = emptyList()
     private var coopClientClassIdx = 0
     private var coopClientSkinIdx = 0
+    private var selectedRushBossIdx = -1 // -1 = 15-Boss Gauntlet, 0..14 = Single Boss Trial
     private var victoryChapter: GameChapter = GameChapter.SECTOR_BREACH
     private var victoryBonusShards = 0
     private var spotlightEnemyType: EnemyType? = null
@@ -478,10 +488,20 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             GameState.COOP_LOBBY -> drawCoopLobby(canvas, w, h)
             GameState.PLAYING -> {
                 renderer.renderJoystick(canvas, joyActive, joyBaseX, joyBaseY, joyKnobX, joyKnobY)
-                renderer.renderDashButton(canvas, engine, w, h)
-                renderer.renderUltimateButton(canvas, engine, w, h)
+                if (engine.isPvpMode && engine.localPvpRole == PvpRole.BOSS) {
+                    drawPvpBossSkillButtons(canvas, w, h)
+                } else {
+                    renderer.renderDashButton(canvas, engine, w, h)
+                    renderer.renderUltimateButton(canvas, engine, w, h)
+                    registerHudHitBoxes()
+                }
                 renderer.renderHud(canvas, engine, w, safeTop, audio)
-                registerHudHitBoxes()
+                if (engine.isPvpMode && engine.pvpBoss.winnerRole != null) {
+                    drawPvpOutcomeOverlay(canvas, w, h)
+                }
+                if (engine.isCoopActive && (coop.isReconnecting || coop.reconnectTimedOut)) {
+                    drawReconnectOverlay(canvas, w, h)
+                }
             }
             GameState.LEVEL_UP -> {
                 renderer.renderHud(canvas, engine, w, safeTop, audio)
@@ -619,7 +639,16 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         // Primary Start + Boss Rush Row
         renderer.models.drawAdditiveBloom(canvas, btnLeft + halfW * 1.5f + 14f, h * 0.60f + 38f, 120f, 0xFF06B6D4.toInt(), 110)
         drawChamferedButton(canvas, btnLeft + halfW + 14f, h * 0.60f, halfW, 76f, "ابدأ القتال", 0xFF06B6D4.toInt(), Color.WHITE, ACT_START_RUN, textSize = 28f, textColor = 0xFF050811.toInt())
-        drawChamferedButton(canvas, btnLeft, h * 0.60f, halfW, 76f, "👑 تحدي الزعماء (${upgrades.bestBossRushKills})", 0xFF3B0764.toInt(), 0xFFF59E0B.toInt(), ACT_START_BOSS_RUSH, textSize = 20f, textColor = 0xFFFEF08A.toInt())
+        val rushTargetLbl = if (selectedRushBossIdx < 0) "غريزة الفراغ (15 زعيم)" else BossArchetype.entries[selectedRushBossIdx].nameAr
+        drawChamferedButton(canvas, btnLeft, h * 0.60f, halfW, 48f, "👑 $rushTargetLbl", 0xFF3B0764.toInt(), 0xFFF59E0B.toInt(), ACT_START_BOSS_RUSH, textSize = 16f, textColor = 0xFFFEF08A.toInt())
+        val ghostLbl = if (engine.bossRush.ghostEnabled) "👻 شبح: نعم" else "👻 شبح: لا"
+        val qW = (halfW - 6f) * 0.5f
+        drawChamferedButton(canvas, btnLeft, h * 0.60f + 52f, qW, 24f, "تبديل الزعيم", 0xDD0F172A.toInt(), 0xFFF59E0B.toInt(), ACT_CYCLE_RUSH_BOSS, textSize = 11f, textColor = 0xFFFEF08A.toInt())
+        drawChamferedButton(canvas, btnLeft + qW + 6f, h * 0.60f + 52f, qW, 24f, ghostLbl, 0xDD0F172A.toInt(), 0xFF22D3EE.toInt(), ACT_TOGGLE_GHOST_REPLAY, textSize = 11f, textColor = 0xFF22D3EE.toInt())
+
+        engine.nemesisSystem.activeNemesis?.let { nem ->
+            drawChamferedPill(canvas, btnLeft, topY + 62f, btnW, 34f, "👑 نيميسيس: ${nem.callsign} • رتبة ${nem.rank} (${engine.nemesisSystem.stolenTraitLabelAr(nem.stolenClass)})", 0xCC2A0A12.toInt(), 0xFFFF2A4B.toInt(), 14f)
+        }
 
         // Difficulty + Chapter Row
         val diff = upgrades.selectedDifficulty
@@ -1166,8 +1195,18 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         coop.localClientSkinId = selSkin.id
 
         val halfW = (btnW - 14f) * 0.5f
-        drawChamferedButton(canvas, btnL, h * 0.31f, halfW, 56f, "فئتك: ${selCls.nameAr}", 0xDD0F172A.toInt(), selCls.accentColor, ACT_COOP_CYCLE_CLASS, textSize = 17f)
-        drawChamferedButton(canvas, btnL + halfW + 14f, h * 0.31f, halfW, 56f, "مظهرك: ${selSkin.nameAr}", 0xDD0F172A.toInt(), selSkin.primaryColor, ACT_COOP_CYCLE_SKIN, textSize = 17f)
+        val modeLbl = if (coop.matchMode == CoopMatchMode.PVP_HUNTER_VS_BOSS) "النمط: صياد ضد زعيم (PvP)" else "النمط: بقاء تعاوني (Co-op)"
+        val modeCol = if (coop.matchMode == CoopMatchMode.PVP_HUNTER_VS_BOSS) 0xFFFF2A4B.toInt() else 0xFF10B981.toInt()
+        drawChamferedButton(canvas, btnL, h * 0.24f, btnW, 48f, modeLbl, 0xDD0F172A.toInt(), modeCol, ACT_TOGGLE_COOP_MODE, textSize = 18f, textColor = modeCol)
+
+        if (coop.matchMode == CoopMatchMode.PVP_HUNTER_VS_BOSS) {
+            val roleLbl = if (coop.hostPvpRole == PvpRole.HUNTER) "دور المضيف: الصياد" else "دور المضيف: الزعيم"
+            drawChamferedButton(canvas, btnL, h * 0.31f, halfW, 56f, roleLbl, 0xDD0F172A.toInt(), 0xFF22D3EE.toInt(), ACT_TOGGLE_PVP_ROLE, textSize = 16f)
+            drawChamferedButton(canvas, btnL + halfW + 14f, h * 0.31f, halfW, 56f, "الزعيم: ${coop.selectedPvpBoss.nameAr}", 0xDD0F172A.toInt(), coop.selectedPvpBoss.color, ACT_CYCLE_PVP_BOSS, textSize = 16f)
+        } else {
+            drawChamferedButton(canvas, btnL, h * 0.31f, halfW, 56f, "فئتك: ${selCls.nameAr}", 0xDD0F172A.toInt(), selCls.accentColor, ACT_COOP_CYCLE_CLASS, textSize = 17f)
+            drawChamferedButton(canvas, btnL + halfW + 14f, h * 0.31f, halfW, 56f, "مظهرك: ${selSkin.nameAr}", 0xDD0F172A.toInt(), selSkin.primaryColor, ACT_COOP_CYCLE_SKIN, textSize = 17f)
+        }
 
         drawChamferedButton(canvas, btnL, h * 0.39f, btnW, 78f, "استضافة غرفة محلية (Host)", 0xFF06B6D4.toInt(), Color.WHITE, ACT_HOST_COOP, textSize = 24f, textColor = 0xFF050811.toInt())
 
@@ -1639,8 +1678,22 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             }
             ACT_START_BOSS_RUSH -> {
                 audio.hapticTick()
-                engine.startNewRun(dailyChallenge = false, bossRush = true)
+                val rushBoss = if (selectedRushBossIdx >= 0) BossArchetype.entries[selectedRushBossIdx] else BossArchetype.entries[0]
+                engine.startNewRun(
+                    dailyChallenge = false,
+                    bossRush = true,
+                    bossRushBoss = rushBoss,
+                    bossRushGauntlet = selectedRushBossIdx < 0
+                )
                 if (state != GameState.LEVEL_UP) state = GameState.PLAYING
+            }
+            ACT_CYCLE_RUSH_BOSS -> {
+                audio.hapticTick()
+                selectedRushBossIdx = if (selectedRushBossIdx + 1 >= BossArchetype.entries.size) -1 else selectedRushBossIdx + 1
+            }
+            ACT_TOGGLE_GHOST_REPLAY -> {
+                audio.hapticTick()
+                engine.bossRush.toggleGhost()
             }
             ACT_CYCLE_DIFF -> {
                 audio.hapticTick()
@@ -1742,7 +1795,11 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 coop.stopDiscovery()
                 coop.joinHost(rm.ip) {
                     post {
-                        engine.startNewRun(coopClient = true)
+                        engine.startNewRun(
+                            coopClient = true,
+                            pvpMode = coop.matchMode == CoopMatchMode.PVP_HUNTER_VS_BOSS,
+                            pvpBossArch = coop.selectedPvpBoss
+                        )
                         state = GameState.PLAYING
                     }
                 }
@@ -1758,7 +1815,11 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             ACT_HOST_COOP -> {
                 coop.startHost {
                     post {
-                        engine.startNewRun(coopHost = true)
+                        engine.startNewRun(
+                            coopHost = true,
+                            pvpMode = coop.matchMode == CoopMatchMode.PVP_HUNTER_VS_BOSS,
+                            pvpBossArch = coop.selectedPvpBoss
+                        )
                         if (state != GameState.LEVEL_UP) state = GameState.PLAYING
                     }
                 }
@@ -1766,10 +1827,50 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             ACT_JOIN_COOP -> {
                 coop.joinHost(cachedSuggestedIp) {
                     post {
-                        engine.startNewRun(coopClient = true)
+                        engine.startNewRun(
+                            coopClient = true,
+                            pvpMode = coop.matchMode == CoopMatchMode.PVP_HUNTER_VS_BOSS,
+                            pvpBossArch = coop.selectedPvpBoss
+                        )
                         state = GameState.PLAYING
                     }
                 }
+            }
+            ACT_TOGGLE_COOP_MODE -> {
+                audio.hapticTick()
+                coop.matchMode = if (coop.matchMode == CoopMatchMode.COOP_SURVIVAL) CoopMatchMode.PVP_HUNTER_VS_BOSS else CoopMatchMode.COOP_SURVIVAL
+            }
+            ACT_TOGGLE_PVP_ROLE -> {
+                audio.hapticTick()
+                coop.hostPvpRole = if (coop.hostPvpRole == PvpRole.HUNTER) PvpRole.BOSS else PvpRole.HUNTER
+            }
+            ACT_CYCLE_PVP_BOSS -> {
+                audio.hapticTick()
+                coop.selectedPvpBoss = BossArchetype.entries[(coop.selectedPvpBoss.ordinal + 1) % BossArchetype.entries.size]
+            }
+            ACT_PVP_SKILL -> {
+                engine.triggerPvpBossSkill(argIndex)
+            }
+            ACT_PVP_SWAP_REMATCH -> {
+                audio.hapticTick()
+                if (engine.isCoopHost) {
+                    coop.hostPvpRole = if (coop.hostPvpRole == PvpRole.HUNTER) PvpRole.BOSS else PvpRole.HUNTER
+                    engine.startNewRun(coopHost = true, pvpMode = true, pvpBossArch = coop.selectedPvpBoss)
+                } else {
+                    coop.sendPvpRematch(swapRoles = true)
+                }
+            }
+            ACT_COOP_CONTINUE_SOLO -> {
+                audio.hapticTick()
+                coop.continueSoloAfterTimeout()
+                engine.isCoopActive = false
+                engine.isCoopHost = false
+            }
+            ACT_COOP_EXIT_TIMEOUT -> {
+                audio.hapticTick()
+                coop.stop()
+                engine.isCoopActive = false
+                state = GameState.MENU
             }
             ACT_PICK_DRAFT -> {
                 val card = draftCards.getOrNull(argIndex) ?: return
@@ -1971,5 +2072,72 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             }
         }
         return false
+    }
+
+    private fun drawPvpBossSkillButtons(canvas: Canvas, w: Float, h: Float) {
+        val pvc = engine.pvpBoss
+        val skills = PvpBossSkillSlot.entries
+        val btnW = 166f
+        val btnH = 54f
+        val rightX = w - btnW - 22f
+        val baseY = h - 300f
+        for (i in skills.indices) {
+            val sk = skills[i]
+            val by = baseY + i * 64f
+            val ready = pvc.canUseSkill(sk)
+            val cd = pvc.skillCooldowns[i]
+            val lbl = if (cd > 0.1f) "${sk.labelAr} (${cd.toInt()}ث)" else "${sk.labelAr} ⚡${sk.energyCost.toInt()}"
+            val border = if (ready) 0xFFFF2A4B.toInt() else 0xFF475569.toInt()
+            val bg = if (ready) 0xDD2A0A12.toInt() else 0xAA0F172A.toInt()
+            drawChamferedButton(canvas, rightX, by, btnW, btnH, lbl, bg, border, ACT_PVP_SKILL, i, 13f)
+        }
+    }
+
+    private fun drawPvpOutcomeOverlay(canvas: Canvas, w: Float, h: Float) {
+        uiFill.color = 0xCC050811.toInt()
+        canvas.drawRect(0f, 0f, w, h, uiFill)
+        val winner = engine.pvpBoss.winnerRole ?: return
+        val cw = min(560f, w - 56f)
+        val cl = (w - cw) * 0.5f
+        val top = h * 0.28f
+        renderer.buildChamferedRect(panelPath, cl, top, cl + cw, top + 300f, 20f)
+        uiFill.color = 0xEE0B1222.toInt()
+        canvas.drawPath(panelPath, uiFill)
+        uiStroke.color = if (winner == PvpRole.HUNTER) 0xFF10B981.toInt() else 0xFFFF2A4B.toInt()
+        uiStroke.strokeWidth = 3f
+        canvas.drawPath(panelPath, uiStroke)
+
+        val title = if (winner == PvpRole.HUNTER) "🏆 انتصار الصياد!" else "👑 انتصار الزعيم!"
+        renderer.drawShadowedText(canvas, title, w * 0.5f, top + 72f, 34f, uiStroke.color)
+        drawChamferedButton(canvas, cl + 28f, top + 122f, cw - 56f, 68f, "🔄 تبديل الأدوار وإعادة المواجهة", 0xFF06B6D4.toInt(), Color.WHITE, ACT_PVP_SWAP_REMATCH, textSize = 20f, textColor = 0xFF050811.toInt())
+        drawChamferedButton(canvas, cl + 28f, top + 208f, cw - 56f, 58f, "رجوع للقائمة", 0xFF152238.toInt(), 0xFF64748B.toInt(), ACT_BACK_TO_MENU, textSize = 19f)
+    }
+
+    private fun drawReconnectOverlay(canvas: Canvas, w: Float, h: Float) {
+        uiFill.color = 0xCC050811.toInt()
+        canvas.drawRect(0f, 0f, w, h, uiFill)
+        val cw = min(580f, w - 56f)
+        val cl = (w - cw) * 0.5f
+        val top = h * 0.30f
+        renderer.buildChamferedRect(panelPath, cl, top, cl + cw, top + 270f, 20f)
+        uiFill.color = 0xEE0B1222.toInt()
+        canvas.drawPath(panelPath, uiFill)
+        uiStroke.color = if (coop.reconnectTimedOut) 0xFFFF2A4B.toInt() else 0xFFF59E0B.toInt()
+        uiStroke.strokeWidth = 3f
+        canvas.drawPath(panelPath, uiStroke)
+
+        if (coop.isReconnecting) {
+            val sec = kotlin.math.ceil(coop.reconnectRemainingSec.toDouble()).toInt().coerceIn(0, 8)
+            renderer.drawShadowedText(canvas, "⏳ جاري إعادة الاتصال بالشريك... ($sec ث)", w * 0.5f, top + 96f, 24f, 0xFFFACC15.toInt())
+            renderer.drawShadowedText(canvas, "تم حفظ حالة اللعب بالكامل لمدة 8 ثوانٍ", w * 0.5f, top + 148f, 18f, 0xFFCBD5E1.toInt())
+        } else if (coop.reconnectTimedOut) {
+            renderer.drawShadowedText(canvas, "⚠️ انتهت مهلة إعادة الاتصال (8 ثوانٍ)", w * 0.5f, top + 72f, 24f, 0xFFFF2A4B.toInt())
+            if (engine.isCoopHost) {
+                drawChamferedButton(canvas, cl + 28f, top + 114f, cw - 56f, 62f, "متابعة اللعب منفرداً (Continue Solo)", 0xFF10B981.toInt(), Color.WHITE, ACT_COOP_CONTINUE_SOLO, textSize = 19f, textColor = 0xFF050811.toInt())
+                drawChamferedButton(canvas, cl + 28f, top + 190f, cw - 56f, 54f, "خروج", 0xFF152238.toInt(), 0xFF64748B.toInt(), ACT_COOP_EXIT_TIMEOUT, textSize = 18f)
+            } else {
+                drawChamferedButton(canvas, cl + 28f, top + 146f, cw - 56f, 64f, "خروج آمن للقائمة", 0xFF152238.toInt(), 0xFF06B6D4.toInt(), ACT_COOP_EXIT_TIMEOUT, textSize = 20f)
+            }
+        }
     }
 }

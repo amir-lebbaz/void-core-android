@@ -375,6 +375,8 @@ data class DailyChallenge(
 
 class UpgradeSystem(context: Context) {
 
+    val appContext: Context = context.applicationContext
+
     companion object {
         private const val PREFS_NAME = "void_core_save_v1"
         private const val KEY_JSON = "save_json"
