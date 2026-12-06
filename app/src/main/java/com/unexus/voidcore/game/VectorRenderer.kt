@@ -26,6 +26,7 @@ import kotlin.random.Random
 class VectorRenderer(val models: SpriteModels = SpriteModels()) {
 
     val spriteCache = SpriteCache()
+    val entityRenderer = ProceduralEntityRenderer()
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val tempRect = RectF()
     private val polyPath = Path()
@@ -322,22 +323,33 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             canvas.drawCircle(vb.x, vb.y, vb.radius, strokePaint)
         }
 
-        // Enemies (Multi-Part Shaded SpriteModels, culled off-screen)
+        // Enemies & 15 Distinct Multi-Part Procedural Bosses (culled off-screen)
         for (e in engine.enemies) {
-            val pad = e.radius + 140f
+            val pad = e.radius + 160f
             if (e.x < cullL - pad || e.x > cullR + pad || e.y < cullT - pad || e.y > cullB + pad) continue
-            models.drawEnemy(canvas, e, timeSec)
+            if (e.isBoss) {
+                entityRenderer.drawBoss(canvas, e, timeSec)
+            } else {
+                models.drawEnemy(canvas, e, timeSec)
+            }
         }
 
-        // Hero, Co-op Teammate & Companion Drone (with Dash Squash/Stretch & Diegetic Cooldown Arc)
-        canvas.save()
-        canvas.translate(engine.playerX, engine.playerY)
-        canvas.rotate(Math.toDegrees(engine.playerAngle.toDouble()).toFloat())
-        canvas.scale(engine.squashX, engine.squashY)
-        canvas.rotate(-Math.toDegrees(engine.playerAngle.toDouble()).toFloat())
-        canvas.translate(-engine.playerX, -engine.playerY)
-        models.drawHero(canvas, engine, timeSec)
-        canvas.restore()
+        // Hero, Co-op Teammate & Companion Drone (6 Distinct Class Silhouettes + Dash Squash/Stretch)
+        val moveRatio = (hypot(engine.playerVx, engine.playerVy) / engine.moveSpeed.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        entityRenderer.drawHeroClass(
+            canvas,
+            engine.playerClass,
+            engine.playerX,
+            engine.playerY,
+            engine.playerAngle,
+            engine.squashX,
+            engine.squashY,
+            engine.cannonRecoil,
+            moveRatio,
+            engine.playerHitFlash > 0f,
+            timeSec,
+            engine.upgrades.performanceMode
+        )
 
         // Diegetic Circular Dash Cooldown Arc around player
         val dashFrac = if (engine.dashMaxCooldown > 0f) (1f - engine.dashCooldown / engine.dashMaxCooldown).coerceIn(0f, 1f) else 1f
@@ -350,7 +362,20 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             canvas.drawArc(tempRect, -90f, 360f * dashFrac, false, strokePaint)
         }
         if (engine.isCoopActive) {
-            models.drawTeammateHero(canvas, engine, timeSec)
+            if (engine.p2Downed) {
+                models.drawTeammateHero(canvas, engine, timeSec)
+            } else {
+                entityRenderer.drawHeroClass(
+                    canvas,
+                    engine.p2Class,
+                    engine.p2X,
+                    engine.p2Y,
+                    engine.p2Angle,
+                    1f, 1f, 0f, 0.5f, false, timeSec,
+                    engine.upgrades.performanceMode,
+                    alpha = 215
+                )
+            }
         }
         if (engine.droneLevel > 0) {
             models.drawCompanionDrone(canvas, engine, timeSec)

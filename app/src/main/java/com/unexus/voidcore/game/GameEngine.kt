@@ -198,6 +198,7 @@ class Enemy(
     var vy = 0f
     var angle = 0f
     var hitFlash = 0f
+    var hitShakeTimer = 0f
     var slowTimer = 0f
     var stunTimer = 0f
     var spawnAnim = 0f
@@ -2951,9 +2952,10 @@ class GameEngine(
             val e = enemies[i]
             if (e.isDead) continue
             if (e.hitFlash > 0f) e.hitFlash -= dt
+            if (e.hitShakeTimer > 0f) e.hitShakeTimer = max(0f, e.hitShakeTimer - dt)
             if (e.slowTimer > 0f) e.slowTimer -= dt
             if (e.spawnAnim > 0f) e.spawnAnim = max(0f, e.spawnAnim - dt)
-            if (e.cannonRecoil > 0f) e.cannonRecoil = max(0f, e.cannonRecoil - dt * 5f)
+            if (e.cannonRecoil > 0f) e.cannonRecoil = decayRecoil(e.cannonRecoil, dt, 5f)
             if (e.stunTimer > 0f) {
                 e.stunTimer -= dt
                 continue
@@ -3959,6 +3961,7 @@ class GameEngine(
         val finalDmg = amount * loreBonus * furyMult
         e.hp -= finalDmg
         e.hitFlash = 0.05f // 50ms crisp hit-flash
+        e.hitShakeTimer = 0.10f // 0.1s hit-shake vibration
         if (frostSlow) e.slowTimer = 2.0f
         weaponDamageMap[weaponTag] = (weaponDamageMap[weaponTag] ?: 0f) + finalDmg
 
@@ -4436,6 +4439,10 @@ class GameEngine(
             pickups.add(Pickup(playerX + cos(a) * 95f, playerY + sin(a) * 95f, isGold = true, value = 5))
         }
     }
+
+    fun enrageSpeedMultiplier(e: Enemy): Float = if (e.enraged) 2.0f else 1.0f
+
+    fun decayRecoil(recoil: Float, dt: Float, rate: Float = 6.5f): Float = max(0f, recoil - rate * dt)
 
     fun pushTicker(text: String, color: Int = 0xFF06B6D4.toInt(), duration: Float = 2.2f) {
         val slot = tickerQueue[tickerCursor]

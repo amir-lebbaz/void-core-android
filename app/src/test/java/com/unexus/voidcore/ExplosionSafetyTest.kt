@@ -14,6 +14,7 @@ import com.unexus.voidcore.game.HeroClass
 import com.unexus.voidcore.game.LocalCoopManager
 import com.unexus.voidcore.game.MysteryWeapon
 import com.unexus.voidcore.game.ProceduralAudio
+import com.unexus.voidcore.game.ProceduralEntityRenderer
 import com.unexus.voidcore.game.PropType
 import com.unexus.voidcore.game.ShipSkin
 import com.unexus.voidcore.game.SkillRegistry
@@ -488,6 +489,50 @@ class ExplosionSafetyTest {
             engine.update(0.05f)
         }
         assertTrue("Alert tickers must expire after 2.2s", engine.tickerQueue.none { it.active && it.text.startsWith("Alert ") })
+        audio.release()
+    }
+
+    @Test
+    fun verifyV76UniqueHeroAndBossSilhouettesRecoilAndEnrage() {
+        val context = RuntimeEnvironment.getApplication()
+        val upgrades = UpgradeSystem(context)
+        val audio = ProceduralAudio(context)
+        val engine = GameEngine(upgrades, audio)
+        val renderer = ProceduralEntityRenderer()
+
+        // 1. All 6 Hero Classes map to 6 distinct non-default silhouette IDs
+        val heroIds = HeroClass.entries.map { ProceduralEntityRenderer.silhouetteIdForClass(it) }.toSet()
+        assertEquals(6, HeroClass.entries.size)
+        assertEquals(6, heroIds.size)
+
+        // 2. All 15 Giant Bosses map to 15 distinct non-default silhouette IDs
+        val bossIds = BossArchetype.entries.map { ProceduralEntityRenderer.silhouetteIdForBoss(it) }.toSet()
+        assertEquals(15, BossArchetype.entries.size)
+        assertEquals(15, bossIds.size)
+
+        // 3. Recoil decay and 2.0x Enrage speed multiplier bounds
+        assertEquals(0.35f, engine.decayRecoil(1.0f, 0.1f, 6.5f), 0.001f)
+        assertEquals(0.0f, engine.decayRecoil(0.2f, 0.1f, 6.5f), 0.001f)
+
+        val boss = Enemy(777, EnemyType.MEGA_BOSS, 0f, 0f, 1000f, 1000f, 90f, 80f)
+        assertEquals(1.0f, engine.enrageSpeedMultiplier(boss), 0.001f)
+        boss.enraged = true
+        assertEquals(2.0f, engine.enrageSpeedMultiplier(boss), 0.001f)
+
+        // 4. Smoke render all 6 Hero Classes & all 15 Bosses on an off-screen Bitmap Canvas
+        val bmp = android.graphics.Bitmap.createBitmap(400, 400, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        for (hc in HeroClass.entries) {
+            renderer.drawHeroClass(canvas, hc, 200f, 200f, 0.5f, 1.2f, 0.85f, 0.5f, 0.8f, false, 1.25f, false)
+        }
+        for (arch in BossArchetype.entries) {
+            boss.bossArchetype = arch
+            boss.enraged = false
+            renderer.drawBoss(canvas, boss, 1.25f)
+            boss.enraged = true
+            renderer.drawBoss(canvas, boss, 2.50f)
+        }
+        bmp.recycle()
         audio.release()
     }
 }
