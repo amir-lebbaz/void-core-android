@@ -69,7 +69,7 @@ class BastionTest {
         engine.startPrepForWave(1)
         engine.launchWave()
         assertEquals(BastionPhase.SIEGE, engine.phase)
-        engine.update(0.30f) // spawns first Swarmer
+        for (i in 0 until 6) engine.update(0.05f) // 0.30s spawns first Swarmer
         val activeEnemy = engine.enemies.firstOrNull { it.active }
         assertTrue(activeEnemy != null)
         assertTrue(engine.focusTargetAt(activeEnemy!!.x, activeEnemy.y))
