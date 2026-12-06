@@ -400,17 +400,18 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             strokePaint.strokeWidth = 2.5f
             canvas.drawCircle(dec.x, dec.y, 24f * (dec.timer / 0.6f), strokePaint)
         }
-        if (engine.playerClass == HeroClass.MECH_ARTIFICER && engine.turrets.size >= 2) {
-            for (ti in 0 until engine.turrets.size - 1) {
-                val t1 = engine.turrets[ti]
-                val t2 = engine.turrets[ti + 1]
-                additiveLinePaint.color = 0xFF14B8A6.toInt()
-                additiveLinePaint.strokeWidth = 7f
-                canvas.drawLine(t1.x, t1.y, t2.x, t2.y, additiveLinePaint)
-                strokePaint.color = 0xFFF4FAFF.toInt()
-                strokePaint.strokeWidth = 2f
-                canvas.drawLine(t1.x, t1.y, t2.x, t2.y, strokePaint)
-            }
+        if (engine.playerClass == HeroClass.MECH_ARTIFICER) {
+            val t1x = engine.mechTurretX(0); val t1y = engine.mechTurretY(0)
+            val t2x = engine.mechTurretX(1); val t2y = engine.mechTurretY(1)
+            additiveLinePaint.color = 0xFF14B8A6.toInt()
+            additiveLinePaint.strokeWidth = 7f
+            canvas.drawLine(t1x, t1y, t2x, t2y, additiveLinePaint)
+            strokePaint.color = 0xFFF4FAFF.toInt()
+            strokePaint.strokeWidth = 2f
+            canvas.drawLine(t1x, t1y, t2x, t2y, strokePaint)
+            fillPaint.color = 0xFFFACC15.toInt()
+            canvas.drawCircle(t1x, t1y, 9f, fillPaint)
+            canvas.drawCircle(t2x, t2y, 9f, fillPaint)
         }
 
         // Hero, Co-op Teammate & Companion Drone (6 Distinct Class Silhouettes + Dash Squash/Stretch)

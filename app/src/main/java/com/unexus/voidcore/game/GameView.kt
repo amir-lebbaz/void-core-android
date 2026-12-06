@@ -396,6 +396,10 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 state = GameState.PLAYING
                 true
             }
+            GameState.THREAT_SPOTLIGHT -> {
+                if (spotlightGuardTimer <= 0f) state = GameState.PLAYING
+                true
+            }
             GameState.ARMORY, GameState.BESTIARY, GameState.ACHIEVEMENTS, GameState.GAME_OVER, GameState.VICTORY, GameState.COOP_LOBBY -> {
                 coop.stop()
                 audio.notifyMenuOrRestState(true)

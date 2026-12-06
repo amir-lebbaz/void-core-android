@@ -2977,7 +2977,7 @@ class GameEngine(
                 if (evo != null) {
                     evolvedWeapons.add(evo)
                     activeWeapons[evo.baseWeapon] = 5
-                    upgrades.recordEvolution(evo)
+                    upgrades.markEvolutionDiscovered(evo)
                     pushTicker("تطور فوري: ${evo.nameAr}!", 0xFFFACC15.toInt())
                 }
             }
@@ -4692,10 +4692,11 @@ class GameEngine(
         }
         // 3. Mech Artificer: Dash-through Overclock (+80% fire rate for 4.0s)
         if (playerClass == HeroClass.MECH_ARTIFICER && dashActiveTimer > 0f) {
-            for (i in turrets.indices) {
-                val t = turrets[i]
-                val dx = t.x - playerX; val dy = t.y - playerY
-                if (dx * dx + dy * dy <= 95f * 95f) {
+            for (ti in 0 until 2) {
+                val tx = mechTurretX(ti)
+                val ty = mechTurretY(ti)
+                val dx = tx - playerX; val dy = ty - playerY
+                if (dx * dx + dy * dy <= 145f * 145f) {
                     mechOverclockTimer = 4.0f
                     break
                 }
@@ -4744,6 +4745,9 @@ class GameEngine(
             }
         }
     }
+
+    fun mechTurretX(idx: Int): Float = playerX + cos(droneAngle + idx * PI.toFloat()) * 115f
+    fun mechTurretY(idx: Int): Float = playerY + sin(droneAngle + idx * PI.toFloat()) * 115f
 
     fun enrageSpeedMultiplier(e: Enemy): Float = if (e.enraged) 2.0f else 1.0f
 
