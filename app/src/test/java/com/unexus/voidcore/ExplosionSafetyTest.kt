@@ -333,7 +333,7 @@ class ExplosionSafetyTest {
         // 1. Exponential cost formula: baseCost * 2.35^(level - 1)
         assertEquals(150, ArmoryUpgrade.MOVE_SPEED.costForNext(0))
         assertEquals(353, ArmoryUpgrade.MOVE_SPEED.costForNext(1))
-        assertEquals(829, ArmoryUpgrade.MOVE_SPEED.costForNext(2))
+        assertEquals(828, ArmoryUpgrade.MOVE_SPEED.costForNext(2))
 
         // Boss 5 earnings (~1000 Shards) can only afford 1-2 early levels, never max out
         upgrades.addVoidShards(1000)
