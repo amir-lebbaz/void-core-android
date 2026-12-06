@@ -4451,7 +4451,7 @@ class GameEngine(
             audio.playParry()
             pushTicker("تفادي مثالي! ضربة الغريزة ⚡", 0xFF22D3EE.toInt())
             spawnParticles(playerX, playerY, 0xFF22D3EE.toInt(), 14, 260f)
-            val counterTarget = findNearestEnemyTo(playerX, playerY, null)
+            val counterTarget = findNearestEnemyTo(playerX, playerY, emptySet())
             if (counterTarget != null) {
                 addParticle(Particle(counterTarget.x, counterTarget.y, 0f, 0f, 120f, 0xFF22D3EE.toInt(), 0.25f, 0.25f, isRing = true))
                 damageEnemy(counterTarget, damage * 4.5f, true, 0f, 0f, "غريزة التفادي")
@@ -5015,7 +5015,7 @@ class GameEngine(
         if (pvpAutoFireTimer <= 0f) {
             pvpAutoFireTimer = 0.26f
             val a = atan2(pvpBoss.bossY - playerY, pvpBoss.bossX - playerX)
-            projectiles.add(Projectile(playerX, playerY, cos(a) * 760f, sin(a) * 760f, 42f, 9f, 1, 0, false, false, playerSkin.primaryColor))
+            projectiles.add(Projectile(playerX, playerY, cos(a) * 760f, sin(a) * 760f, 42f, 9f, 1, 0, isCrit = false, isHoming = false, color = playerSkin.primaryColor))
             audio.playShoot()
         }
 

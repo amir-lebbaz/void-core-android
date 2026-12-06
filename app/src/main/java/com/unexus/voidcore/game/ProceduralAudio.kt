@@ -528,7 +528,7 @@ class ProceduralAudio(context: Context) {
         hapticCrit()
     }
     fun playNemesisInvasion() {
-        safePlay(sfxBossSiren, 0.90f, 4, 0.82f)
+        playBossSiren()
         hapticBoss()
     }
 
