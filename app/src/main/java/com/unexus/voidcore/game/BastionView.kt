@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.Build
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
@@ -44,7 +45,13 @@ class BastionView(
         private const val ACT_CYCLE_GARRISON = 12
         private const val ACT_NEXT_WAVE = 13
         private const val ACT_RETRY_WAVE = 14
+        private const val ACT_CYCLE_PRIORITY = 15
+        private const val ACT_SELL_TURRET = 16
     }
+
+    private var safeTop = 36f
+    private fun dp(v: Float): Float = v * resources.displayMetrics.density
+    private fun sp(v: Float): Float = v * resources.displayMetrics.scaledDensity
 
     val engine = BastionEngine(context, upgrades, audio)
     private val renderer = BastionRenderer()
@@ -76,13 +83,24 @@ class BastionView(
         renderer.release()
     }
 
+    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
+        val minInset = dp(16f)
+        safeTop = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            insets.getInsets(android.view.WindowInsets.Type.systemBars()).top.toFloat().coerceAtLeast(minInset)
+        } else {
+            @Suppress("DEPRECATION")
+            insets.systemWindowInsetTop.toFloat().coerceAtLeast(minInset)
+        }
+        return super.onApplyWindowInsets(insets)
+    }
+
     override fun doFrame(frameTimeNanos: Long) {
         if (!running) return
         val dt = ((frameTimeNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
         lastNanos = frameTimeNanos
         timeSec += dt
-        engine.worldWidth = width.toFloat().coerceAtLeast(1080f)
-        engine.worldHeight = height.toFloat().coerceAtLeast(1920f)
+        engine.worldWidth = BastionRenderer.VIRTUAL_W
+        engine.worldHeight = BastionRenderer.VIRTUAL_H
         engine.update(dt)
         invalidate()
         Choreographer.getInstance().postFrameCallback(this)
@@ -107,35 +125,39 @@ class BastionView(
     }
 
     private fun drawTopHud(canvas: Canvas, w: Float) {
+        val hudBottom = safeTop + dp(52f)
         uiFill.color = 0xDD0B0F1A.toInt()
-        canvas.drawRect(0f, 0f, w, 122f, uiFill)
+        canvas.drawRect(0f, 0f, w, hudBottom, uiFill)
 
-        drawBtn(canvas, 20f, 34f, 118f, 52f, "القائمة", 0xFF152238.toInt(), 0xFF06B6D4.toInt(), ACT_BACK_MENU, 0, 19f)
+        val btnY = safeTop + dp(4f)
+        val btnH = dp(26f)
+        drawBtn(canvas, 20f, btnY, dp(64f), btnH, "القائمة", 0xFF152238.toInt(), 0xFF06B6D4.toInt(), ACT_BACK_MENU, 0, sp(11f))
         val waveDef = BastionWaves.forWave(engine.currentWave)
-        renderer.drawText(canvas, waveDef.titleAr, w * 0.5f, 64f, 22f, if (waveDef.isBossWave) 0xFFFF2A4B.toInt() else 0xFFFACC15.toInt())
+        renderer.drawText(canvas, waveDef.titleAr, w * 0.5f, safeTop + dp(20f), sp(13f), if (waveDef.isBossWave) 0xFFFF2A4B.toInt() else 0xFFFACC15.toInt())
         renderer.drawText(
             canvas,
             "الحصن: ${engine.bastionHp.toInt()}/${engine.bastionMaxHp.toInt()}  •  الحاجز: ${engine.barricadeHp.toInt()}  •  🔮 ${upgrades.voidShards}",
-            w * 0.5f, 100f, 17f, Color.WHITE
+            w * 0.5f, safeTop + dp(41f), sp(10.5f), Color.WHITE
         )
         drawBtn(
-            canvas, w - 128f, 34f, 108f, 52f, "${engine.battleSpeed}x سرعة",
+            canvas, w - 20f - dp(62f), btnY, dp(62f), btnH, "${engine.battleSpeed}x سرعة",
             if (engine.battleSpeed == 2) 0xFFFACC15.toInt() else 0xFF152238.toInt(),
-            0xFFFACC15.toInt(), ACT_TOGGLE_SPEED, 0, 18f,
+            0xFFFACC15.toInt(), ACT_TOGGLE_SPEED, 0, sp(10.5f),
             if (engine.battleSpeed == 2) 0xFF050811.toInt() else Color.WHITE
         )
     }
 
     private fun drawPrepPanel(canvas: Canvas, w: Float, h: Float) {
         val waveDef = BastionWaves.forWave(engine.currentWave)
+        val intelTop = safeTop + dp(58f)
         // Wave Intel Banner
-        renderer.buildChamferedRect(panelPath, 24f, 136f, w - 24f, 214f, 14f)
+        renderer.buildChamferedRect(panelPath, 24f, intelTop, w - 24f, intelTop + dp(34f), 14f)
         uiFill.color = 0xE60F172A.toInt(); canvas.drawPath(panelPath, uiFill)
         uiStroke.color = 0xFF38BDF8.toInt(); uiStroke.strokeWidth = 2f; canvas.drawPath(panelPath, uiStroke)
-        renderer.drawText(canvas, "استخبارات الموجة: ${waveDef.intelAr}", w * 0.5f, 184f, 18f, 0xFFBAE6FD.toInt())
+        renderer.drawText(canvas, "استخبارات الموجة: ${waveDef.intelAr}", w * 0.5f, intelTop + dp(22f), sp(10.5f), 0xFFBAE6FD.toInt())
 
         // Bottom Tactical Customization Deck
-        val top = h - 410f
+        val top = h - 456f
         renderer.buildChamferedRect(panelPath, 18f, top, w - 18f, h - 18f, 18f)
         uiFill.color = 0xEE0B1222.toInt(); canvas.drawPath(panelPath, uiFill)
         uiStroke.color = 0xFF06B6D4.toInt(); uiStroke.strokeWidth = 2.5f; canvas.drawPath(panelPath, uiStroke)
@@ -145,23 +167,42 @@ class BastionView(
         for (i in 0 until 6) {
             val sx = 28f + i * (slotW + 5.5f)
             val slot = engine.turretSlots[i]
-            val lbl = if (!slot.unlocked) "🔒#${i + 1}" else "${slot.type?.nameAr?.take(4) ?: "فارغ"} م${slot.level}"
+            val ocTag = if (slot.level >= 3) "⚡" else ""
+            val lbl = if (!slot.unlocked) "🔒#${i + 1}" else "${slot.type?.nameAr?.take(4) ?: "فارغ"} م${slot.level}$ocTag"
             val border = if (selectedSlotIdx == i) 0xFFFACC15.toInt() else 0xFF38BDF8.toInt()
-            drawBtn(canvas, sx, top + 16f, slotW, 50f, lbl, if (selectedSlotIdx == i) 0xFF1E293B.toInt() else 0xFF0F172A.toInt(), border, ACT_SELECT_SLOT, i, 13f)
+            drawBtn(canvas, sx, top + 14f, slotW, 48f, lbl, if (selectedSlotIdx == i) 0xFF1E293B.toInt() else 0xFF0F172A.toInt(), border, ACT_SELECT_SLOT, i, 12.5f)
+        }
+
+        // Row 1b: Priority & Sell Controls for Selected Turret
+        val selSlot = engine.turretSlots[selectedSlotIdx]
+        if (selSlot.unlocked && selSlot.type != null) {
+            val halfW = (w - 68f) * 0.5f
+            drawBtn(
+                canvas, 28f, top + 70f, halfW, 40f,
+                "🎯 الأولوية: ${selSlot.priority.labelAr}",
+                0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_CYCLE_PRIORITY, selectedSlotIdx, 14f
+            )
+            drawBtn(
+                canvas, 40f + halfW, top + 70f, halfW, 40f,
+                "♻️ بيع البرج (استرداد 80%)",
+                0xFF2A1215.toInt(), 0xFFFF7A00.toInt(), ACT_SELL_TURRET, selectedSlotIdx, 14f
+            )
+        } else {
+            val statusTxt = if (!selSlot.unlocked) "منصة مقفلة — اختر برجاً لفتحها وتركيبه فوراً" else "منصة فارغة — اختر برجاً للتركيب"
+            renderer.drawText(canvas, statusTxt, w * 0.5f, top + 96f, 15f, 0xFF94A3B8.toInt())
         }
 
         // Row 2: 4 Turret Types (Install / Upgrade on selected slot)
         val tTypes = BastionTurretType.entries
         val tW = (w - 80f) / 4f
-        val selSlot = engine.turretSlots[selectedSlotIdx]
         for (i in tTypes.indices) {
             val tt = tTypes[i]
             val tx = 28f + i * (tW + 8f)
             val cost = if (!selSlot.unlocked) BastionPricing.costForLevel(120, selectedSlotIdx - 1)
             else if (selSlot.type == tt) BastionPricing.costForLevel(tt.baseCost, selSlot.level)
             else tt.baseCost
-            val lbl = if (!selSlot.unlocked) "فتح 🔮$cost" else if (selSlot.type == tt) "ترقية ${tt.nameAr} 🔮$cost" else "${tt.nameAr} 🔮$cost"
-            drawBtn(canvas, tx, top + 80f, tW, 64f, lbl, 0xFF152238.toInt(), tt.color, ACT_INSTALL_TURRET, i, 13f)
+            val lbl = if (!selSlot.unlocked) "فتح ${tt.nameAr.take(5)} 🔮$cost" else if (selSlot.type == tt) "ترقية ${tt.nameAr} 🔮$cost" else "${tt.nameAr} 🔮$cost"
+            drawBtn(canvas, tx, top + 120f, tW, 62f, lbl, 0xFF152238.toInt(), tt.color, ACT_INSTALL_TURRET, i, 12.5f)
         }
 
         // Row 3: Fortifications + Garrison Hero
@@ -170,14 +211,14 @@ class BastionView(
         val barCost = BastionPricing.costForLevel(110, engine.barricadeLevel - 1)
         val staCost = BastionPricing.costForLevel(140, engine.stasisLevel)
         val minCost = BastionPricing.costForLevel(130, engine.minefieldLevel)
-        drawBtn(canvas, 28f, top + 158f, fW, 64f, "هيكل م${engine.hullLevel}\n🔮$hullCost", 0xFF152238.toInt(), 0xFF06B6D4.toInt(), ACT_UPGRADE_HULL, 0, 13f)
-        drawBtn(canvas, 28f + (fW + 9f), top + 158f, fW, 64f, "حاجز م${engine.barricadeLevel}\n🔮$barCost", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_UPGRADE_BARRICADE, 0, 13f)
-        drawBtn(canvas, 28f + (fW + 9f) * 2f, top + 158f, fW, 64f, "ركود م${engine.stasisLevel}\n🔮$staCost", 0xFF152238.toInt(), 0xFF22D3EE.toInt(), ACT_UPGRADE_STASIS, 0, 13f)
-        drawBtn(canvas, 28f + (fW + 9f) * 3f, top + 158f, fW, 64f, "ألغام م${engine.minefieldLevel}\n🔮$minCost", 0xFF152238.toInt(), 0xFF14B8A6.toInt(), ACT_UPGRADE_MINES, 0, 13f)
-        drawBtn(canvas, 28f + (fW + 9f) * 4f, top + 158f, fW, 64f, "البطل:\n${engine.garrisonClass.nameAr}", 0xFF152238.toInt(), engine.garrisonClass.accentColor, ACT_CYCLE_GARRISON, 0, 13f)
+        drawBtn(canvas, 28f, top + 194f, fW, 62f, "هيكل م${engine.hullLevel}\n🔮$hullCost", 0xFF152238.toInt(), 0xFF06B6D4.toInt(), ACT_UPGRADE_HULL, 0, 12.5f)
+        drawBtn(canvas, 28f + (fW + 9f), top + 194f, fW, 62f, "حاجز م${engine.barricadeLevel}\n🔮$barCost", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_UPGRADE_BARRICADE, 0, 12.5f)
+        drawBtn(canvas, 28f + (fW + 9f) * 2f, top + 194f, fW, 62f, "ركود م${engine.stasisLevel}\n🔮$staCost", 0xFF152238.toInt(), 0xFF22D3EE.toInt(), ACT_UPGRADE_STASIS, 0, 12.5f)
+        drawBtn(canvas, 28f + (fW + 9f) * 3f, top + 194f, fW, 62f, "ألغام م${engine.minefieldLevel}\n🔮$minCost", 0xFF152238.toInt(), 0xFF14B8A6.toInt(), ACT_UPGRADE_MINES, 0, 12.5f)
+        drawBtn(canvas, 28f + (fW + 9f) * 4f, top + 194f, fW, 62f, "البطل:\n${engine.garrisonClass.nameAr}", 0xFF152238.toInt(), engine.garrisonClass.accentColor, ACT_CYCLE_GARRISON, 0, 12.5f)
 
         // Row 4: LAUNCH WAVE
-        drawBtn(canvas, 36f, top + 242f, w - 72f, 84f, "🚀 إطلاق الموجة ${engine.currentWave} (LAUNCH WAVE)", 0xFF10B981.toInt(), Color.WHITE, ACT_LAUNCH_WAVE, 0, 25f, 0xFF050811.toInt())
+        drawBtn(canvas, 36f, top + 272f, w - 72f, 82f, "🚀 إطلاق الموجة ${engine.currentWave} (LAUNCH WAVE)", 0xFF10B981.toInt(), Color.WHITE, ACT_LAUNCH_WAVE, 0, 24f, 0xFF050811.toInt())
     }
 
     private fun drawSiegeControls(canvas: Canvas, w: Float, h: Float) {
@@ -250,12 +291,13 @@ class BastionView(
                 return true
             }
         }
-        if (engine.phase == BastionPhase.SIEGE && width > 0) {
-            val worldX = x * (1080f / width.toFloat())
+        if (engine.phase == BastionPhase.SIEGE && width > 0 && height > 0) {
+            val worldX = BastionRenderer.screenToVirtualX(x, width.toFloat(), height.toFloat())
+            val worldY = BastionRenderer.screenToVirtualY(y, width.toFloat(), height.toFloat())
             if (engine.orbitalTargetingActive) {
-                engine.triggerOrbitalBeam(worldX, y)
+                engine.triggerOrbitalBeam(worldX, worldY)
             } else {
-                engine.focusTargetAt(worldX, y)
+                engine.focusTargetAt(worldX, worldY)
             }
         }
         return true
@@ -277,6 +319,8 @@ class BastionView(
             ACT_CYCLE_GARRISON -> engine.cycleGarrisonHero()
             ACT_NEXT_WAVE -> engine.startPrepForWave(min(20, engine.currentWave + 1))
             ACT_RETRY_WAVE -> engine.startPrepForWave(engine.currentWave)
+            ACT_CYCLE_PRIORITY -> engine.cycleTurretPriority(arg)
+            ACT_SELL_TURRET -> engine.sellTurret(arg)
         }
     }
 }

@@ -568,7 +568,19 @@ class UpgradeSystem(context: Context) {
     }
 
     fun isLoreUnlocked(key: String): Boolean = unlockedLore.contains(key)
-    fun loreUnlockCost(isBoss: Boolean): Int = if (isBoss) 120 else 60
+    fun loreUnlockCost(isBoss: Boolean): Int = if (isBoss) 400 else 150
+    fun codexLoreTotalCount(): Int = 35
+    fun codexLoreUnlockedCount(): Int {
+        var c = 0
+        for (t in EnemyType.entries) {
+            if (t.era in 1..5 && unlockedLore.contains(t.name)) c++
+        }
+        for (b in BossArchetype.entries) {
+            if (unlockedLore.contains("BOSS_${b.name}")) c++
+        }
+        return c
+    }
+
     fun unlockLore(key: String, isBoss: Boolean): Boolean {
         if (unlockedLore.contains(key)) return true
         val cost = loreUnlockCost(isBoss)
@@ -578,10 +590,49 @@ class UpgradeSystem(context: Context) {
         return true
     }
 
-    fun getLoreDamageMultiplier(enemyType: EnemyType, bossArchetype: BossArchetype?): Float {
-        val bossBonus = if (bossArchetype != null && unlockedLore.contains("BOSS_${bossArchetype.name}")) 0.05f else 0f
-        val typeBonus = if (unlockedLore.contains(enemyType.name)) 0.05f else 0f
-        return 1f + maxOf(bossBonus, typeBonus)
+    // Pure Extra — Optional story lore grants NO combat stats (Zero Pay-to-Win)
+    fun getLoreDamageMultiplier(enemyType: EnemyType, bossArchetype: BossArchetype?): Float = 1.0f
+
+    fun codexEnemyLore(type: EnemyType): String = when (type) {
+        EnemyType.SWARMER -> "وحدات صيد خفيفة صُممت في مصانع الفراغ الأولى للانقضاض بأسراب منسّقة. تفتقر إلى الدروع الثقيلة لكنها تعوّض ذلك بالسرعة والمناورة الجماعية."
+        EnemyType.SPITTER -> "طائرات كيميائية معدّلة تحمل خزانات بلازما حمضية في مؤخرتها. تفضّل البقاء في الصف الخلفي وإمطار الأهداف بمقذوفات مذيبة."
+        EnemyType.BRUTE -> "مدرّعات اقتحام ثقيلة مغلّفة بسبائك التيتانيوم الداكن. تتقدّم ببطء ثابت لامتصاص النيران وحماية الأسراب الأضعف خلفها."
+        EnemyType.VOLATILE_RUNNER -> "نواة طاقة غير مستقرة مزروعة داخل هيكل مسنّن سريع الحركة. عند الاقتراب من هدفها تفجّر نفسها لإحداث ثغرة فورية."
+        EnemyType.LASER_SNIPER -> "وحدات استطلاع بعيدة المدى مزوّدة بسبطانة قناص فائقة الطول. تثبّت شعاع الليزر لثوانٍ قصيرة قبل إطلاق طلقة خارقة للدرع."
+        EnemyType.SHIELD_LANCER -> "حراس الكتائب الأمامية يحملون مولد درع قوسي عالي الكثافة. الدرع يصدّ الطلقات المباشرة لكنه يترك الأجنحة والظهر مكشوفين."
+        EnemyType.MINE_LAYER -> "ناقلات هندسية تزرع ألغاماً متوهجة على طول خطوط التقدّم. صُممت لتقييد حركة السفن السريعة وإغلاق ممرات الهروب."
+        EnemyType.FIELD_MEDIC -> "وحدات دعم تقني تبث نبضات ترميم نانوية خضراء في محيطها. القضاء عليها مبكراً يمنع الأعداء المدرّعين من التعافي المستمر."
+        EnemyType.MITOSIS_SPLITTER -> "خلايا سيبرانية متضاعفة تتكوّن من نواتين ملتحمتين. عند تحطيم الغلاف الخارجي تنفصل النواتان إلى وحدتين أصغر."
+        EnemyType.STRIKER_DRONE -> "مقاتلات رباعية المراوح تتحرك في مدارات سريعة حول الهدف. تعتمد على المناورة المستمرة لإرباك أنظمة التصويب الآلي."
+        EnemyType.ARC_PYLON -> "أبراج صعق متنقلة تتوقف في الميدان لشحن مجال كهربائي عالي الجهد. تطلق موجات صعق متكررة لإبطاء كل من يقترب منها."
+        EnemyType.MICRO_MISSILE_MECH -> "آليات ثقيلة تحمل منصات صواريخ مزدوجة على كتفيها. تطلق رشقات موجهة تلاحق الهدف وتجبره على تغيير مساره."
+        EnemyType.BLINK_STALKER -> "صيادو الطيف المجهزون بمحركات قفز آني قصير المدى. يتركون أصداءً شبحية خلفهم قبل الظهور المفاجئ قرب الهدف."
+        EnemyType.CLOAK_PHANTOM -> "سفن تسلل مغطاة بعباءة تمويه بصري تكاد تختفي أثناء الالتفاف. تكشف موقعها فقط للحظة وجيزة قبيل شن الهجوم."
+        EnemyType.GRAVITY_ANCHOR -> "أجهزة تثبيت مدارية تولّد حقول سحب جاذبية مركّزة. تسحب السفن القريبة نحو مركزها لتسهيل حصارها."
+        EnemyType.RING_CASTER -> "حلقات طاقة هندسية مجوفة تدور حول نواة فراغية صامتة. تبث موجات دائرية متتابعة تتطلب تموضعاً دقيقاً للمراوغة."
+        EnemyType.ABYSSAL_VANGUARD -> "طليعة جيش الهاوية المدرّعة بقرون صدم أمامية حادة. تندفع بسرعة خاطفة بعد تحذير أحمر لتمزيق الخطوط الدفاعية."
+        EnemyType.VOID_RAILGUNNER -> "منصات قنص مزدوجة السبطانة من أعماق الهاوية. تطلق شعاعين متوازيين بقدرة اختراق عالية وسرعة فائقة."
+        EnemyType.RIFT_SUMMONER -> "حراس الصدوع الكونية القادرون على فتح بوابات صغيرة في الفضاء. ينتقلون لمسافات آمنة بينما يمطرون الساحة بشظايا شعاعية."
+        EnemyType.OBLIVION_REAVER -> "نخبة القتلة في الهاوية بأجنحة منجلية مزدوجة. تجمع بين سرعة الوميض والرشق الكثيف في آنٍ واحد."
+        else -> "وحدة قتالية مسجلة في أرشيف الفراغ."
+    }
+
+    fun codexBossLore(arch: BossArchetype): String = when (arch) {
+        BossArchetype.JUGGERNAUT -> "آلة حصار مدرّعة بقرني صدم عملاقين صُممت لاختراق الأسوار الفضائية. تزداد شراسةً عند تضرر هيكلها وتطلق وابلاً متواصلاً من القذائف."
+        BossArchetype.VOID_WEAVER -> "عنكبوت ميكانيكي بثماني أرجل مفصلية ينسج شباكاً من المقذوفات الحلزونية. يطارد الفريسة بلا توقف ويلتقطها بفكّيه الأماميين."
+        BossArchetype.OVERLORD -> "مدرعة قيادة إمبراطورية على شكل حرف T مزوّدة بأربع منصات مدفعية. في المرحلة الثانية يفتح عنبرها المركزي لإطلاق أقصى طاقة تدميرية."
+        BossArchetype.PHANTOM -> "هلال طيفي مكسّر تطفو صفائحه الخمس بتناغم مخيف دون روابط مادية. يناور بأجنحته المنجلية ويظهر خلف الأهداف في لحظات."
+        BossArchetype.SOLAR_TITAN -> "نجم شمس صناعي ثماني الأذرع يفتح أشرعته الحرارية لامتصاص الطاقة. يركّز حرارته في مدفع ليزر عملاق كاسح يمسح الساحة."
+        BossArchetype.CRYO_LEVIATHAN -> "تنين جليدي مفصلي من ست حلقات مترابطة ينساب بحركة تموجية سريعة. يجمّد محيطه بعواصف الصقيع ليبطئ كل حركة."
+        BossArchetype.GRAVITY_SINGULARITY -> "ثقب أسود مصغّر تحيط به حلقة تراكم مائلة وأربع صفائح كويكبية. يسحب كل شيء نحو مركزه المظلم ثم ينفجر بموجة عاتية."
+        BossArchetype.NECRO_SOVEREIGN -> "قلعة جمجمة قوطية تحميها جدران أضلاع طافية وعصي عظمية دوارة. يستدعي أتباع العدم ويمطر الساحة بقذائف متلاحقة."
+        BossArchetype.STORM_VALKYRIE -> "مقاتلة مجنّحة على شكل X تشتعل بين أطرافها شرارات البرق العنيف. تنقض برأسها المدبب كالرمح وتطلق شبكات صعق كهربائية."
+        BossArchetype.MAGMA_COLOSSUS -> "عملاق صخري بركاني تتوهج الشقوق المنصهرة عبر صدره غير المتماثل. يلوّح بقبضتيه الصخريتين قبل سحق الأرض بعاصفة حمم."
+        BossArchetype.CHRONO_WARDEN -> "ساعة جيب ميكانيكية عملاقة باثني عشر سناً وبندول مقصلة متأرجح. تتلاعب عقارب سيوفها بتدفق الزمن لإرباك إيقاع القتال."
+        BossArchetype.PLAGUE_HYDRA -> "وحش بيوميكانيكي بثلاثة أعناق أفعوانية مستقلة وفكوك سامة. كل رأس يهاجم بزاوية مختلفة ليغلق مسارات الهروب."
+        BossArchetype.IRON_BEHEMOTH -> "دبابة حصار مستطيلة ثقيلة بجنازير متحركة ومحراث أمامي هائل. برجها العلوي المزدوج يمطر الساحة بقذائف هاون متتالية."
+        BossArchetype.ASTRAL_SERAPH -> "صليب نجمي بستة أجنحة هندسية وهالة مقدسة دوارة. تطلق أطراف أجنحته الستة أشعة نجمية متقاطعة بدقة قاتلة."
+        BossArchetype.ABYSSAL_GOD -> "الكائن الأسمى في الهاوية: عين عملاقة تحرسها أربع مسلّات وثلاث حلقات متوجة. تمزّق الواقع بمجساتها وتختبر أقصى حدود الصمود."
     }
 
     fun recordBossDefeated(bossNumber: Int) {
@@ -1216,7 +1267,7 @@ class UpgradeSystem(context: Context) {
 
         val loreArr = JSONArray()
         for (l in unlockedLore) loreArr.put(l)
-        root.put("unlockedLore", loreArr)
+        root.put("codex_unlocked_lore", loreArr)
 
         val bestiaryObj = JSONObject()
         for ((k, v) in bestiaryKills) bestiaryObj.put(k, v)
@@ -1342,7 +1393,7 @@ class UpgradeSystem(context: Context) {
                 for (i in 0 until evoArr.length()) discoveredEvolutions.add(evoArr.optString(i))
             }
 
-            val loreArr = root.optJSONArray("unlockedLore")
+            val loreArr = root.optJSONArray("codex_unlocked_lore") ?: root.optJSONArray("unlockedLore")
             if (loreArr != null) {
                 for (i in 0 until loreArr.length()) unlockedLore.add(loreArr.optString(i))
             }

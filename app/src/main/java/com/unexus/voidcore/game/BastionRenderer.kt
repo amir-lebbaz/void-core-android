@@ -19,6 +19,29 @@ import kotlin.math.sin
  */
 class BastionRenderer {
 
+    companion object {
+        const val VIRTUAL_W = 1080f
+        const val VIRTUAL_H = 1920f
+
+        fun computeScale(w: Float, h: Float): Float {
+            if (w <= 0f || h <= 0f) return 1f
+            return kotlin.math.min(w / VIRTUAL_W, h / VIRTUAL_H).coerceAtLeast(0.25f)
+        }
+
+        fun computeOffsetX(w: Float, scale: Float): Float = (w - VIRTUAL_W * scale) * 0.5f
+        fun computeOffsetY(h: Float, scale: Float): Float = (h - VIRTUAL_H * scale) * 0.5f
+
+        fun screenToVirtualX(sx: Float, w: Float, h: Float): Float {
+            val s = computeScale(w, h)
+            return (sx - computeOffsetX(w, s)) / s
+        }
+
+        fun screenToVirtualY(sy: Float, w: Float, h: Float): Float {
+            val s = computeScale(w, h)
+            return (sy - computeOffsetY(h, s)) / s
+        }
+    }
+
     val spriteCache = SpriteCache()
     val entityRenderer = ProceduralEntityRenderer()
 
@@ -59,29 +82,55 @@ class BastionRenderer {
 
     fun render(canvas: Canvas, engine: BastionEngine, w: Float, h: Float, timeSec: Float) {
         spriteCache.ensureBaked()
-        val scaleX = w / 1080f
+        val scale = computeScale(w, h)
+        val offX = computeOffsetX(w, scale)
+        val offY = computeOffsetY(h, scale)
+        val vh = VIRTUAL_H
+        val vw = VIRTUAL_W
 
-        // 1. Dark Charcoal-Navy (#0B0F1A) Siege Horizon
+        // 1. Dark Charcoal-Navy (#0B0F1A) Siege Horizon (full screen)
         canvas.drawColor(0xFF0B0F1A.toInt())
+
+        canvas.save()
+        canvas.translate(offX, offY)
+        canvas.scale(scale, scale)
+
+        // 1b. 2-Layer Parallax Industrial Horizon (Distant + Midground Silhouettes)
+        val horizonY = vh * 0.27f
+        fillPaint.color = 0xFF0E1628.toInt()
+        for (i in 0 until 6) {
+            val tx = 180f + i * 165f
+            val th = 95f + (i % 3) * 42f
+            canvas.drawRect(tx, horizonY - th, tx + 64f, horizonY, fillPaint)
+            fillPaint.color = 0x4406B6D4
+            canvas.drawCircle(tx + 32f, horizonY - th + 12f, 4f, fillPaint)
+            fillPaint.color = 0xFF0E1628.toInt()
+        }
+        fillPaint.color = 0xFF131E34.toInt()
+        for (i in 0 until 5) {
+            val mx = 220f + i * 195f
+            val mh = 55f + (i % 2) * 28f
+            canvas.drawRect(mx, horizonY - mh, mx + 92f, horizonY, fillPaint)
+        }
 
         // Subtle horizontal siege lanes & horizon grid
         strokePaint.color = 0x2238BDF8
         strokePaint.strokeWidth = 1.5f
         for (l in 0 until 3) {
-            val ly = engine.laneY(l, h)
-            canvas.drawLine(BastionEngine.BASTION_X * scaleX, ly, w, ly, strokePaint)
+            val ly = engine.laneY(l, vh)
+            canvas.drawLine(BastionEngine.BASTION_X, ly, vw, ly, strokePaint)
             strokePaint.color = 0x1106B6D4
-            canvas.drawLine(BastionEngine.BASTION_X * scaleX, ly - 48f, w, ly - 48f, strokePaint)
-            canvas.drawLine(BastionEngine.BASTION_X * scaleX, ly + 48f, w, ly + 48f, strokePaint)
+            canvas.drawLine(BastionEngine.BASTION_X, ly - 48f, vw, ly - 48f, strokePaint)
+            canvas.drawLine(BastionEngine.BASTION_X, ly + 48f, vw, ly + 48f, strokePaint)
             strokePaint.color = 0x2238BDF8
         }
 
         // 2. Frontline Stasis Strip (electrified ground zone)
         if (engine.stasisLevel > 0) {
-            val sx1 = BastionEngine.STASIS_X1 * scaleX
-            val sx2 = BastionEngine.STASIS_X2 * scaleX
-            val syTop = h * 0.28f
-            val syBot = h * 0.78f
+            val sx1 = BastionEngine.STASIS_X1
+            val sx2 = BastionEngine.STASIS_X2
+            val syTop = vh * 0.28f
+            val syBot = vh * 0.78f
             fillPaint.color = 0x2206B6D4
             canvas.drawRect(sx1, syTop, sx2, syBot, fillPaint)
             strokePaint.color = 0x8822D3EE.toInt()
@@ -92,8 +141,8 @@ class BastionRenderer {
         // 3. Auto-Minefield
         for (m in engine.mines) {
             if (!m.armed) continue
-            val mx = m.x * scaleX
-            val my = engine.laneY(m.lane, h)
+            val mx = m.x
+            val my = engine.laneY(m.lane, vh)
             fillPaint.color = 0xFF14B8A6.toInt()
             canvas.drawCircle(mx, my, 10f, fillPaint)
             strokePaint.color = 0xFFF4FAFF.toInt()
@@ -102,9 +151,9 @@ class BastionRenderer {
         }
 
         // 4. Energy Barricade Shield Wall
-        val barX = BastionEngine.BARRICADE_X * scaleX
-        val barTop = h * 0.27f
-        val barBot = h * 0.79f
+        val barX = BastionEngine.BARRICADE_X
+        val barTop = vh * 0.27f
+        val barBot = vh * 0.79f
         if (engine.barricadeHp > 0f) {
             val barFrac = (engine.barricadeHp / engine.barricadeMaxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
             glowPaint.color = 0xFF06B6D4.toInt()
@@ -121,51 +170,108 @@ class BastionRenderer {
             canvas.drawLine(barX, barTop, barX, barBot, strokePaint)
         }
 
-        // 5. Multi-Deck Armored Bastion Tower (Left Zone)
-        val bx = BastionEngine.BASTION_X * scaleX
-        val bLeft = 24f * scaleX
-        val bTop = h * 0.22f
-        val bBot = h * 0.80f
-        buildChamferedRect(panelPath, bLeft, bTop, bx + 28f * scaleX, bBot, 16f)
+        // 5. Multi-Deck Armored Bastion Tower (Left Zone) + Progressive Damage States
+        val bx = BastionEngine.BASTION_X
+        val bLeft = 24f
+        val bTop = vh * 0.22f
+        val bBot = vh * 0.80f
+        val hullFrac = (engine.bastionHp / engine.bastionMaxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        buildChamferedRect(panelPath, bLeft, bTop, bx + 28f, bBot, 16f)
         fillPaint.color = 0xFF10192D.toInt()
         canvas.drawPath(panelPath, fillPaint)
-        strokePaint.color = 0xFF06B6D4.toInt()
+        strokePaint.color = when {
+            hullFrac < 0.30f -> 0xFFFF2A4B.toInt()
+            hullFrac < 0.60f -> 0xFFF59E0B.toInt()
+            else -> 0xFF06B6D4.toInt()
+        }
         strokePaint.strokeWidth = 3.2f
         canvas.drawPath(panelPath, strokePaint)
 
+        if (hullFrac < 0.60f) {
+            val flicker = 0.55f + 0.45f * sin(timeSec * 14f)
+            strokePaint.color = Color.argb((flicker * 200).toInt(), 245, 158, 11)
+            strokePaint.strokeWidth = 2.6f
+            canvas.drawLine(bLeft + 18f, bTop + 140f, bx + 12f, bTop + 210f, strokePaint)
+            canvas.drawLine(bx - 10f, bTop + 340f, bLeft + 26f, bTop + 420f, strokePaint)
+        }
+        if (hullFrac < 0.30f) {
+            val alarm = 0.5f + 0.5f * sin(timeSec * 22f)
+            strokePaint.color = Color.argb((alarm * 235).toInt(), 255, 42, 75)
+            strokePaint.strokeWidth = 3.5f
+            canvas.drawLine(bLeft + 14f, bBot - 180f, bx + 16f, bBot - 95f, strokePaint)
+            canvas.drawCircle(bx - 12f, (bTop + bBot) * 0.5f, 22f + alarm * 8f, strokePaint)
+        }
+
         // Commander Balcony + Garrisoned Game 1 Hero Silhouette
-        val heroY = h * 0.20f
+        val heroY = vh * 0.20f
         fillPaint.color = 0xFF16223A.toInt()
-        canvas.drawRect(bLeft + 8f, heroY - 10f, bx + 32f * scaleX, heroY + 26f, fillPaint)
+        canvas.drawRect(bLeft + 8f, heroY - 10f, bx + 32f, heroY + 26f, fillPaint)
         entityRenderer.drawHeroClass(
             canvas, engine.garrisonClass, bx + 6f, heroY + 4f,
             0f, 0.88f, 0.88f, 0f, 0.2f, false, timeSec, engine.upgrades.performanceMode
         )
 
-        // 6 Visible Hardpoint Turrets (tracking & recoiling)
+        // 6 Visible Hardpoint Turrets (4 distinct articulated models + Lv3+ Overclock aura)
         for (i in engine.turretSlots.indices) {
             val slot = engine.turretSlots[i]
-            val tx = engine.turretX(i) * scaleX
-            val ty = engine.turretY(i, h)
+            val tx = engine.turretX(i)
+            val ty = engine.turretY(i, vh)
             if (!slot.unlocked) {
                 strokePaint.color = 0x4464748B
                 strokePaint.strokeWidth = 2f
                 canvas.drawCircle(tx, ty, 14f, strokePaint)
             } else {
                 val tType = slot.type ?: BastionTurretType.GATLING_RAIL
+                if (slot.level >= 3) {
+                    strokePaint.color = 0xCCFACC15.toInt()
+                    strokePaint.strokeWidth = 2f
+                    canvas.drawCircle(tx, ty, 22f + sin(timeSec * 7f) * 1.8f, strokePaint)
+                }
                 fillPaint.color = 0xFF0E1628.toInt()
                 canvas.drawCircle(tx, ty, 16f, fillPaint)
                 strokePaint.color = tType.color
                 strokePaint.strokeWidth = 2.6f
                 canvas.drawCircle(tx, ty, 16f, strokePaint)
 
-                // Rotating recoiling barrel
                 val rec = slot.recoil * 7f
-                val bx2 = tx + cos(slot.aimAngle) * (24f - rec)
-                val by2 = ty + sin(slot.aimAngle) * (24f - rec)
-                strokePaint.color = 0xFFF4FAFF.toInt()
-                strokePaint.strokeWidth = 4.5f
-                canvas.drawLine(tx, ty, bx2, by2, strokePaint)
+                val ca = cos(slot.aimAngle)
+                val sa = sin(slot.aimAngle)
+                val px = -sa
+                val py = ca
+                when (tType) {
+                    BastionTurretType.GATLING_RAIL -> {
+                        strokePaint.color = 0xFFF4FAFF.toInt()
+                        strokePaint.strokeWidth = 3f
+                        val len = 25f - rec
+                        canvas.drawLine(tx + px * 4f, ty + py * 4f, tx + ca * len + px * 4f, ty + sa * len + py * 4f, strokePaint)
+                        canvas.drawLine(tx - px * 4f, ty - py * 4f, tx + ca * len - px * 4f, ty + sa * len - py * 4f, strokePaint)
+                    }
+                    BastionTurretType.CRYO_MORTAR -> {
+                        strokePaint.color = tType.color
+                        strokePaint.strokeWidth = 8f
+                        val len = 20f - rec * 0.8f
+                        canvas.drawLine(tx, ty, tx + ca * len, ty + sa * len, strokePaint)
+                        fillPaint.color = 0xFFE0F2FE.toInt()
+                        canvas.drawCircle(tx - ca * 6f, ty - sa * 6f, 6f, fillPaint)
+                    }
+                    BastionTurretType.TESLA_COIL -> {
+                        strokePaint.color = 0xFFD8B4FE.toInt()
+                        strokePaint.strokeWidth = 2.5f
+                        canvas.drawCircle(tx, ty, 10f, strokePaint)
+                        fillPaint.color = 0xFFF4FAFF.toInt()
+                        canvas.drawCircle(tx + ca * 14f, ty + sa * 14f, 4.5f, fillPaint)
+                    }
+                    BastionTurretType.PIERCE_RAILGUN -> {
+                        strokePaint.color = 0xFFFACC15.toInt()
+                        strokePaint.strokeWidth = 2.8f
+                        val len = 32f - rec
+                        canvas.drawLine(tx + px * 3.5f, ty + py * 3.5f, tx + ca * len + px * 3.5f, ty + sa * len + py * 3.5f, strokePaint)
+                        canvas.drawLine(tx - px * 3.5f, ty - py * 3.5f, tx + ca * len - px * 3.5f, ty + sa * len - py * 3.5f, strokePaint)
+                        strokePaint.color = 0xFFF4FAFF.toInt()
+                        strokePaint.strokeWidth = 2f
+                        canvas.drawLine(tx, ty, tx + ca * (len - 4f), ty + sa * (len - 4f), strokePaint)
+                    }
+                }
             }
         }
 
@@ -173,7 +279,7 @@ class BastionRenderer {
         for (i in engine.enemies.indices) {
             val e = engine.enemies[i]
             if (!e.active) continue
-            val ex = e.x * scaleX
+            val ex = e.x
             val ey = e.y
             if (e.isBoss && e.bossArchetype != null) {
                 val adapter = bossAdapters[e.bossArchetype]!!
@@ -221,7 +327,7 @@ class BastionRenderer {
         for (i in engine.projectiles.indices) {
             val p = engine.projectiles[i]
             if (!p.active) continue
-            val px = p.x * scaleX
+            val px = p.x
             val py = p.y
             fillPaint.color = if (p.isEnemy) 0xFFFF2A4B.toInt() else p.color
             canvas.drawCircle(px, py, if (p.isMortar) 9f else 6f, fillPaint)
@@ -237,11 +343,11 @@ class BastionRenderer {
             glowPaint.color = b.color
             glowPaint.alpha = (frac * 210).toInt()
             glowPaint.strokeWidth = b.width * 2.5f
-            canvas.drawLine(b.x1 * scaleX, b.y1, b.x2 * scaleX, b.y2, glowPaint)
+            canvas.drawLine(b.x1, b.y1, b.x2, b.y2, glowPaint)
             glowPaint.alpha = 255
             strokePaint.color = 0xFFF4FAFF.toInt()
             strokePaint.strokeWidth = b.width * 0.55f
-            canvas.drawLine(b.x1 * scaleX, b.y1, b.x2 * scaleX, b.y2, strokePaint)
+            canvas.drawLine(b.x1, b.y1, b.x2, b.y2, strokePaint)
         }
         for (i in engine.particles.indices) {
             val pt = engine.particles[i]
@@ -250,9 +356,10 @@ class BastionRenderer {
             if (pt.isRing) {
                 strokePaint.color = Color.argb((frac * 220).toInt(), Color.red(pt.color), Color.green(pt.color), Color.blue(pt.color))
                 strokePaint.strokeWidth = 4f * frac + 1.5f
-                canvas.drawCircle(pt.x * scaleX, pt.y, pt.radius * (1f - frac * 0.7f), strokePaint)
+                canvas.drawCircle(pt.x, pt.y, pt.radius * (1f - frac * 0.7f), strokePaint)
             }
         }
+        canvas.restore()
     }
 
     fun drawText(canvas: Canvas, text: String, x: Float, y: Float, size: Float, color: Int, align: Paint.Align = Paint.Align.CENTER) {

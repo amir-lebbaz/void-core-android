@@ -609,4 +609,52 @@ class ExplosionSafetyTest {
 
         audio.release()
     }
+
+    @Test
+    fun verifyUniversalViewportScalingAndCodex35Lore() {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("void_core_save_v1", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        val upgrades = UpgradeSystem(context)
+
+        // 1. Universal viewport scaling across 720p, 1080p, 1440p phones
+        assertEquals(1.0f, com.unexus.voidcore.game.VectorRenderer.computeViewportScale(720f, 1280f), 0.001f)
+        assertEquals(1.5f, com.unexus.voidcore.game.VectorRenderer.computeViewportScale(1080f, 1920f), 0.001f)
+        assertEquals(2.0f, com.unexus.voidcore.game.VectorRenderer.computeViewportScale(1440f, 3120f), 0.001f)
+
+        val wx = 420f
+        val wy = -180f
+        val camX = 300f
+        val camY = -100f
+        val camZoom = 0.85f
+        val scale1440 = com.unexus.voidcore.game.VectorRenderer.computeViewportScale(1440f, 3120f)
+        val totalZoom = scale1440 * camZoom
+        val sx = 1440f * 0.5f + (wx - camX) * totalZoom
+        val sy = 3120f * 0.5f + (wy - camY) * totalZoom
+        assertEquals(wx, com.unexus.voidcore.game.VectorRenderer.screenToWorldX(sx, 1440f, 3120f, camX, camZoom), 0.01f)
+        assertEquals(wy, com.unexus.voidcore.game.VectorRenderer.screenToWorldY(sy, 1440f, 3120f, camY, camZoom), 0.01f)
+
+        // 2. Complete 35-Entry Codex + Zero-P2W Lore Persistence
+        assertEquals(35, upgrades.codexLoreTotalCount())
+        val eraEnemies = EnemyType.entries.filter { it.era in 1..5 }
+        assertEquals(20, eraEnemies.size)
+        for (t in eraEnemies) {
+            assertTrue(upgrades.codexEnemyLore(t).isNotBlank())
+        }
+        assertEquals(15, BossArchetype.entries.size)
+        for (b in BossArchetype.entries) {
+            assertTrue(upgrades.codexBossLore(b).isNotBlank())
+        }
+
+        upgrades.addVoidShards(1000)
+        assertTrue(upgrades.unlockLore(EnemyType.SWARMER.name, isBoss = false))
+        assertTrue(upgrades.unlockLore("BOSS_${BossArchetype.JUGGERNAUT.name}", isBoss = true))
+        assertEquals(2, upgrades.codexLoreUnlockedCount())
+        assertEquals(1.0f, upgrades.getLoreDamageMultiplier(EnemyType.SWARMER.name), 0.001f)
+        assertEquals(1.0f, upgrades.getLoreDamageMultiplier("BOSS_${BossArchetype.JUGGERNAUT.name}"), 0.001f)
+
+        val reloaded = UpgradeSystem(context)
+        assertTrue(reloaded.isLoreUnlocked(EnemyType.SWARMER.name))
+        assertTrue(reloaded.isLoreUnlocked("BOSS_${BossArchetype.JUGGERNAUT.name}"))
+        assertEquals(2, reloaded.codexLoreUnlockedCount())
+    }
 }

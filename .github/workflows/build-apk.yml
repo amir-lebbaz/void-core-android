@@ -48,21 +48,21 @@ jobs:
 
       - name: Rename APK output
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v7.9.apk
-          ls -lh VOID-CORE-v7.9.apk
+          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v8.0.apk
+          ls -lh VOID-CORE-v8.0.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VOID-CORE-v7.9
-          path: VOID-CORE-v7.9.apk
+          name: VOID-CORE-v8.0
+          path: VOID-CORE-v8.0.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v7.9-${{ github.run_number }}
-          name: VOID CORE v7.9 (Build #${{ github.run_number }})
+          tag_name: v8.0-${{ github.run_number }}
+          name: VOID CORE v8.0 (Build #${{ github.run_number }})
           body: |
-            Automated native Android APK build for **VOID CORE v7.9** (`com.unexus.voidcore`) — Introducing **VOID BASTION** (Game 2: Tactical Horizontal Fortress Defense with 20 Handcrafted Waves, 4 Turret Types, Hero Garrison, Shared Void Shards & Cross-Game Perks) alongside full Game 1.
-            Download `VOID-CORE-v7.9.apk` and install directly on any Android 7.0+ device.
-          files: VOID-CORE-v7.9.apk
+            Automated native Android APK build for **VOID CORE v8.0** (`com.unexus.voidcore`) — Universal Phone Viewport Scaling (`720p`/`1080p`/`1440p`), **VOID BASTION** Tactical Overhaul (Turret Targeting Priority, Lv3+ Overclock Specializations, 80% Sell/Swap Refund, Perfect Defense +25% Bonus, Virtual 1080x1920 Touch Projection, Damage States & Parallax Horizon), and Complete 35-Entry Codex with Non-P2W Lore.
+            Download `VOID-CORE-v8.0.apk` and install directly on any Android 7.0+ device.
+          files: VOID-CORE-v8.0.apk

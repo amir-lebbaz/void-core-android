@@ -104,8 +104,13 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private var lastFrameNanos = 0L
     private var totalTimeSec = 0f
 
-    // Safe area top inset
+    // Safe area top inset & density helpers
     private var safeTop = 36f
+    private fun dp(v: Float): Float = v * resources.displayMetrics.density
+    private fun sp(v: Float): Float = v * resources.displayMetrics.scaledDensity
+
+    // Pre-filtered 20 Era Enemies for Codex (zero per-frame allocation)
+    private val codexEraEnemies = EnemyType.entries.filter { it.era in 1..5 }
 
     // Previewed ship class index on Main Menu (5 ships)
     private var previewClassIdx = upgrades.selectedClass.ordinal
@@ -117,7 +122,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private var joyBaseY = 0f
     private var joyKnobX = 0f
     private var joyKnobY = 0f
-    private val joyMaxRadius = 110f
+    private val joyMaxRadius: Float get() = dp(48f)
 
     // Level-up draft cards
     private var draftCards: List<InRunUpgrade> = emptyList()
@@ -336,11 +341,12 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     }
 
     override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
+        val minInset = dp(16f)
         safeTop = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            insets.getInsets(android.view.WindowInsets.Type.systemBars()).top.toFloat().coerceAtLeast(28f)
+            insets.getInsets(android.view.WindowInsets.Type.systemBars()).top.toFloat().coerceAtLeast(minInset)
         } else {
             @Suppress("DEPRECATION")
-            insets.systemWindowInsetTop.toFloat().coerceAtLeast(28f)
+            insets.systemWindowInsetTop.toFloat().coerceAtLeast(minInset)
         }
         return super.onApplyWindowInsets(insets)
     }
@@ -878,42 +884,49 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         uiFill.color = 0xE6050811.toInt()
         canvas.drawRect(0f, 0f, w, h, uiFill)
 
-        val topY = safeTop + 20f
+        val topY = safeTop + dp(10f)
         drawChamferedButton(canvas, 24f, topY, 130f, 54f, "رجوع", 0xDD0F172A.toInt(), 0xFF06B6D4.toInt(), ACT_BACK_TO_MENU, textSize = 24f)
         drawChamferedPill(canvas, w - 186f, topY, 162f, 54f, "🔮 ${upgrades.voidShards}", 0xDD0F172A.toInt(), 0xFFA855F7.toInt(), 21f)
-        renderer.drawShadowedText(canvas, "الأرشيف وفك التشفير", w * 0.5f - 10f, topY + 38f, 27f, 0xFFE9D5FF.toInt())
+        renderer.drawShadowedText(canvas, "الأرشيف (${upgrades.codexLoreUnlockedCount()}/${upgrades.codexLoreTotalCount()})", w * 0.5f - 10f, topY + 38f, 25f, 0xFFE9D5FF.toInt())
 
-        val tabY = topY + 70f
-        val tabW = (w - 64f) * 0.5f
+        val tabY = topY + 68f
+        val tabGap = 12f
+        val tabW = (w - 48f - tabGap * 2f) / 3f
         drawChamferedButton(
-            canvas, w - 24f - tabW, tabY, tabW, 52f, "👾 سجل الأعداء (+5% ضرر)",
+            canvas, w - 24f - tabW, tabY, tabW, 50f, "👾 الأعداء (${codexEraEnemies.size})",
             if (codexTab == 0) 0xFFA855F7.toInt() else 0xDD0F172A.toInt(),
-            0xFFA855F7.toInt(), ACT_SET_CODEX_TAB, 0, 18f,
+            0xFFA855F7.toInt(), ACT_SET_CODEX_TAB, 0, 17f,
             if (codexTab == 0) 0xFF050811.toInt() else Color.WHITE
         )
         drawChamferedButton(
-            canvas, 24f, tabY, tabW, 52f, "🎯 مهام الصيد (Bounties)",
+            canvas, 24f + tabW + tabGap, tabY, tabW, 50f, "👑 الزعماء (${BossArchetype.entries.size})",
+            if (codexTab == 2) 0xFFF59E0B.toInt() else 0xDD0F172A.toInt(),
+            0xFFF59E0B.toInt(), ACT_SET_CODEX_TAB, 2, 17f,
+            if (codexTab == 2) 0xFF050811.toInt() else Color.WHITE
+        )
+        drawChamferedButton(
+            canvas, 24f, tabY, tabW, 50f, "🎯 مهام الصيد",
             if (codexTab == 1) 0xFF06B6D4.toInt() else 0xDD0F172A.toInt(),
-            0xFF06B6D4.toInt(), ACT_SET_CODEX_TAB, 1, 18f,
+            0xFF06B6D4.toInt(), ACT_SET_CODEX_TAB, 1, 17f,
             if (codexTab == 1) 0xFF050811.toInt() else Color.WHITE
         )
 
         if (codexTab == 1) {
-            drawCombatBounties(canvas, w, h, tabY + 72f)
+            drawCombatBounties(canvas, w, h, tabY + 70f)
             return
         }
 
-        val listTop = tabY + 72f
+        val listTop = tabY + 70f
         val listBottom = h - 24f
         canvas.save()
         canvas.clipRect(0f, listTop, w, listBottom)
 
-        val entries = EnemyType.entries
         val bosses = BossArchetype.entries
-        val totalItems = entries.size + bosses.size
+        val isBossTab = (codexTab == 2)
+        val totalItems = if (isBossTab) bosses.size else codexEraEnemies.size
         val cardW = min(740f, w - 44f)
         val cardLeft = (w - cardW) * 0.5f
-        val itemH = 152f
+        val itemH = 166f
         val gap = 16f
         modalMaxScroll = max(0f, totalItems * (itemH + gap) - (listBottom - listTop) + 20f)
         modalScrollY = modalScrollY.coerceIn(0f, modalMaxScroll)
@@ -922,11 +935,11 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             val cy = listTop + i * (itemH + gap) - modalScrollY
             if (cy + itemH < listTop || cy > listBottom) continue
 
-            val isBossEntry = i >= entries.size
-            val loreKey = if (isBossEntry) "BOSS_${bosses[i - entries.size].name}" else entries[i].name
+            val loreKey = if (isBossTab) "BOSS_${bosses[i].name}" else codexEraEnemies[i].name
             val unlocked = upgrades.isLoreUnlocked(loreKey)
-            val cost = upgrades.loreUnlockCost(isBossEntry)
-            val accentCol = if (isBossEntry) bosses[i - entries.size].color else entries[i].color
+            val cost = upgrades.loreUnlockCost(isBossTab)
+            val accentCol = if (isBossTab) bosses[i].color else codexEraEnemies[i].color
+            val loreArg = if (isBossTab) codexEraEnemies.size + i else i
 
             renderer.buildChamferedRect(panelPath, cardLeft, cy, cardLeft + cardW, cy + itemH, 16f)
             uiFill.color = if (unlocked) 0xDE0E1D2F.toInt() else 0xDE0B1222.toInt()
@@ -935,50 +948,53 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             uiStroke.strokeWidth = 2.4f
             canvas.drawPath(panelPath, uiStroke)
 
-            if (!isBossEntry) {
-                renderer.models.drawBestiaryPreview(canvas, entries[i], cardLeft + 68f, cy + itemH * 0.5f, totalTimeSec)
+            val previewBmp = if (isBossTab) {
+                renderer.spriteCache.getBossBitmap(bosses[i])
             } else {
-                renderer.models.drawBestiaryPreview(canvas, EnemyType.MEGA_BOSS, cardLeft + 68f, cy + itemH * 0.5f, totalTimeSec)
+                renderer.spriteCache.getEnemyBitmap(codexEraEnemies[i])
             }
+            val iconCx = cardLeft + 68f
+            val iconCy = cy + itemH * 0.5f
+            tempRect.set(iconCx - 46f, iconCy - 46f, iconCx + 46f, iconCy + 46f)
+            canvas.drawBitmap(previewBmp, null, tempRect, null)
 
-            val title = if (isBossEntry) {
-                "👑 زعيم: ${bosses[i - entries.size].nameAr}"
+            val title = if (isBossTab) {
+                "👑 ${bosses[i].nameAr} • الحقبة ${bosses[i].era}"
             } else {
-                "${entries[i].nameAr} • ${entries[i].threatAr}"
+                val t = codexEraEnemies[i]
+                "${t.nameAr} • الحقبة ${t.era} • ${t.threatAr}"
             }
-            renderer.drawShadowedText(canvas, if (unlocked) title else "🔒 ملف مشفّر ($title)", cardLeft + cardW - 24f, cy + 40f, 21f, accentCol, align = Paint.Align.RIGHT)
+            renderer.drawShadowedText(canvas, if (unlocked) title else "🔒 ملف مشفّر ($title)", cardLeft + cardW - 24f, cy + 36f, 20f, accentCol, align = Paint.Align.RIGHT)
+
+            val statsLine = if (isBossTab) {
+                val b = bosses[i]
+                "مضاعف الصحة: x${b.hpScale} • قتل: ${upgrades.getBossKills(b)} • ${b.mechanicAr}"
+            } else {
+                val t = codexEraEnemies[i]
+                "صحة: ${t.baseHp.toInt()} • سرعة: ${t.baseSpeed.toInt()} • قتل: ${upgrades.getBestiaryKills(t)} • ${t.tipAr}"
+            }
+            renderer.drawShadowedText(canvas, statsLine, cardLeft + cardW - 24f, cy + 70f, 16f, 0xFF38BDF8.toInt(), align = Paint.Align.RIGHT)
 
             if (unlocked) {
-                val statsLine = if (isBossEntry) {
-                    "مكافأة الأرشيف: +5% ضرر دائم ضد هذا الزعيم ✓"
-                } else {
-                    val t = entries[i]
-                    "صحة: ${t.baseHp.toInt()} • قتل: ${upgrades.getBestiaryKills(t)} • +5% ضرر دائم ✓"
-                }
-                renderer.drawShadowedText(canvas, statsLine, cardLeft + cardW - 24f, cy + 74f, 17f, 0xFF10B981.toInt(), align = Paint.Align.RIGHT)
-                val story = if (isBossEntry) {
-                    "كيان قيادي من أعماق الفراغ — يفرض مرحلته القتالية الخاصة ويحمل نواة طاقة عالية."
-                } else {
-                    entries[i].tipAr
-                }
-                uiSubText.color = 0xFFCBD5E1.toInt()
-                uiSubText.textSize = 17f
+                val story = if (isBossTab) upgrades.codexBossLore(bosses[i]) else upgrades.codexEnemyLore(codexEraEnemies[i])
+                uiSubText.color = 0xFFE2E8F0.toInt()
+                uiSubText.textSize = 16f
                 uiSubText.textAlign = Paint.Align.RIGHT
-                canvas.drawText(story, cardLeft + cardW - 24f, cy + 114f, uiSubText)
+                canvas.drawText(story, cardLeft + cardW - 24f, cy + 112f, uiSubText)
                 uiSubText.textAlign = Paint.Align.CENTER
             } else {
                 uiSubText.color = 0xFF94A3B8.toInt()
-                uiSubText.textSize = 18f
+                uiSubText.textSize = 16f
                 uiSubText.textAlign = Paint.Align.RIGHT
-                canvas.drawText("فك التشفير يكشف القصة ويمنح +5% ضرر دائم ضده", cardLeft + cardW - 24f, cy + 80f, uiSubText)
+                canvas.drawText("ملف قصة اختياري (لا يمنح قوة قتالية)", cardLeft + cardW - 24f, cy + 104f, uiSubText)
                 uiSubText.textAlign = Paint.Align.CENTER
 
                 val canBuy = upgrades.voidShards >= cost
                 drawChamferedButton(
-                    canvas, cardLeft + 148f, cy + 94f, 185f, 44f,
-                    "فك التشفير 🔮$cost",
+                    canvas, cardLeft + 148f, cy + 112f, 190f, 42f,
+                    "فك القصة 🔮$cost",
                     if (canBuy) 0xFFA855F7.toInt() else 0xFF1E293B.toInt(),
-                    0xFFA855F7.toInt(), ACT_UNLOCK_LORE, i, 17f,
+                    0xFFA855F7.toInt(), ACT_UNLOCK_LORE, loreArg, 16f,
                     if (canBuy) Color.WHITE else 0xFF64748B.toInt()
                 )
             }
@@ -1418,11 +1434,12 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             if (cand.id == spotlightEnemyId) { targetEnemy = cand; break }
         }
         if (targetEnemy != null) {
-            val sx = w * 0.5f + (targetEnemy.x - engine.camX) * engine.cameraZoom
-            val sy = h * 0.5f + (targetEnemy.y - engine.camY) * engine.cameraZoom
+            val totalZoom = VectorRenderer.computeViewportScale(w, h) * engine.cameraZoom
+            val sx = w * 0.5f + (targetEnemy.x - engine.camX) * totalZoom
+            val sy = h * 0.5f + (targetEnemy.y - engine.camY) * totalZoom
             uiStroke.color = type.color
             uiStroke.strokeWidth = 4.5f
-            canvas.drawCircle(sx, sy, targetEnemy.radius * 1.9f + sin(totalTimeSec * 8f) * 6f, uiStroke)
+            canvas.drawCircle(sx, sy, targetEnemy.radius * 1.9f * totalZoom + sin(totalTimeSec * 8f) * 6f, uiStroke)
         }
 
         val cardW = min(620f, w - 56f)
@@ -1698,14 +1715,13 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 modalScrollY = 0f
             }
             ACT_UNLOCK_LORE -> {
-                val entries = EnemyType.entries
                 val bosses = BossArchetype.entries
-                val isBossEntry = argIndex >= entries.size
+                val isBossEntry = argIndex >= codexEraEnemies.size
                 val key = if (isBossEntry) {
-                    val b = bosses.getOrNull(argIndex - entries.size) ?: return
+                    val b = bosses.getOrNull(argIndex - codexEraEnemies.size) ?: return
                     "BOSS_${b.name}"
                 } else {
-                    val t = entries.getOrNull(argIndex) ?: return
+                    val t = codexEraEnemies.getOrNull(argIndex) ?: return
                     t.name
                 }
                 if (upgrades.unlockLore(key, isBossEntry)) {

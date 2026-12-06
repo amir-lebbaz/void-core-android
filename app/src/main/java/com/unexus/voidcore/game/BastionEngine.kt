@@ -90,6 +90,8 @@ class BastionEngine(
     private var waveElapsed = 0f
     private val groupSpawned = IntArray(8)
     private var lastWaveClearBonus = 0
+    var lastWavePerfectBonus = 0
+    var tookHullDamageThisWave = false
     var statusBannerText: String? = null
     var statusBannerTimer = 0f
 
@@ -150,6 +152,8 @@ class BastionEngine(
         waveElapsed = 0f
         orbitalTargetingActive = false
         focusedEnemyId = -1
+        tookHullDamageThisWave = false
+        lastWavePerfectBonus = 0
         for (i in groupSpawned.indices) groupSpawned[i] = 0
         rearmMines()
         if (!upgrades.isDemoModeSafe) {
@@ -178,13 +182,13 @@ class BastionEngine(
         }
     }
 
-    fun unlockTurretSlot(slotIdx: Int): Boolean {
+    fun unlockTurretSlot(slotIdx: Int, initialType: BastionTurretType = BastionTurretType.GATLING_RAIL): Boolean {
         val slot = turretSlots.getOrNull(slotIdx) ?: return false
         if (slot.unlocked) return false
         val cost = BastionPricing.costForLevel(120, slotIdx - 1)
         if (!upgrades.spendVoidShards(cost)) return false
         slot.unlocked = true
-        slot.type = BastionTurretType.GATLING_RAIL
+        slot.type = initialType
         slot.level = 1
         saveState()
         audio.playUnlock()
@@ -193,7 +197,7 @@ class BastionEngine(
 
     fun installOrUpgradeTurret(slotIdx: Int, newType: BastionTurretType? = null): Boolean {
         val slot = turretSlots.getOrNull(slotIdx) ?: return false
-        if (!slot.unlocked) return unlockTurretSlot(slotIdx)
+        if (!slot.unlocked) return unlockTurretSlot(slotIdx, newType ?: BastionTurretType.GATLING_RAIL)
         val targetType = newType ?: slot.type ?: BastionTurretType.GATLING_RAIL
         return if (slot.type != targetType) {
             val cost = targetType.baseCost
@@ -212,6 +216,34 @@ class BastionEngine(
             audio.playUnlock()
             true
         }
+    }
+
+    fun cycleTurretPriority(slotIdx: Int): Boolean {
+        val slot = turretSlots.getOrNull(slotIdx) ?: return false
+        if (!slot.unlocked || slot.type == null) return false
+        val vals = BastionTargetPriority.entries
+        slot.priority = vals[(slot.priority.ordinal + 1) % vals.size]
+        saveState()
+        audio.hapticTick()
+        return true
+    }
+
+    fun sellTurret(slotIdx: Int): Int {
+        if (phase == BastionPhase.SIEGE) return 0
+        val slot = turretSlots.getOrNull(slotIdx) ?: return 0
+        val tType = slot.type ?: return 0
+        if (!slot.unlocked || slot.level <= 0) return 0
+        var invested = tType.baseCost
+        for (lvl in 1 until slot.level) {
+            invested += BastionPricing.costForLevel(tType.baseCost, lvl)
+        }
+        val refund = kotlin.math.round(invested * 0.8f).toInt().coerceAtLeast(1)
+        upgrades.addVoidShards(refund)
+        slot.type = null
+        slot.level = 0
+        saveState()
+        audio.playUnlock()
+        return refund
     }
 
     fun upgradeHull(): Boolean {
@@ -365,8 +397,16 @@ class BastionEngine(
             if (!anyAlive) {
                 phase = BastionPhase.WAVE_CLEAR
                 lastWaveClearBonus = upgrades.addVoidShards(waveDef.rewardShards)
+                lastWavePerfectBonus = if (!tookHullDamageThisWave) {
+                    val bonus = kotlin.math.round(waveDef.rewardShards * 0.25f).toInt().coerceAtLeast(1)
+                    upgrades.addVoidShards(bonus)
+                } else 0
                 upgrades.recordBastionWaveCleared(currentWave)
-                statusBannerText = "تم صد الموجة $currentWave! +$lastWaveClearBonus 🔮"
+                statusBannerText = if (lastWavePerfectBonus > 0) {
+                    "تم صد الموجة $currentWave! +$lastWaveClearBonus 🔮 (دفاع مثالي +$lastWavePerfectBonus!)"
+                } else {
+                    "تم صد الموجة $currentWave! +$lastWaveClearBonus 🔮"
+                }
                 statusBannerTimer = 2.6f
                 audio.playChest()
                 audio.notifyMenuOrRestState(true)
@@ -393,6 +433,7 @@ class BastionEngine(
                 slot.slowTimer = 0f
                 slot.hitFlash = 0f
                 slot.attackCooldown = 0.8f
+                slot.stunTimer = 0f
                 slot.shieldActive = type == EnemyType.SHIELD_LANCER || type == EnemyType.ABYSSAL_VANGUARD
                 slot.active = true
                 return
@@ -400,7 +441,7 @@ class BastionEngine(
         }
     }
 
-    private fun pickTargetEnemy(maxRange: Float): BastionEnemy? {
+    private fun pickTargetEnemy(maxRange: Float, priority: BastionTargetPriority = BastionTargetPriority.FIRST): BastionEnemy? {
         if (focusedEnemyId != -1) {
             for (i in enemies.indices) {
                 val e = enemies[i]
@@ -408,11 +449,24 @@ class BastionEngine(
             }
         }
         var best: BastionEnemy? = null
-        var minX = Float.MAX_VALUE
+        var bestScore = Float.NEGATIVE_INFINITY
         for (i in enemies.indices) {
             val e = enemies[i]
-            if (e.active && e.x - BASTION_X <= maxRange && e.x < minX) {
-                minX = e.x
+            if (!e.active || e.x - BASTION_X > maxRange) continue
+            val score = when (priority) {
+                BastionTargetPriority.FIRST -> -e.x
+                BastionTargetPriority.STRONGEST -> e.hp
+                BastionTargetPriority.SUPPORT -> {
+                    val isSupport = e.type == EnemyType.FIELD_MEDIC ||
+                        e.type == EnemyType.SHIELD_LANCER ||
+                        e.type == EnemyType.LASER_SNIPER ||
+                        e.type == EnemyType.SPITTER ||
+                        e.type == EnemyType.VOID_RAILGUNNER
+                    (if (isSupport) 1_000_000f else 0f) - e.x
+                }
+            }
+            if (score > bestScore) {
+                bestScore = score
                 best = e
             }
         }
@@ -429,21 +483,22 @@ class BastionEngine(
                 slot.cooldown -= dt
                 continue
             }
-            val target = pickTargetEnemy(tType.range) ?: continue
+            val target = pickTargetEnemy(tType.range, slot.priority) ?: continue
             val tx = turretX(i)
             val ty = turretY(i)
             slot.aimAngle = atan2(target.y - ty, target.x - tx)
             slot.recoil = 1f
             slot.cooldown = max(0.08f, tType.fireInterval * (1f - (slot.level - 1) * 0.08f))
             val dmg = tType.baseDamage * (1f + (slot.level - 1) * 0.35f)
+            val isOverclock = slot.level >= 3
 
             when (tType) {
                 BastionTurretType.GATLING_RAIL -> {
-                    spawnProjectile(tx + 18f, ty, cos(slot.aimAngle) * 860f, sin(slot.aimAngle) * 860f, dmg, tType.color, isMortar = false)
+                    spawnProjectile(tx + 18f, ty, cos(slot.aimAngle) * 860f, sin(slot.aimAngle) * 860f, dmg, tType.color, isMortar = false, overclocked = isOverclock)
                     audio.playShoot()
                 }
                 BastionTurretType.CRYO_MORTAR -> {
-                    spawnProjectile(tx + 16f, ty, 0f, 0f, dmg, tType.color, isMortar = true, targetX = target.x, targetY = target.y)
+                    spawnProjectile(tx + 16f, ty, 0f, 0f, dmg, tType.color, isMortar = true, targetX = target.x, targetY = target.y, overclocked = isOverclock)
                     audio.playMortar()
                 }
                 BastionTurretType.TESLA_COIL -> {
@@ -456,6 +511,9 @@ class BastionEngine(
                         val dx = e.x - target.x; val dy = e.y - target.y
                         if (dx * dx + dy * dy <= 210f * 210f) {
                             spawnBeam(prevX, prevY, e.x, e.y, tType.color, 5f, 0.18f)
+                            if (isOverclock) {
+                                e.stunTimer = max(e.stunTimer, 0.25f)
+                            }
                             damageBastionEnemy(e, dmg, ignoreShield = false)
                             prevX = e.x; prevY = e.y
                             chained++
@@ -465,15 +523,24 @@ class BastionEngine(
                     audio.playTesla()
                 }
                 BastionTurretType.PIERCE_RAILGUN -> {
-                    val endX = SPAWN_X + 80f
-                    val slopeY = sin(slot.aimAngle) / max(0.15f, cos(slot.aimAngle))
-                    val endY = ty + (endX - tx) * slopeY
-                    spawnBeam(tx + 20f, ty, endX, endY, tType.color, 9f, 0.24f)
+                    val dirX = cos(slot.aimAngle)
+                    val dirY = sin(slot.aimAngle)
+                    val beamLen = 1400f
+                    val endX = tx + dirX * beamLen
+                    val endY = ty + dirY * beamLen
+                    spawnBeam(tx + dirX * 20f, ty + dirY * 20f, endX, endY, tType.color, 9f, 0.24f)
                     for (eIdx in enemies.indices) {
                         val e = enemies[eIdx]
                         if (!e.active) continue
-                        val lineY = ty + (e.x - tx) * slopeY
-                        if (kotlin.math.abs(e.y - lineY) <= e.radius + 24f) {
+                        val relX = e.x - tx
+                        val relY = e.y - ty
+                        val proj = relX * dirX + relY * dirY
+                        if (proj < 0f) continue
+                        val perpDist = kotlin.math.abs(relX * dirY - relY * dirX)
+                        if (perpDist <= e.radius + 24f) {
+                            if (isOverclock && e.shieldActive) {
+                                e.shieldActive = false
+                            }
                             damageBastionEnemy(e, dmg, ignoreShield = true)
                         }
                     }
@@ -513,6 +580,10 @@ class BastionEngine(
             if (!e.active) continue
             if (e.hitFlash > 0f) e.hitFlash = max(0f, e.hitFlash - dt)
             if (e.slowTimer > 0f) e.slowTimer = max(0f, e.slowTimer - dt)
+            if (e.stunTimer > 0f) {
+                e.stunTimer = max(0f, e.stunTimer - dt)
+                continue
+            }
 
             // Stasis Strip slowing
             val inStasis = stasisLevel > 0 && e.x in STASIS_X1..STASIS_X2
@@ -574,6 +645,7 @@ class BastionEngine(
             barricadeHp = max(0f, barricadeHp - amount)
             audio.playBarricadeHit()
         } else {
+            tookHullDamageThisWave = true
             bastionHp = max(0f, bastionHp - amount)
             audio.playHurt()
         }
@@ -616,7 +688,7 @@ class BastionEngine(
                         if (!e.active) continue
                         val dx = e.x - p.targetX; val dy = e.y - p.targetY
                         if (dx * dx + dy * dy <= 115f * 115f) {
-                            e.slowTimer = max(e.slowTimer, 2.0f)
+                            e.slowTimer = max(e.slowTimer, if (p.overclocked) 3.5f else 2.0f)
                             damageBastionEnemy(e, p.damage, ignoreShield = true) // lands behind frontal shields!
                         }
                     }
@@ -641,7 +713,7 @@ class BastionEngine(
                     val dx = p.x - e.x; val dy = p.y - e.y
                     val rSum = e.radius + 10f
                     if (dx * dx + dy * dy <= rSum * rSum) {
-                        damageBastionEnemy(e, p.damage, ignoreShield = false)
+                        damageBastionEnemy(e, p.damage, ignoreShield = p.overclocked)
                         p.active = false
                         break
                     }
@@ -669,7 +741,8 @@ class BastionEngine(
 
     private fun spawnProjectile(
         x: Float, y: Float, vx: Float, vy: Float, damage: Float, color: Int,
-        isMortar: Boolean, targetX: Float = 0f, targetY: Float = 0f, isEnemy: Boolean = false
+        isMortar: Boolean, targetX: Float = 0f, targetY: Float = 0f, isEnemy: Boolean = false,
+        overclocked: Boolean = false
     ) {
         for (i in projectiles.indices) {
             val p = projectiles[i]
@@ -678,7 +751,7 @@ class BastionEngine(
                 p.vx = vx; p.vy = vy
                 p.targetX = targetX; p.targetY = targetY
                 p.damage = damage; p.color = color
-                p.isMortar = isMortar; p.isEnemy = isEnemy
+                p.isMortar = isMortar; p.isEnemy = isEnemy; p.overclocked = overclocked
                 p.arcProgress = 0f; p.life = 2.4f; p.active = true
                 return
             }
@@ -722,6 +795,7 @@ class BastionEngine(
             o.put("u", s.unlocked)
             o.put("t", s.type?.id ?: "")
             o.put("l", s.level)
+            o.put("p", s.priority.ordinal)
             arr.put(o)
         }
         root.put("turrets", arr)
@@ -749,6 +823,8 @@ class BastionEngine(
                     val tId = o.optString("t", "")
                     turretSlots[i].type = BastionTurretType.entries.firstOrNull { it.id == tId }
                     turretSlots[i].level = o.optInt("l", 0)
+                    val pIdx = o.optInt("p", 0).coerceIn(0, BastionTargetPriority.entries.size - 1)
+                    turretSlots[i].priority = BastionTargetPriority.entries[pIdx]
                 }
             }
         } catch (_: Exception) {

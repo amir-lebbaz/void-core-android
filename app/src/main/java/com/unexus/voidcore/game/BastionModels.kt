@@ -10,6 +10,12 @@ enum class BastionPhase {
     DEFEAT
 }
 
+enum class BastionTargetPriority(val labelAr: String) {
+    FIRST("الأقرب"),
+    STRONGEST("الأقوى"),
+    SUPPORT("الدعم")
+}
+
 enum class BastionTurretType(
     val id: String,
     val nameAr: String,
@@ -50,6 +56,7 @@ class TurretSlot(
     var unlocked: Boolean = index < 2,
     var type: BastionTurretType? = if (index == 0) BastionTurretType.GATLING_RAIL else null,
     var level: Int = if (index == 0) 1 else 0,
+    var priority: BastionTargetPriority = BastionTargetPriority.FIRST,
     var aimAngle: Float = 0f,
     var recoil: Float = 0f,
     var cooldown: Float = 0f
@@ -68,6 +75,7 @@ class BastionEnemy(
     var radius: Float = 22f,
     var damage: Float = 10f,
     var slowTimer: Float = 0f,
+    var stunTimer: Float = 0f,
     var hitFlash: Float = 0f,
     var attackCooldown: Float = 0f,
     var shieldActive: Boolean = false,
@@ -87,6 +95,7 @@ class BastionProjectile(
     var color: Int = 0xFF06B6D4.toInt(),
     var isMortar: Boolean = false,
     var isEnemy: Boolean = false,
+    var overclocked: Boolean = false,
     var arcProgress: Float = 0f,
     var startX: Float = 0f,
     var startY: Float = 0f,

@@ -25,6 +25,26 @@ import kotlin.random.Random
  */
 class VectorRenderer(val models: SpriteModels = SpriteModels()) {
 
+    companion object {
+        const val REFERENCE_SHORT_EDGE = 720f
+
+        fun computeViewportScale(w: Float, h: Float): Float {
+            val shortEdge = min(w, h)
+            if (shortEdge <= 0f) return 1f
+            return (shortEdge / REFERENCE_SHORT_EDGE).coerceIn(0.65f, 2.5f)
+        }
+
+        fun screenToWorldX(sx: Float, viewW: Float, camX: Float, viewportScale: Float, cameraZoom: Float): Float {
+            val totalScale = (viewportScale * cameraZoom).coerceAtLeast(0.5f)
+            return camX + (sx - viewW * 0.5f) / totalScale
+        }
+
+        fun screenToWorldY(sy: Float, viewH: Float, camY: Float, viewportScale: Float, cameraZoom: Float): Float {
+            val totalScale = (viewportScale * cameraZoom).coerceAtLeast(0.5f)
+            return camY + (sy - viewH * 0.5f) / totalScale
+        }
+    }
+
     val spriteCache = SpriteCache()
     val entityRenderer = ProceduralEntityRenderer()
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -117,9 +137,12 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         // 2. 2-Layer Parallax Depth Grid
         drawIlluminatedHexGrid(canvas, engine, effCamX, effCamY, w, h)
 
+        val viewportScale = computeViewportScale(w, h)
+        val totalScale = viewportScale * engine.cameraZoom
+
         canvas.save()
-        if (engine.cameraZoom != 1.0f) {
-            canvas.scale(engine.cameraZoom, engine.cameraZoom, w * 0.5f, h * 0.5f)
+        if (totalScale != 1.0f) {
+            canvas.scale(totalScale, totalScale, w * 0.5f, h * 0.5f)
         }
         canvas.translate(offsetX, offsetY)
 
@@ -247,7 +270,7 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             models.drawBossChest(canvas, chest)
         }
 
-        val invZoom = 1f / engine.cameraZoom.coerceAtLeast(0.75f)
+        val invZoom = 1f / (computeViewportScale(w, h) * engine.cameraZoom).coerceAtLeast(0.5f)
         val cullL = engine.camX - w * 0.5f * invZoom - 140f
         val cullR = engine.camX + w * 0.5f * invZoom + 140f
         val cullT = engine.camY - h * 0.5f * invZoom - 140f
