@@ -121,19 +121,19 @@ class BastionTest {
         val audio = ProceduralAudio(context)
         val engine = BastionEngine(context, upgrades, audio)
 
-        // 1. 1280x720 virtual viewport scaling & inverse touch across 720p, 1080p, 1440p
-        assertEquals(1.0f, BastionRenderer.computeScale(1280f, 720f), 0.001f)
-        assertEquals(1.5f, BastionRenderer.computeScale(1920f, 1080f), 0.001f)
-        assertEquals(2.0f, BastionRenderer.computeScale(2560f, 1440f), 0.001f)
-        assertEquals(640f, BastionRenderer.screenToVirtualX(960f, 1920f, 1080f), 0.01f)
-        assertEquals(360f, BastionRenderer.screenToVirtualY(540f, 1920f, 1080f), 0.01f)
+        // 1. Portrait 720f full-bleed virtual viewport scaling & inverse touch across 720p, 1080p, 1440p
+        assertEquals(1.0f, BastionRenderer.computeScale(720f, 1280f), 0.001f)
+        assertEquals(1.5f, BastionRenderer.computeScale(1080f, 2400f), 0.001f)
+        assertEquals(2.0f, BastionRenderer.computeScale(1440f, 3200f), 0.001f)
+        assertEquals(360f, BastionRenderer.screenToVirtualX(540f, 1080f, 2400f), 0.01f)
+        assertEquals(800f, BastionRenderer.screenToVirtualY(1200f, 1080f, 2400f), 0.01f)
 
         // 2. Commander Main Cannon aiming & firing + quick-tap Focus Target
         engine.startPrepForWave(1)
         engine.launchWave()
         assertEquals(BastionPhase.SIEGE, engine.phase)
-        engine.setCommanderAim(800f, 400f, holding = true)
-        assertTrue(engine.commanderAimAngle in -0.45f..0.85f)
+        engine.setCommanderAim(360f, 400f, holding = true)
+        assertTrue(engine.commanderAimAngle in -2.80f..-0.34f)
         for (i in 0 until 6) engine.update(0.05f)
         val activeProj = engine.projectiles.any { it.active && !it.isEnemy }
         assertTrue("Holding Commander Cannon must fire piercing cyan bolts", activeProj)

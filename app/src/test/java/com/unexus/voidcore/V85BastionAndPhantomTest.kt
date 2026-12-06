@@ -43,16 +43,18 @@ class V85BastionAndPhantomTest {
         val audio = ProceduralAudio(context)
         val upgrades = UpgradeSystem(context)
 
-        // Run identical 2.0s simulation on 16:9 and 20:9
+        // Run identical 2.0s simulation on 16:9 and 20:9 (without turret interference)
         val eng169 = BastionEngine(context, upgrades, audio).apply {
             worldWidth = BastionRenderer.VIRTUAL_W
             worldHeight = vh169
+            turretSlots[0].type = null
             startPrepForWave(1)
             launchWave()
         }
         val eng209 = BastionEngine(context, upgrades, audio).apply {
             worldWidth = BastionRenderer.VIRTUAL_W
             worldHeight = vh209
+            turretSlots[0].type = null
             startPrepForWave(1)
             launchWave()
         }
