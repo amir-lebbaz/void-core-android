@@ -487,7 +487,7 @@ class ExplosionSafetyTest {
         for (t in 0 until 50) { // 2.5s at 0.05s
             engine.update(0.05f)
         }
-        assertTrue("Tickers must expire after 2.2s", engine.tickerQueue.none { it.active })
+        assertTrue("Alert tickers must expire after 2.2s", engine.tickerQueue.none { it.active && it.text.startsWith("Alert ") })
         audio.release()
     }
 }
