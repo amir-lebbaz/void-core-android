@@ -399,7 +399,7 @@ class ExplosionSafetyTest {
         assertFalse(upgrades.endlessUnlocked)
         assertEquals(3.0f, DifficultyTier.UNMATCHED.enemyHpMult, 0.01f)
         assertEquals(75, DifficultyTier.UNMATCHED.enemyCap)
-        assertEquals(4.0f, DifficultyTier.UNMATCHED.shardMult, 0.01f)
+        assertEquals(4.0f, DifficultyTier.UNMATCHED.rewardMult, 0.01f)
 
         upgrades.recordChapterCleared(GameChapter.THRONE_OF_ABYSS, DifficultyTier.UNMATCHED)
         assertTrue(upgrades.endlessUnlocked)
