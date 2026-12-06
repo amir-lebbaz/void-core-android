@@ -21,26 +21,58 @@ class BastionEngine(
     private val audio: ProceduralAudio
 ) {
     companion object {
-        const val MAX_TURRETS = 6
+        const val MAX_TURRETS = 4
         const val MAX_ENEMIES = 96
         const val MAX_PROJECTILES = 140
-        const val MAX_BEAMS = 24
-        const val MAX_PARTICLES = 120
-        const val BASTION_X = 135f
-        const val BARRICADE_X = 275f
-        const val STASIS_X1 = 300f
-        const val STASIS_X2 = 460f
-        const val SPAWN_X = 1120f
+        const val MAX_BEAMS = 32
+        const val MAX_PARTICLES = 140
+        const val MAX_SCRAP_ORBS = 48
+        const val MAX_SCORCHES = 24
+        const val MAX_FROST_ZONES = 8
+        const val BASTION_X = 165f
+        const val BARRICADE_X = 305f
+        const val STASIS_X1 = 330f
+        const val STASIS_X2 = 490f
+        const val SPAWN_X = 1310f
     }
 
-    var worldWidth = 1080f
-    var worldHeight = 1920f
+    var worldWidth = 1280f
+    var worldHeight = 720f
 
     var phase = BastionPhase.PREP
         private set
     var currentWave = 1
         private set
     var battleSpeed = 1 // 1x or 2x
+
+    // Live Battle Scrap & Permanent Void Shards Meta
+    var battleScrap = 180
+        private set
+    var scrapEarnedThisWave = 0
+        private set
+    var startingScrapLevel = 0
+        private set
+    var commanderLevel = 1
+        private set
+    var waveKills = 0
+        private set
+    var waveTotalEnemies = 0
+        private set
+
+    // Player-Aimed Commander Main Cannon
+    val commanderX = 175f
+    val commanderY = 215f
+    var commanderAimX = 720f
+    var commanderAimY = 440f
+    var commanderAimAngle = 0.12f
+    var commanderHolding = false
+    var commanderCooldown = 0f
+    var commanderRecoil = 0f
+
+    // Siege Juice
+    var hitStopTimer = 0f
+    var microShake = 0f
+    private var scrapChimeCombo = 0
 
     // Fortress & Fortification Levels
     var hullLevel = 1
@@ -84,7 +116,10 @@ class BastionEngine(
     val projectiles = Array(MAX_PROJECTILES) { BastionProjectile() }
     val beams = Array(MAX_BEAMS) { BastionBeam() }
     val particles = Array(MAX_PARTICLES) { BastionParticle() }
-    val mines = Array(3) { BastionMine(x = 345f, y = 0f, lane = it, armed = false) }
+    val scrapOrbs = Array(MAX_SCRAP_ORBS) { BastionScrapOrb() }
+    val scorchMarks = Array(MAX_SCORCHES) { BastionScorch() }
+    val frostZones = Array(MAX_FROST_ZONES) { BastionFrostZone() }
+    val mines = Array(3) { BastionMine(x = 385f, y = 0f, lane = it, armed = false) }
 
     private var nextEnemyId = 1
     private var waveElapsed = 0f
@@ -104,15 +139,19 @@ class BastionEngine(
     }
 
     fun laneY(lane: Int, h: Float = worldHeight): Float {
-        val top = h * 0.34f
-        val span = h * 0.38f
+        val top = h * 0.48f
+        val span = h * 0.34f
         return top + (lane.coerceIn(0, 2) / 2f) * span
     }
 
-    fun turretX(slotIdx: Int): Float = BASTION_X + (slotIdx % 2) * 38f - 18f
+    fun turretX(slotIdx: Int): Float = if (slotIdx % 2 == 0) 105f else 215f
     fun turretY(slotIdx: Int, h: Float = worldHeight): Float {
-        val baseTop = h * 0.28f
-        return baseTop + (slotIdx / 2) * (h * 0.14f)
+        return when (slotIdx) {
+            0 -> h * 0.48f
+            1 -> h * 0.54f
+            2 -> h * 0.70f
+            else -> h * 0.76f
+        }
     }
 
     fun recomputeFortressStats(resetHp: Boolean = false) {
@@ -136,6 +175,16 @@ class BastionEngine(
         for (i in projectiles.indices) projectiles[i].active = false
         for (i in beams.indices) beams[i].active = false
         for (i in particles.indices) particles[i].active = false
+        for (i in scrapOrbs.indices) scrapOrbs[i].active = false
+        for (i in scorchMarks.indices) scorchMarks[i].active = false
+        for (i in frostZones.indices) frostZones[i].active = false
+        val waveDef = BastionWaves.forWave(currentWave)
+        waveKills = 0
+        waveTotalEnemies = waveDef.groups.sumOf { it.count }
+        scrapEarnedThisWave = 0
+        if (currentWave <= 1) {
+            battleScrap = max(battleScrap, 160 + startingScrapLevel * 50)
+        }
         recomputeFortressStats(resetHp = true)
         rearmMines()
     }
@@ -143,7 +192,7 @@ class BastionEngine(
     private fun rearmMines() {
         for (i in mines.indices) {
             mines[i].lane = i
-            mines[i].x = 345f
+            mines[i].x = 385f
             mines[i].y = laneY(i)
             mines[i].armed = minefieldLevel > 0
         }
@@ -159,6 +208,11 @@ class BastionEngine(
         lastWavePerfectBonus = 0
         lastFortressAttackerType = null
         nemesisSpawnedThisWave = false
+        scrapChimeCombo = 0
+        val waveDef = BastionWaves.forWave(currentWave)
+        waveKills = 0
+        waveTotalEnemies = waveDef.groups.sumOf { it.count }
+        scrapEarnedThisWave = 0
         for (i in groupSpawned.indices) groupSpawned[i] = 0
         rearmMines()
         if (!upgrades.isDemoModeSafe) {
@@ -187,14 +241,14 @@ class BastionEngine(
         }
     }
 
-    fun unlockTurretSlot(slotIdx: Int, initialType: BastionTurretType = BastionTurretType.GATLING_RAIL): Boolean {
+    fun unlockTurretSlot(slotIdx: Int, initialType: BastionTurretType? = null): Boolean {
         val slot = turretSlots.getOrNull(slotIdx) ?: return false
         if (slot.unlocked) return false
         val cost = BastionPricing.costForLevel(120, slotIdx - 1)
         if (!upgrades.spendVoidShards(cost)) return false
         slot.unlocked = true
         slot.type = initialType
-        slot.level = 1
+        slot.level = if (initialType != null) 1 else 0
         saveState()
         audio.playUnlock()
         return true
@@ -206,21 +260,61 @@ class BastionEngine(
         val targetType = newType ?: slot.type ?: BastionTurretType.GATLING_RAIL
         return if (slot.type != targetType) {
             val cost = targetType.baseCost
-            if (!upgrades.spendVoidShards(cost)) return false
+            if (battleScrap < cost) return false
+            battleScrap -= cost
             slot.type = targetType
             slot.level = 1
             saveState()
             audio.playUnlock()
             true
         } else {
-            if (slot.level >= 7) return false
+            if (slot.level >= 3) return false
             val cost = BastionPricing.costForLevel(targetType.baseCost, slot.level)
-            if (!upgrades.spendVoidShards(cost)) return false
+            if (battleScrap < cost) return false
+            battleScrap -= cost
             slot.level++
             saveState()
             audio.playUnlock()
             true
         }
+    }
+
+    fun repairBarricadeWithScrap(): Boolean {
+        if (barricadeHp >= barricadeMaxHp) return false
+        val cost = 40
+        if (battleScrap < cost) return false
+        battleScrap -= cost
+        barricadeHp = min(barricadeMaxHp, barricadeHp + barricadeMaxHp * 0.45f)
+        audio.playNova()
+        return true
+    }
+
+    fun upgradeStartingScrap(): Boolean {
+        if (startingScrapLevel >= 5) return false
+        val cost = BastionPricing.costForLevel(120, startingScrapLevel)
+        if (!upgrades.spendVoidShards(cost)) return false
+        startingScrapLevel++
+        battleScrap += 50
+        saveState()
+        audio.playUnlock()
+        return true
+    }
+
+    fun upgradeCommanderCannon(): Boolean {
+        if (commanderLevel >= 5) return false
+        val cost = BastionPricing.costForLevel(130, commanderLevel - 1)
+        if (!upgrades.spendVoidShards(cost)) return false
+        commanderLevel++
+        saveState()
+        audio.playUnlock()
+        return true
+    }
+
+    fun setCommanderAim(vx: Float, vy: Float, holding: Boolean) {
+        commanderAimX = vx.coerceIn(BASTION_X + 20f, SPAWN_X)
+        commanderAimY = vy.coerceIn(worldHeight * 0.20f, worldHeight * 0.95f)
+        commanderAimAngle = atan2(commanderAimY - commanderY, commanderAimX - commanderX).coerceIn(-0.45f, 0.85f)
+        commanderHolding = holding
     }
 
     fun cycleTurretPriority(slotIdx: Int): Boolean {
@@ -243,7 +337,7 @@ class BastionEngine(
             invested += BastionPricing.costForLevel(tType.baseCost, lvl)
         }
         val refund = kotlin.math.round(invested * 0.8f).toInt().coerceAtLeast(1)
-        upgrades.addVoidShards(refund)
+        battleScrap += refund
         slot.type = null
         slot.level = 0
         saveState()
@@ -333,6 +427,8 @@ class BastionEngine(
         }
         audio.playRailgun()
         audio.hapticBoss()
+        hitStopTimer = 0.025f
+        microShake = 8f
         return true
     }
 
@@ -354,6 +450,11 @@ class BastionEngine(
     }
 
     fun update(rawDt: Float) {
+        if (microShake > 0f) microShake = max(0f, microShake - rawDt * 24f)
+        if (hitStopTimer > 0f) {
+            hitStopTimer = max(0f, hitStopTimer - rawDt)
+            return
+        }
         val dt = min(rawDt, 0.05f) * battleSpeed
         if (statusBannerTimer > 0f) statusBannerTimer = max(0f, statusBannerTimer - rawDt)
         if (phase != BastionPhase.SIEGE) return
@@ -361,6 +462,8 @@ class BastionEngine(
         waveElapsed += dt
         if (orbitalBeamCooldown > 0f) orbitalBeamCooldown = max(0f, orbitalBeamCooldown - dt)
         if (shieldOverchargeCooldown > 0f) shieldOverchargeCooldown = max(0f, shieldOverchargeCooldown - dt)
+        updateCommanderCannon(dt)
+        updateScrapOrbsAndZones(dt)
 
         // 1. Deterministic Wave Spawning
         val waveDef = BastionWaves.forWave(currentWave)
@@ -679,8 +782,25 @@ class BastionEngine(
         e.hitFlash = 0.05f
         if (e.hp <= 0f) {
             e.active = false
+            waveKills++
             if (focusedEnemyId == e.id) focusedEnemyId = -1
             spawnParticle(e.x, e.y, 0f, 0f, e.radius * 1.4f, e.type.color, 0.25f, isRing = true)
+            // 3-shard death shatter + deck scorch mark
+            for (s in 0 until 3) {
+                val sa = s * 2.1f + 0.4f
+                spawnParticle(e.x, e.y, cos(sa) * 140f, sin(sa) * 140f, 6f, e.type.color, 0.28f, isRing = false)
+            }
+            spawnScorch(e.x, e.y, e.radius * 1.1f)
+            // Burst 1-3 Gold Scrap Orbs
+            val orbCount = if (e.isBoss) 3 else if (e.type == EnemyType.BRUTE || e.type == EnemyType.SHIELD_LANCER) 2 else 1
+            val orbVal = if (e.isBoss) 45 else 14 + currentWave
+            for (o in 0 until orbCount) {
+                spawnScrapOrb(e.x + (o - 1) * 14f, e.y, orbVal)
+            }
+            if (e.isBoss) {
+                hitStopTimer = 0.025f
+                microShake = 8f
+            }
             audio.playShatter()
             if (e.isNemesis) {
                 val bounty = nemesisSystem.recordVengeanceKill()
@@ -718,8 +838,12 @@ class BastionEngine(
                         val dx = e.x - p.targetX; val dy = e.y - p.targetY
                         if (dx * dx + dy * dy <= 115f * 115f) {
                             e.slowTimer = max(e.slowTimer, if (p.overclocked) 3.5f else 2.0f)
+                            e.x = min(SPAWN_X, e.x + if (e.isBoss) 6f else 20f) // directional right-push knockback
                             damageBastionEnemy(e, p.damage, ignoreShield = true) // lands behind frontal shields!
                         }
+                    }
+                    if (p.overclocked) {
+                        spawnFrostZone(p.targetX, p.targetY)
                     }
                 }
                 continue
@@ -817,6 +941,8 @@ class BastionEngine(
         root.put("barricadeLevel", barricadeLevel)
         root.put("stasisLevel", stasisLevel)
         root.put("minefieldLevel", minefieldLevel)
+        root.put("startingScrapLevel", startingScrapLevel)
+        root.put("commanderLevel", commanderLevel)
         root.put("garrisonClass", garrisonClass.id)
         val arr = JSONArray()
         for (s in turretSlots) {
@@ -842,6 +968,8 @@ class BastionEngine(
             barricadeLevel = root.optInt("barricadeLevel", 1).coerceIn(1, 7)
             stasisLevel = root.optInt("stasisLevel", 0).coerceIn(0, 5)
             minefieldLevel = root.optInt("minefieldLevel", 0).coerceIn(0, 5)
+            startingScrapLevel = root.optInt("startingScrapLevel", 0).coerceIn(0, 5)
+            commanderLevel = root.optInt("commanderLevel", 1).coerceIn(1, 5)
             val gId = root.optString("garrisonClass", HeroClass.CYBER_VANGUARD.id)
             garrisonClass = HeroClass.entries.firstOrNull { it.id == gId } ?: HeroClass.CYBER_VANGUARD
             val arr = root.optJSONArray("turrets")
@@ -857,6 +985,107 @@ class BastionEngine(
                 }
             }
         } catch (_: Exception) {
+        }
+    }
+
+    private fun updateCommanderCannon(dt: Float) {
+        if (commanderRecoil > 0f) commanderRecoil = max(0f, commanderRecoil - dt * 6.5f)
+        if (commanderCooldown > 0f) commanderCooldown = max(0f, commanderCooldown - dt)
+        if (commanderHolding && commanderCooldown <= 0f) {
+            commanderCooldown = 0.22f
+            commanderRecoil = 1f
+            val dmg = 22f + (commanderLevel - 1) * 10f
+            val ca = cos(commanderAimAngle)
+            val sa = sin(commanderAimAngle)
+            spawnProjectile(
+                commanderX + ca * 26f, commanderY + sa * 26f,
+                ca * 1120f, sa * 1120f,
+                dmg, 0xFF00E5FF.toInt(), isMortar = false, overclocked = true
+            )
+            audio.playShoot()
+        }
+    }
+
+    private fun updateScrapOrbsAndZones(dt: Float) {
+        for (i in scrapOrbs.indices) {
+            val orb = scrapOrbs[i]
+            if (!orb.active) continue
+            if (orb.bounceTimer > 0f) {
+                orb.bounceTimer -= dt
+                orb.x += orb.vx * dt
+                orb.y += orb.vy * dt
+                orb.vy += 420f * dt
+            } else {
+                val tx = 760f
+                val ty = 36f
+                val dx = tx - orb.x
+                val dy = ty - orb.y
+                val d = kotlin.math.hypot(dx, dy)
+                if (d <= 28f) {
+                    orb.active = false
+                    battleScrap += orb.value
+                    scrapEarnedThisWave += orb.value
+                    audio.playScrapChime(scrapChimeCombo++)
+                } else {
+                    orb.x += (dx / d) * 980f * dt
+                    orb.y += (dy / d) * 980f * dt
+                }
+            }
+        }
+        for (i in scorchMarks.indices) {
+            val sc = scorchMarks[i]
+            if (sc.active) {
+                sc.life -= dt
+                if (sc.life <= 0f) sc.active = false
+            }
+        }
+        for (i in frostZones.indices) {
+            val fz = frostZones[i]
+            if (!fz.active) continue
+            fz.life -= dt
+            if (fz.life <= 0f) { fz.active = false; continue }
+            for (ei in enemies.indices) {
+                val e = enemies[ei]
+                if (!e.active) continue
+                val dx = e.x - fz.x; val dy = e.y - fz.y
+                if (dx * dx + dy * dy <= fz.radius * fz.radius) {
+                    e.slowTimer = max(e.slowTimer, 0.6f)
+                }
+            }
+        }
+    }
+
+    private fun spawnScrapOrb(x: Float, y: Float, value: Int) {
+        for (i in scrapOrbs.indices) {
+            val orb = scrapOrbs[i]
+            if (!orb.active) {
+                orb.x = x; orb.y = y
+                orb.vx = (Random.nextFloat() - 0.5f) * 140f
+                orb.vy = -160f - Random.nextFloat() * 80f
+                orb.value = value; orb.bounceTimer = 0.35f; orb.active = true
+                return
+            }
+        }
+    }
+
+    private fun spawnScorch(x: Float, y: Float, radius: Float) {
+        for (i in scorchMarks.indices) {
+            val sc = scorchMarks[i]
+            if (!sc.active) {
+                sc.x = x; sc.y = y; sc.radius = radius
+                sc.life = 4.0f; sc.maxLife = 4.0f; sc.active = true
+                return
+            }
+        }
+    }
+
+    private fun spawnFrostZone(x: Float, y: Float) {
+        for (i in frostZones.indices) {
+            val fz = frostZones[i]
+            if (!fz.active) {
+                fz.x = x; fz.y = y; fz.radius = 95f; fz.life = 3.5f; fz.active = true
+                return
+            }
         }
     }
 }

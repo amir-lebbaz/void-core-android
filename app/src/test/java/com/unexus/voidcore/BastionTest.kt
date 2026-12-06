@@ -3,6 +3,8 @@ package com.unexus.voidcore
 import com.unexus.voidcore.game.BastionEngine
 import com.unexus.voidcore.game.BastionPhase
 import com.unexus.voidcore.game.BastionPricing
+import com.unexus.voidcore.game.BastionRenderer
+import com.unexus.voidcore.game.BastionTargetPriority
 import com.unexus.voidcore.game.BastionTurretType
 import com.unexus.voidcore.game.BastionWaves
 import com.unexus.voidcore.game.EnemyType
@@ -48,7 +50,7 @@ class BastionTest {
     }
 
     @Test
-    fun verifySharedEconomyPricingFocusTargetAndCrossGamePerks() {
+    fun verifyBattleScrapTurretBuildUpgradeSellAndCrossGamePerks() {
         val context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("void_core_save_v1", android.content.Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("bastion_state_v1", android.content.Context.MODE_PRIVATE).edit().clear().commit()
@@ -57,25 +59,36 @@ class BastionTest {
         val audio = ProceduralAudio(context)
         val engine = BastionEngine(context, upgrades, audio)
 
-        // 1. Exponential pricing & shared Void Shards deduction
-        assertEquals(90, BastionPricing.costForLevel(90, 0))
-        assertEquals(158, BastionPricing.costForLevel(90, 1))
-        upgrades.addVoidShards(500)
-        val beforeShards = upgrades.voidShards
+        // 1. Live Battle Scrap deduction for building & Lv1 -> Lv2 -> Lv3 turret evolution
+        val scrapBefore = engine.battleScrap
         assertTrue(engine.installOrUpgradeTurret(1, BastionTurretType.CRYO_MORTAR))
-        assertEquals(beforeShards - BastionTurretType.CRYO_MORTAR.baseCost, upgrades.voidShards)
+        assertEquals(scrapBefore - BastionTurretType.CRYO_MORTAR.baseCost, engine.battleScrap)
+        assertEquals(1, engine.turretSlots[1].level)
 
-        // 2. Tap-to-Focus target override during Siege
-        engine.startPrepForWave(1)
-        engine.launchWave()
-        assertEquals(BastionPhase.SIEGE, engine.phase)
-        for (i in 0 until 6) engine.update(0.05f) // 0.30s spawns first Swarmer
-        val activeEnemy = engine.enemies.firstOrNull { it.active }
-        assertTrue(activeEnemy != null)
-        assertTrue(engine.focusTargetAt(activeEnemy!!.x, activeEnemy.y))
-        assertEquals(activeEnemy.id, engine.focusedEnemyId)
+        // Give scrap to upgrade Lv1 -> Lv2 -> Lv3 (capped at Lv3)
+        val scrapField = BastionEngine::class.java.getDeclaredField("battleScrap")
+        scrapField.isAccessible = true
+        scrapField.setInt(engine, 2000)
+        assertTrue(engine.installOrUpgradeTurret(1, BastionTurretType.CRYO_MORTAR)) // Lv2
+        assertEquals(2, engine.turretSlots[1].level)
+        assertTrue(engine.installOrUpgradeTurret(1, BastionTurretType.CRYO_MORTAR)) // Lv3
+        assertEquals(3, engine.turretSlots[1].level)
+        assertFalse(engine.installOrUpgradeTurret(1, BastionTurretType.CRYO_MORTAR)) // Cap at Lv3
 
-        // 3. Cross-game Wave 5/10/15/20 milestone perks
+        // 2. 80% Sell refund returns Battle Scrap
+        val scrapPreSell = engine.battleScrap
+        val refunded = engine.sellTurret(0)
+        assertEquals(72, refunded)
+        assertEquals(scrapPreSell + 72, engine.battleScrap)
+
+        // 3. Permanent Void Shards unlock Pads 3 & 4
+        upgrades.addVoidShards(1000)
+        val shardsBefore = upgrades.voidShards
+        assertTrue(engine.unlockTurretSlot(2))
+        assertTrue(engine.turretSlots[2].unlocked)
+        assertTrue(upgrades.voidShards < shardsBefore)
+
+        // 4. Cross-game Wave 5/10/15/20 milestone perks
         val baseShardMult = upgrades.shardMultiplier()
         val baseDmgMult = upgrades.damageMultiplier()
         assertEquals(0, upgrades.bastionBonusRerolls())
@@ -99,7 +112,7 @@ class BastionTest {
     }
 
     @Test
-    fun verifyTargetPrioritySellRefundPerfectDefenseAndVirtualTouch() {
+    fun verifyCommanderCannonAimFocusTargetScrapOrbsAnd1280x720Viewport() {
         val context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("void_core_save_v1", android.content.Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("bastion_state_v1", android.content.Context.MODE_PRIVATE).edit().clear().commit()
@@ -108,33 +121,33 @@ class BastionTest {
         val audio = ProceduralAudio(context)
         val engine = BastionEngine(context, upgrades, audio)
 
-        // 1. Target Priority cycling
-        assertEquals(com.unexus.voidcore.game.BastionTargetPriority.FIRST, engine.turretSlots[0].priority)
-        assertTrue(engine.cycleTurretPriority(0))
-        assertEquals(com.unexus.voidcore.game.BastionTargetPriority.STRONGEST, engine.turretSlots[0].priority)
-        assertTrue(engine.cycleTurretPriority(0))
-        assertEquals(com.unexus.voidcore.game.BastionTargetPriority.SUPPORT, engine.turretSlots[0].priority)
-        assertTrue(engine.cycleTurretPriority(0))
-        assertEquals(com.unexus.voidcore.game.BastionTargetPriority.FIRST, engine.turretSlots[0].priority)
+        // 1. 1280x720 virtual viewport scaling & inverse touch across 720p, 1080p, 1440p
+        assertEquals(1.0f, BastionRenderer.computeScale(1280f, 720f), 0.001f)
+        assertEquals(1.5f, BastionRenderer.computeScale(1920f, 1080f), 0.001f)
+        assertEquals(2.0f, BastionRenderer.computeScale(2560f, 1440f), 0.001f)
+        assertEquals(640f, BastionRenderer.screenToVirtualX(960f, 1920f, 1080f), 0.01f)
+        assertEquals(360f, BastionRenderer.screenToVirtualY(540f, 1920f, 1080f), 0.01f)
 
-        // 2. Locked slot installs chosen turret type (not always Gatling)
-        upgrades.addVoidShards(1000)
-        assertTrue(engine.installOrUpgradeTurret(2, BastionTurretType.TESLA_COIL))
-        assertTrue(engine.turretSlots[2].unlocked)
-        assertEquals(BastionTurretType.TESLA_COIL, engine.turretSlots[2].type)
-
-        // 3. Prep-phase 80% Sell refund
-        val shardsBeforeSell = upgrades.voidShards
-        val refunded = engine.sellTurret(0)
-        assertEquals(72, refunded) // 80% of 90
-        assertEquals(shardsBeforeSell + 72, upgrades.voidShards)
-        assertEquals(null, engine.turretSlots[0].type)
-        assertEquals(0, engine.turretSlots[0].level)
-
-        // 4. Perfect Defense +25% Bonus when Wave clears with zero hull damage
+        // 2. Commander Main Cannon aiming & firing + quick-tap Focus Target
         engine.startPrepForWave(1)
         engine.launchWave()
-        // Fast-forward wave 1 spawns and clear active enemies cleanly
+        assertEquals(BastionPhase.SIEGE, engine.phase)
+        engine.setCommanderAim(800f, 400f, holding = true)
+        assertTrue(engine.commanderAimAngle in -0.45f..0.85f)
+        for (i in 0 until 6) engine.update(0.05f)
+        val activeProj = engine.projectiles.any { it.active && !it.isEnemy }
+        assertTrue("Holding Commander Cannon must fire piercing cyan bolts", activeProj)
+
+        val activeEnemy = engine.enemies.firstOrNull { it.active }
+        assertTrue(activeEnemy != null)
+        assertTrue(engine.focusTargetAt(activeEnemy!!.x, activeEnemy.y))
+        assertEquals(activeEnemy.id, engine.focusedEnemyId)
+
+        // 3. Target Priority cycling & Perfect Defense +25% Bonus
+        assertEquals(BastionTargetPriority.FIRST, engine.turretSlots[0].priority)
+        assertTrue(engine.cycleTurretPriority(0))
+        assertEquals(BastionTargetPriority.STRONGEST, engine.turretSlots[0].priority)
+
         for (step in 0 until 260) {
             for (e in engine.enemies) {
                 if (e.active) e.active = false
@@ -144,18 +157,7 @@ class BastionTest {
         }
         assertEquals(BastionPhase.WAVE_CLEAR, engine.phase)
         assertFalse(engine.tookHullDamageThisWave)
-        assertTrue("Perfect defense bonus must be > 0", engine.lastWavePerfectBonus > 0)
-
-        // 5. BastionRenderer Virtual 1080x1920 Touch Projection
-        val s1080 = com.unexus.voidcore.game.BastionRenderer.computeScale(1080f, 2400f)
-        assertEquals(1.0f, s1080, 0.001f)
-        assertEquals(540f, com.unexus.voidcore.game.BastionRenderer.screenToVirtualX(540f, 1080f, 2400f), 0.01f)
-        assertEquals(960f, com.unexus.voidcore.game.BastionRenderer.screenToVirtualY(1200f, 1080f, 2400f), 0.01f)
-
-        val s1440 = com.unexus.voidcore.game.BastionRenderer.computeScale(1440f, 3120f)
-        assertEquals(1440f / 1080f, s1440, 0.001f)
-        assertEquals(540f, com.unexus.voidcore.game.BastionRenderer.screenToVirtualX(720f, 1440f, 3120f), 0.01f)
-        assertEquals(960f, com.unexus.voidcore.game.BastionRenderer.screenToVirtualY(1560f, 1440f, 3120f), 0.01f)
+        assertTrue(engine.lastWavePerfectBonus > 0)
 
         audio.release()
     }

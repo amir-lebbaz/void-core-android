@@ -10,12 +10,14 @@ import android.os.Build
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
-import kotlin.math.max
+import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.sin
 
 /**
- * Isolated Tactical UI & Input View for VOID BASTION (Game 2).
- * Zero joystick: Prep Phase Wave Intel & Turret Customization -> Siege Phase Tap-to-Focus & Active Skills.
+ * Clean, Zero-Clutter Tactical UI & Input View for VOID BASTION (Game 2).
+ * Features: 4-item Top Bar, Visual Icon Wave Intel Strip, On-Tower Radial Build Wheel,
+ * Fortress Meta Upgrades Modal, and Touch-and-Hold Commander Main Cannon.
  */
 class BastionView(
     context: Context,
@@ -36,20 +38,22 @@ class BastionView(
         private const val ACT_TOGGLE_SPEED = 3
         private const val ACT_ORBITAL_BEAM = 4
         private const val ACT_SHIELD_OVERCHARGE = 5
-        private const val ACT_SELECT_SLOT = 6
-        private const val ACT_INSTALL_TURRET = 7
-        private const val ACT_UPGRADE_HULL = 8
-        private const val ACT_UPGRADE_BARRICADE = 9
-        private const val ACT_UPGRADE_STASIS = 10
-        private const val ACT_UPGRADE_MINES = 11
-        private const val ACT_CYCLE_GARRISON = 12
-        private const val ACT_NEXT_WAVE = 13
-        private const val ACT_RETRY_WAVE = 14
-        private const val ACT_CYCLE_PRIORITY = 15
-        private const val ACT_SELL_TURRET = 16
+        private const val ACT_OPEN_FORTIFY = 6
+        private const val ACT_CLOSE_FORTIFY = 7
+        private const val ACT_REPAIR_SCRAP = 8
+        private const val ACT_UPGRADE_HULL = 9
+        private const val ACT_UPGRADE_BARRICADE = 10
+        private const val ACT_UPGRADE_STASIS = 11
+        private const val ACT_UPGRADE_MINES = 12
+        private const val ACT_UPGRADE_SCRAP_START = 13
+        private const val ACT_UPGRADE_COMMANDER = 14
+        private const val ACT_CYCLE_GARRISON = 15
+        private const val ACT_UNLOCK_PAD = 16
+        private const val ACT_NEXT_WAVE = 17
+        private const val ACT_RETRY_WAVE = 18
     }
 
-    private var safeTop = 36f
+    private var safeTop = 24f
     private fun dp(v: Float): Float = v * resources.displayMetrics.density
     private fun sp(v: Float): Float = v * resources.displayMetrics.scaledDensity
 
@@ -57,11 +61,25 @@ class BastionView(
     private val renderer = BastionRenderer()
     private val uiFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val uiStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val tempRect = RectF()
     private val panelPath = Path()
     private val hitBoxes = Array(32) { HitBox() }
     private var hitBoxCount = 0
 
-    private var selectedSlotIdx = 0
+    // On-Tower Radial Build / Upgrade Wheel state (virtual 1280x720)
+    private var radialSlotIdx = -1
+    private var radialCx = 0f
+    private var radialCy = 0f
+
+    // Fortress Upgrades modal
+    private var fortifyModalOpen = false
+
+    // Touch tracking for quick-tap Focus Target vs hold Commander Cannon
+    private var downTimeMs = 0L
+    private var downVx = 0f
+    private var downVy = 0f
+    private var consumedByUi = false
+
     private var running = false
     private var lastNanos = 0L
     private var timeSec = 0f
@@ -84,7 +102,7 @@ class BastionView(
     }
 
     override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
-        val minInset = dp(16f)
+        val minInset = dp(12f)
         safeTop = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             insets.getInsets(android.view.WindowInsets.Type.systemBars()).top.toFloat().coerceAtLeast(minInset)
         } else {
@@ -108,172 +126,196 @@ class BastionView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
         hitBoxCount = 0
+        val w = width.toFloat().coerceAtLeast(1f)
+        val h = height.toFloat().coerceAtLeast(1f)
 
-        renderer.render(canvas, engine, w, h, timeSec)
+        renderer.render(canvas, engine, w, h, timeSec, radialSlotIdx, radialCx, radialCy)
         drawTopHud(canvas, w)
 
+        if (engine.statusBannerTimer > 0f && engine.statusBannerText != null) {
+            val by = safeTop + dp(56f)
+            renderer.buildChamferedRect(panelPath, w * 0.5f - dp(155f), by, w * 0.5f + dp(155f), by + dp(28f), 10f)
+            uiFill.color = 0xDD0B1222.toInt(); canvas.drawPath(panelPath, uiFill)
+            uiStroke.color = 0xFF10B981.toInt(); uiStroke.strokeWidth = 2f; canvas.drawPath(panelPath, uiStroke)
+            renderer.drawText(canvas, engine.statusBannerText!!, w * 0.5f, by + dp(19f), sp(11.5f), 0xFF6EE7B7.toInt())
+        }
+
+        if (fortifyModalOpen) {
+            drawFortifyModal(canvas, w, h)
+            return
+        }
+
         when (engine.phase) {
-            BastionPhase.PREP -> drawPrepPanel(canvas, w, h)
-            BastionPhase.SIEGE -> drawSiegeControls(canvas, w, h)
+            BastionPhase.PREP -> drawPrepHud(canvas, w, h)
+            BastionPhase.SIEGE -> drawSiegeHud(canvas, w, h)
             BastionPhase.WAVE_CLEAR -> drawOutcomeModal(canvas, w, h, true)
             BastionPhase.DEFEAT -> drawOutcomeModal(canvas, w, h, false)
         }
     }
 
     private fun drawTopHud(canvas: Canvas, w: Float) {
-        val hudBottom = safeTop + dp(52f)
-        uiFill.color = 0xDD0B0F1A.toInt()
-        canvas.drawRect(0f, 0f, w, hudBottom, uiFill)
+        val barH = safeTop + dp(46f)
+        uiFill.color = 0xCC0A0F1E.toInt()
+        canvas.drawRect(0f, 0f, w, barH, uiFill)
 
-        val btnY = safeTop + dp(4f)
-        val btnH = dp(26f)
-        drawBtn(canvas, 20f, btnY, dp(64f), btnH, "القائمة", 0xFF152238.toInt(), 0xFF06B6D4.toInt(), ACT_BACK_MENU, 0, sp(11f))
-        val waveDef = BastionWaves.forWave(engine.currentWave)
-        renderer.drawText(canvas, waveDef.titleAr, w * 0.5f, safeTop + dp(20f), sp(13f), if (waveDef.isBossWave) 0xFFFF2A4B.toInt() else 0xFFFACC15.toInt())
-        renderer.drawText(
-            canvas,
-            "الحصن: ${engine.bastionHp.toInt()}/${engine.bastionMaxHp.toInt()}  •  الحاجز: ${engine.barricadeHp.toInt()}  •  🔮 ${upgrades.voidShards}",
-            w * 0.5f, safeTop + dp(41f), sp(10.5f), Color.WHITE
-        )
+        val btnY = safeTop + dp(6f)
+        val btnH = dp(32f)
+        // 1. Pause / Menu
+        drawBtn(canvas, dp(10f), btnY, dp(64f), btnH, "القائمة", 0xFF152238.toInt(), 0xFF00E5FF.toInt(), ACT_BACK_MENU, 0, sp(11f))
+
+        // 2. Wave Progress Bar (WAVE X / 20)
+        val waveProgW = min(dp(145f), w * 0.28f)
+        val waveLeft = dp(82f)
+        val waveFrac = if (engine.waveTotalEnemies > 0) (engine.waveKills.toFloat() / engine.waveTotalEnemies).coerceIn(0f, 1f) else 0f
+        uiFill.color = 0xFF1E293B.toInt()
+        canvas.drawRect(waveLeft, btnY, waveLeft + waveProgW, btnY + btnH, uiFill)
+        uiFill.color = 0xFF00E5FF.toInt()
+        canvas.drawRect(waveLeft, btnY, waveLeft + waveProgW * waveFrac, btnY + btnH, uiFill)
+        uiStroke.color = 0xFF38BDF8.toInt(); uiStroke.strokeWidth = 1.6f
+        canvas.drawRect(waveLeft, btnY, waveLeft + waveProgW, btnY + btnH, uiStroke)
+        renderer.drawText(canvas, "موجة ${engine.currentWave}/20", waveLeft + waveProgW * 0.5f, btnY + dp(21f), sp(11.5f), Color.WHITE)
+
+        // 3. Battle Scrap + Void Shards
+        val curX = waveLeft + waveProgW + dp(14f)
+        renderer.drawText(canvas, "🪙${engine.battleScrap}   🔮${upgrades.voidShards}", curX + dp(68f), btnY + dp(21f), sp(12f), 0xFFFACC15.toInt())
+
+        // 4. 1x / 2x Speed Toggle
         drawBtn(
-            canvas, w - 20f - dp(62f), btnY, dp(62f), btnH, "${engine.battleSpeed}x سرعة",
+            canvas, w - dp(72f), btnY, dp(62f), btnH, "${engine.battleSpeed}x",
             if (engine.battleSpeed == 2) 0xFFFACC15.toInt() else 0xFF152238.toInt(),
-            0xFFFACC15.toInt(), ACT_TOGGLE_SPEED, 0, sp(10.5f),
+            0xFFFACC15.toInt(), ACT_TOGGLE_SPEED, 0, sp(12f),
             if (engine.battleSpeed == 2) 0xFF050811.toInt() else Color.WHITE
         )
     }
 
-    private fun drawPrepPanel(canvas: Canvas, w: Float, h: Float) {
+    private fun drawPrepHud(canvas: Canvas, w: Float, h: Float) {
+        // Compact Visual Wave Intel Strip (Mini Enemy Silhouette Icons + Counts)
         val waveDef = BastionWaves.forWave(engine.currentWave)
-        val intelTop = safeTop + dp(58f)
-        // Wave Intel Banner
-        renderer.buildChamferedRect(panelPath, 24f, intelTop, w - 24f, intelTop + dp(34f), 14f)
-        uiFill.color = 0xE60F172A.toInt(); canvas.drawPath(panelPath, uiFill)
-        uiStroke.color = 0xFF38BDF8.toInt(); uiStroke.strokeWidth = 2f; canvas.drawPath(panelPath, uiStroke)
-        renderer.drawText(canvas, "استخبارات الموجة: ${waveDef.intelAr}", w * 0.5f, intelTop + dp(22f), sp(10.5f), 0xFFBAE6FD.toInt())
+        val stripY = safeTop + dp(52f)
+        val stripW = min(dp(340f), w - dp(24f))
+        val stripL = (w - stripW) * 0.5f
+        renderer.buildChamferedRect(panelPath, stripL, stripY, stripL + stripW, stripY + dp(40f), 12f)
+        uiFill.color = 0xDC0F172A.toInt(); canvas.drawPath(panelPath, uiFill)
+        uiStroke.color = 0xFF38BDF8.toInt(); uiStroke.strokeWidth = 1.8f; canvas.drawPath(panelPath, uiStroke)
 
-        // Bottom Tactical Customization Deck
-        val top = h - 456f
-        renderer.buildChamferedRect(panelPath, 18f, top, w - 18f, h - 18f, 18f)
-        uiFill.color = 0xEE0B1222.toInt(); canvas.drawPath(panelPath, uiFill)
-        uiStroke.color = 0xFF06B6D4.toInt(); uiStroke.strokeWidth = 2.5f; canvas.drawPath(panelPath, uiStroke)
-
-        // Row 1: 6 Turret Hardpoint Selectors
-        val slotW = (w - 84f) / 6f
-        for (i in 0 until 6) {
-            val sx = 28f + i * (slotW + 5.5f)
-            val slot = engine.turretSlots[i]
-            val ocTag = if (slot.level >= 3) "⚡" else ""
-            val lbl = if (!slot.unlocked) "🔒#${i + 1}" else "${slot.type?.nameAr?.take(4) ?: "فارغ"} م${slot.level}$ocTag"
-            val border = if (selectedSlotIdx == i) 0xFFFACC15.toInt() else 0xFF38BDF8.toInt()
-            drawBtn(canvas, sx, top + 14f, slotW, 48f, lbl, if (selectedSlotIdx == i) 0xFF1E293B.toInt() else 0xFF0F172A.toInt(), border, ACT_SELECT_SLOT, i, 12.5f)
+        val gCount = waveDef.groups.size.coerceAtLeast(1)
+        val segW = stripW / gCount
+        for (i in waveDef.groups.indices) {
+            val g = waveDef.groups[i]
+            val cx = stripL + segW * (i + 0.35f)
+            val cy = stripY + dp(20f)
+            val bmp = renderer.spriteCache.getEnemyBitmap(g.type)
+            val ir = dp(13f)
+            tempRect.set(cx - ir, cy - ir, cx + ir, cy + ir)
+            canvas.drawBitmap(bmp, null, tempRect, null)
+            renderer.drawText(canvas, "x${g.count}", cx + dp(24f), cy + dp(5f), sp(12f), Color.WHITE)
         }
 
-        // Row 1b: Priority & Sell Controls for Selected Turret
-        val selSlot = engine.turretSlots[selectedSlotIdx]
-        if (selSlot.unlocked && selSlot.type != null) {
-            val halfW = (w - 68f) * 0.5f
-            drawBtn(
-                canvas, 28f, top + 70f, halfW, 40f,
-                "🎯 الأولوية: ${selSlot.priority.labelAr}",
-                0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_CYCLE_PRIORITY, selectedSlotIdx, 14f
-            )
-            drawBtn(
-                canvas, 40f + halfW, top + 70f, halfW, 40f,
-                "♻️ بيع البرج (استرداد 80%)",
-                0xFF2A1215.toInt(), 0xFFFF7A00.toInt(), ACT_SELL_TURRET, selectedSlotIdx, 14f
-            )
-        } else {
-            val statusTxt = if (!selSlot.unlocked) "منصة مقفلة — اختر برجاً لفتحها وتركيبه فوراً" else "منصة فارغة — اختر برجاً للتركيب"
-            renderer.drawText(canvas, statusTxt, w * 0.5f, top + 96f, 15f, 0xFF94A3B8.toInt())
-        }
+        // Bottom-Left: FORTIFY Button
+        val botY = h - dp(62f)
+        drawBtn(canvas, dp(16f), botY, dp(136f), dp(46f), "🛡️ تحصين وترقية", 0xDD0F172A.toInt(), 0xFF38BDF8.toInt(), ACT_OPEN_FORTIFY, 0, sp(12f))
 
-        // Row 2: 4 Turret Types (Install / Upgrade on selected slot)
-        val tTypes = BastionTurretType.entries
-        val tW = (w - 80f) / 4f
-        for (i in tTypes.indices) {
-            val tt = tTypes[i]
-            val tx = 28f + i * (tW + 8f)
-            val cost = if (!selSlot.unlocked) BastionPricing.costForLevel(120, selectedSlotIdx - 1)
-            else if (selSlot.type == tt) BastionPricing.costForLevel(tt.baseCost, selSlot.level)
-            else tt.baseCost
-            val lbl = if (!selSlot.unlocked) "فتح ${tt.nameAr.take(5)} 🔮$cost" else if (selSlot.type == tt) "ترقية ${tt.nameAr} 🔮$cost" else "${tt.nameAr} 🔮$cost"
-            drawBtn(canvas, tx, top + 120f, tW, 62f, lbl, 0xFF152238.toInt(), tt.color, ACT_INSTALL_TURRET, i, 12.5f)
-        }
-
-        // Row 3: Fortifications + Garrison Hero
-        val fW = (w - 92f) / 5f
-        val hullCost = BastionPricing.costForLevel(130, engine.hullLevel - 1)
-        val barCost = BastionPricing.costForLevel(110, engine.barricadeLevel - 1)
-        val staCost = BastionPricing.costForLevel(140, engine.stasisLevel)
-        val minCost = BastionPricing.costForLevel(130, engine.minefieldLevel)
-        drawBtn(canvas, 28f, top + 194f, fW, 62f, "هيكل م${engine.hullLevel}\n🔮$hullCost", 0xFF152238.toInt(), 0xFF06B6D4.toInt(), ACT_UPGRADE_HULL, 0, 12.5f)
-        drawBtn(canvas, 28f + (fW + 9f), top + 194f, fW, 62f, "حاجز م${engine.barricadeLevel}\n🔮$barCost", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_UPGRADE_BARRICADE, 0, 12.5f)
-        drawBtn(canvas, 28f + (fW + 9f) * 2f, top + 194f, fW, 62f, "ركود م${engine.stasisLevel}\n🔮$staCost", 0xFF152238.toInt(), 0xFF22D3EE.toInt(), ACT_UPGRADE_STASIS, 0, 12.5f)
-        drawBtn(canvas, 28f + (fW + 9f) * 3f, top + 194f, fW, 62f, "ألغام م${engine.minefieldLevel}\n🔮$minCost", 0xFF152238.toInt(), 0xFF14B8A6.toInt(), ACT_UPGRADE_MINES, 0, 12.5f)
-        drawBtn(canvas, 28f + (fW + 9f) * 4f, top + 194f, fW, 62f, "البطل:\n${engine.garrisonClass.nameAr}", 0xFF152238.toInt(), engine.garrisonClass.accentColor, ACT_CYCLE_GARRISON, 0, 12.5f)
-
-        // Row 4: LAUNCH WAVE
-        drawBtn(canvas, 36f, top + 272f, w - 72f, 82f, "🚀 إطلاق الموجة ${engine.currentWave} (LAUNCH WAVE)", 0xFF10B981.toInt(), Color.WHITE, ACT_LAUNCH_WAVE, 0, 24f, 0xFF050811.toInt())
+        // Bottom-Right: Pulsing LAUNCH WAVE Button
+        val pulse = (0.85f + 0.15f * sin(timeSec * 6f))
+        val lW = dp(176f)
+        drawBtn(canvas, w - dp(16f) - lW, botY, lW, dp(46f), "🚀 إطلاق الموجة", Color.argb((pulse * 255).toInt(), 16, 185, 129), Color.WHITE, ACT_LAUNCH_WAVE, 0, sp(14f), 0xFF050811.toInt())
     }
 
-    private fun drawSiegeControls(canvas: Canvas, w: Float, h: Float) {
-        val barY = h - 118f
-        val beamLbl = if (engine.orbitalTargetingActive) "🎯 اضغط على العدو للقصف"
-        else if (engine.orbitalBeamCooldown <= 0f) "☄️ شعاع مداري (جاهز)"
-        else "☄️ شعاع مداري (${engine.orbitalBeamCooldown.toInt()}ث)"
+    private fun drawSiegeHud(canvas: Canvas, w: Float, h: Float) {
+        val barY = h - dp(58f)
+        val bw = min(dp(156f), w * 0.40f)
+        val bh = dp(44f)
+        val beamLbl = if (engine.orbitalTargetingActive) "🎯 اضغط للقصف"
+        else if (engine.orbitalBeamCooldown <= 0f) "☄️ شعاع مداري"
+        else "☄️ ${engine.orbitalBeamCooldown.toInt()}ث"
         drawBtn(
-            canvas, 28f, barY, w * 0.46f, 82f, beamLbl,
-            if (engine.orbitalTargetingActive) 0xFF06B6D4.toInt() else 0xDD0F172A.toInt(),
-            0xFF38BDF8.toInt(), ACT_ORBITAL_BEAM, 0, 18f,
+            canvas, dp(14f), barY, bw, bh, beamLbl,
+            if (engine.orbitalTargetingActive) 0xFF00E5FF.toInt() else 0xCC0F172A.toInt(),
+            0xFF38BDF8.toInt(), ACT_ORBITAL_BEAM, 0, sp(12f),
             if (engine.orbitalTargetingActive) 0xFF050811.toInt() else Color.WHITE
         )
 
-        val shLbl = if (engine.shieldOverchargeCooldown <= 0f) "🛡️ شحن الحاجز (+40%)"
-        else "🛡️ شحن الحاجز (${engine.shieldOverchargeCooldown.toInt()}ث)"
+        val shLbl = if (engine.shieldOverchargeCooldown <= 0f) "🛡️ شحن الحاجز"
+        else "🛡️ ${engine.shieldOverchargeCooldown.toInt()}ث"
         drawBtn(
-            canvas, w - 28f - w * 0.46f, barY, w * 0.46f, 82f, shLbl,
-            if (engine.shieldOverchargeCooldown <= 0f) 0xDD0F172A.toInt() else 0xAA0B0F1A.toInt(),
-            0xFF22D3EE.toInt(), ACT_SHIELD_OVERCHARGE, 0, 18f
+            canvas, w - dp(14f) - bw, barY, bw, bh, shLbl,
+            if (engine.shieldOverchargeCooldown <= 0f) 0xCC0F172A.toInt() else 0x880B0F1A.toInt(),
+            0xFF22D3EE.toInt(), ACT_SHIELD_OVERCHARGE, 0, sp(12f)
         )
+    }
+
+    private fun drawFortifyModal(canvas: Canvas, w: Float, h: Float) {
+        uiFill.color = 0xCC050811.toInt()
+        canvas.drawRect(0f, 0f, w, h, uiFill)
+        val cw = min(dp(360f), w - dp(24f))
+        val ch = min(dp(390f), h - dp(40f))
+        val cl = (w - cw) * 0.5f
+        val top = (h - ch) * 0.5f
+        renderer.buildChamferedRect(panelPath, cl, top, cl + cw, top + ch, 16f)
+        uiFill.color = 0xF00B1222.toInt(); canvas.drawPath(panelPath, uiFill)
+        uiStroke.color = 0xFF00E5FF.toInt(); uiStroke.strokeWidth = 2.5f; canvas.drawPath(panelPath, uiStroke)
+
+        renderer.drawText(canvas, "التحصينات الدائمة (🔮 ${upgrades.voidShards})", w * 0.5f, top + dp(28f), sp(14f), 0xFF38BDF8.toInt())
+
+        val bw = (cw - dp(36f)) * 0.5f
+        val bh = dp(44f)
+        val rowY = top + dp(46f)
+        val stepY = dp(52f)
+
+        drawBtn(canvas, cl + dp(12f), rowY, bw, bh, "إصلاح الحاجز (🪙40)", 0xFF152238.toInt(), 0xFF10B981.toInt(), ACT_REPAIR_SCRAP, 0, sp(10.5f))
+        drawBtn(canvas, cl + dp(24f) + bw, rowY, bw, bh, "البطل: ${engine.garrisonClass.nameAr}", 0xFF152238.toInt(), engine.garrisonClass.accentColor, ACT_CYCLE_GARRISON, 0, sp(10.5f))
+
+        val hullCost = BastionPricing.costForLevel(130, engine.hullLevel - 1)
+        val barCost = BastionPricing.costForLevel(110, engine.barricadeLevel - 1)
+        drawBtn(canvas, cl + dp(12f), rowY + stepY, bw, bh, "هيكل م${engine.hullLevel} (🔮$hullCost)", 0xFF152238.toInt(), 0xFF06B6D4.toInt(), ACT_UPGRADE_HULL, 0, sp(10.5f))
+        drawBtn(canvas, cl + dp(24f) + bw, rowY + stepY, bw, bh, "حاجز م${engine.barricadeLevel} (🔮$barCost)", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_UPGRADE_BARRICADE, 0, sp(10.5f))
+
+        val staCost = BastionPricing.costForLevel(140, engine.stasisLevel)
+        val minCost = BastionPricing.costForLevel(130, engine.minefieldLevel)
+        drawBtn(canvas, cl + dp(12f), rowY + stepY * 2, bw, bh, "ركود م${engine.stasisLevel} (🔮$staCost)", 0xFF152238.toInt(), 0xFF22D3EE.toInt(), ACT_UPGRADE_STASIS, 0, sp(10.5f))
+        drawBtn(canvas, cl + dp(24f) + bw, rowY + stepY * 2, bw, bh, "ألغام م${engine.minefieldLevel} (🔮$minCost)", 0xFF152238.toInt(), 0xFF14B8A6.toInt(), ACT_UPGRADE_MINES, 0, sp(10.5f))
+
+        val scrapCost = BastionPricing.costForLevel(120, engine.startingScrapLevel)
+        val cmdCost = BastionPricing.costForLevel(130, engine.commanderLevel - 1)
+        drawBtn(canvas, cl + dp(12f), rowY + stepY * 3, bw, bh, "خردة بداية م${engine.startingScrapLevel} (🔮$scrapCost)", 0xFF152238.toInt(), 0xFFFACC15.toInt(), ACT_UPGRADE_SCRAP_START, 0, sp(10f))
+        drawBtn(canvas, cl + dp(24f) + bw, rowY + stepY * 3, bw, bh, "مدفع القائد م${engine.commanderLevel} (🔮$cmdCost)", 0xFF152238.toInt(), 0xFF00E5FF.toInt(), ACT_UPGRADE_COMMANDER, 0, sp(10f))
+
+        val pad3Lbl = if (engine.turretSlots[2].unlocked) "منصة #3 مفتوحة ✓" else "فتح منصة #3 (🔮${BastionPricing.costForLevel(120, 1)})"
+        val pad4Lbl = if (engine.turretSlots[3].unlocked) "منصة #4 مفتوحة ✓" else "فتح منصة #4 (🔮${BastionPricing.costForLevel(120, 2)})"
+        drawBtn(canvas, cl + dp(12f), rowY + stepY * 4, bw, bh, pad3Lbl, 0xFF152238.toInt(), 0xFFA855F7.toInt(), ACT_UNLOCK_PAD, 2, sp(10f))
+        drawBtn(canvas, cl + dp(24f) + bw, rowY + stepY * 4, bw, bh, pad4Lbl, 0xFF152238.toInt(), 0xFFA855F7.toInt(), ACT_UNLOCK_PAD, 3, sp(10f))
+
+        drawBtn(canvas, cl + dp(24f), top + ch - dp(54f), cw - dp(48f), dp(42f), "إغلاق", 0xFF1E293B.toInt(), 0xFF64748B.toInt(), ACT_CLOSE_FORTIFY, 0, sp(13f))
     }
 
     private fun drawOutcomeModal(canvas: Canvas, w: Float, h: Float, victory: Boolean) {
         uiFill.color = 0xCC050811.toInt()
         canvas.drawRect(0f, 0f, w, h, uiFill)
-        val cw = min(600f, w - 56f)
+        val cw = min(dp(340f), w - dp(32f))
+        val ch = dp(230f)
         val cl = (w - cw) * 0.5f
-        val top = h * 0.25f
-        renderer.buildChamferedRect(panelPath, cl, top, cl + cw, top + 360f, 22f)
+        val top = (h - ch) * 0.5f
+        renderer.buildChamferedRect(panelPath, cl, top, cl + cw, top + ch, 18f)
         uiFill.color = 0xEE0B1222.toInt(); canvas.drawPath(panelPath, uiFill)
         uiStroke.color = if (victory) 0xFF10B981.toInt() else 0xFFFF2A4B.toInt()
-        uiStroke.strokeWidth = 3.5f; canvas.drawPath(panelPath, uiStroke)
+        uiStroke.strokeWidth = 3f; canvas.drawPath(panelPath, uiStroke)
 
         val title = if (victory) "تم صد الموجة ${engine.currentWave}! 🏆" else "سقط الحصن في الموجة ${engine.currentWave}"
-        renderer.drawText(canvas, title, w * 0.5f, top + 74f, 32f, if (victory) 0xFF10B981.toInt() else 0xFFFF2A4B.toInt())
+        renderer.drawText(canvas, title, w * 0.5f, top + dp(44f), sp(16f), uiStroke.color)
         if (victory && engine.currentWave < 20) {
-            drawBtn(canvas, cl + 32f, top + 132f, cw - 64f, 78f, "الموجة التالية (${engine.currentWave + 1})", 0xFF10B981.toInt(), Color.WHITE, ACT_NEXT_WAVE, 0, 24f, 0xFF050811.toInt())
+            drawBtn(canvas, cl + dp(22f), top + dp(76f), cw - dp(44f), dp(48f), "الموجة التالية (${engine.currentWave + 1})", 0xFF10B981.toInt(), Color.WHITE, ACT_NEXT_WAVE, 0, sp(14f), 0xFF050811.toInt())
         } else {
-            drawBtn(canvas, cl + 32f, top + 132f, cw - 64f, 78f, "إعادة المحاولة / التطوير", 0xFF06B6D4.toInt(), Color.WHITE, ACT_RETRY_WAVE, 0, 24f, 0xFF050811.toInt())
+            drawBtn(canvas, cl + dp(22f), top + dp(76f), cw - dp(44f), dp(48f), "إعادة المحاولة / التطوير", 0xFF06B6D4.toInt(), Color.WHITE, ACT_RETRY_WAVE, 0, sp(14f), 0xFF050811.toInt())
         }
-        drawBtn(canvas, cl + 32f, top + 234f, cw - 64f, 68f, "العودة للقائمة الرئيسية", 0xFF152238.toInt(), 0xFF64748B.toInt(), ACT_BACK_MENU, 0, 21f)
+        drawBtn(canvas, cl + dp(22f), top + dp(142f), cw - dp(44f), dp(44f), "العودة للقائمة الرئيسية", 0xFF152238.toInt(), 0xFF64748B.toInt(), ACT_BACK_MENU, 0, sp(13f))
     }
 
     private fun drawBtn(canvas: Canvas, l: Float, t: Float, bw: Float, bh: Float, text: String, bg: Int, border: Int, act: Int, arg: Int, ts: Float, tc: Int = Color.WHITE) {
-        renderer.buildChamferedRect(panelPath, l, t, l + bw, t + bh, 12f)
+        renderer.buildChamferedRect(panelPath, l, t, l + bw, t + bh, 10f)
         uiFill.color = bg; canvas.drawPath(panelPath, uiFill)
-        uiStroke.color = border; uiStroke.strokeWidth = 2.2f; canvas.drawPath(panelPath, uiStroke)
-        val lines = text.split("\n")
-        if (lines.size == 2) {
-            renderer.drawText(canvas, lines[0], l + bw * 0.5f, t + bh * 0.42f, ts, tc)
-            renderer.drawText(canvas, lines[1], l + bw * 0.5f, t + bh * 0.78f, ts, tc)
-        } else {
-            renderer.drawText(canvas, text, l + bw * 0.5f, t + bh * 0.62f, ts, tc)
-        }
+        uiStroke.color = border; uiStroke.strokeWidth = 2f; canvas.drawPath(panelPath, uiStroke)
+        renderer.drawText(canvas, text, l + bw * 0.5f, t + bh * 0.62f, ts, tc)
         if (hitBoxCount < hitBoxes.size) {
             val hb = hitBoxes[hitBoxCount++]
             hb.rect.set(l, t, l + bw, t + bh); hb.action = act; hb.arg = arg
@@ -281,23 +323,112 @@ class BastionView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked != MotionEvent.ACTION_UP) return true
         val x = event.x
         val y = event.y
-        for (i in 0 until hitBoxCount) {
-            val hb = hitBoxes[i]
-            if (hb.rect.contains(x, y)) {
-                handleAction(hb.action, hb.arg)
-                return true
+        val w = width.toFloat().coerceAtLeast(1f)
+        val h = height.toFloat().coerceAtLeast(1f)
+        val vx = BastionRenderer.screenToVirtualX(x, w, h)
+        val vy = BastionRenderer.screenToVirtualY(y, w, h)
+
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                consumedByUi = false
+                for (i in 0 until hitBoxCount) {
+                    val hb = hitBoxes[i]
+                    if (hb.rect.contains(x, y)) {
+                        handleAction(hb.action, hb.arg)
+                        consumedByUi = true
+                        return true
+                    }
+                }
+                if (fortifyModalOpen) return true
+
+                // 1. Check On-Tower Radial Build Wheel
+                if (radialSlotIdx in 0 until BastionEngine.MAX_TURRETS) {
+                    val slot = engine.turretSlots[radialSlotIdx]
+                    if (slot.type == null) {
+                        val dirsX = floatArrayOf(0f, 92f, 0f, -92f)
+                        val dirsY = floatArrayOf(-92f, 0f, 92f, 0f)
+                        val types = BastionTurretType.entries
+                        for (i in types.indices) {
+                            if (hypot(vx - (radialCx + dirsX[i]), vy - (radialCy + dirsY[i])) <= 42f) {
+                                engine.installOrUpgradeTurret(radialSlotIdx, types[i])
+                                radialSlotIdx = -1
+                                consumedByUi = true
+                                return true
+                            }
+                        }
+                    } else {
+                        if (hypot(vx - radialCx, vy - (radialCy - 92f)) <= 42f) {
+                            engine.installOrUpgradeTurret(radialSlotIdx, slot.type)
+                            radialSlotIdx = -1
+                            consumedByUi = true
+                            return true
+                        }
+                        if (hypot(vx - (radialCx + 92f), vy - radialCy) <= 42f) {
+                            engine.cycleTurretPriority(radialSlotIdx)
+                            consumedByUi = true
+                            return true
+                        }
+                        if (hypot(vx - radialCx, vy - (radialCy + 92f)) <= 42f) {
+                            engine.sellTurret(radialSlotIdx)
+                            radialSlotIdx = -1
+                            consumedByUi = true
+                            return true
+                        }
+                    }
+                    radialSlotIdx = -1
+                    consumedByUi = true
+                    return true
+                }
+
+                // 2. Check Tap on any of the 4 Turret Pads
+                for (i in 0 until BastionEngine.MAX_TURRETS) {
+                    val tx = engine.turretX(i)
+                    val ty = engine.turretY(i, BastionRenderer.VIRTUAL_H)
+                    if (hypot(vx - tx, vy - ty) <= 42f) {
+                        val slot = engine.turretSlots[i]
+                        if (!slot.unlocked) {
+                            if (!engine.unlockTurretSlot(i)) {
+                                fortifyModalOpen = true
+                            }
+                        } else {
+                            radialSlotIdx = i
+                            radialCx = tx.coerceIn(130f, 1150f)
+                            radialCy = ty.coerceIn(140f, 580f)
+                            audio.hapticTick()
+                        }
+                        consumedByUi = true
+                        return true
+                    }
+                }
+
+                // 3. Siege Phase: Orbital Targeting OR Commander Cannon Hold + Quick-Tap Focus
+                if (engine.phase == BastionPhase.SIEGE) {
+                    if (engine.orbitalTargetingActive) {
+                        engine.triggerOrbitalBeam(vx, vy)
+                        consumedByUi = true
+                    } else {
+                        downTimeMs = System.currentTimeMillis()
+                        downVx = vx
+                        downVy = vy
+                        engine.setCommanderAim(vx, vy, holding = true)
+                    }
+                }
             }
-        }
-        if (engine.phase == BastionPhase.SIEGE && width > 0 && height > 0) {
-            val worldX = BastionRenderer.screenToVirtualX(x, width.toFloat(), height.toFloat())
-            val worldY = BastionRenderer.screenToVirtualY(y, width.toFloat(), height.toFloat())
-            if (engine.orbitalTargetingActive) {
-                engine.triggerOrbitalBeam(worldX, worldY)
-            } else {
-                engine.focusTargetAt(worldX, worldY)
+            MotionEvent.ACTION_MOVE -> {
+                if (!consumedByUi && engine.phase == BastionPhase.SIEGE && engine.commanderHolding) {
+                    engine.setCommanderAim(vx, vy, holding = true)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!consumedByUi && engine.phase == BastionPhase.SIEGE && engine.commanderHolding) {
+                    val elapsed = System.currentTimeMillis() - downTimeMs
+                    if (elapsed < 180L && hypot(vx - downVx, vy - downVy) < 28f) {
+                        engine.focusTargetAt(vx, vy)
+                    }
+                    engine.setCommanderAim(vx, vy, holding = false)
+                }
             }
         }
         return true
@@ -306,21 +437,23 @@ class BastionView(
     private fun handleAction(act: Int, arg: Int) {
         when (act) {
             ACT_BACK_MENU -> onExitToMenu()
-            ACT_LAUNCH_WAVE -> engine.launchWave()
+            ACT_LAUNCH_WAVE -> { radialSlotIdx = -1; engine.launchWave() }
             ACT_TOGGLE_SPEED -> engine.toggleSpeed()
             ACT_ORBITAL_BEAM -> if (engine.orbitalBeamCooldown <= 0f) engine.orbitalTargetingActive = !engine.orbitalTargetingActive
             ACT_SHIELD_OVERCHARGE -> engine.triggerShieldOvercharge()
-            ACT_SELECT_SLOT -> { selectedSlotIdx = arg; audio.hapticTick() }
-            ACT_INSTALL_TURRET -> BastionTurretType.entries.getOrNull(arg)?.let { engine.installOrUpgradeTurret(selectedSlotIdx, it) }
+            ACT_OPEN_FORTIFY -> { radialSlotIdx = -1; fortifyModalOpen = true }
+            ACT_CLOSE_FORTIFY -> fortifyModalOpen = false
+            ACT_REPAIR_SCRAP -> engine.repairBarricadeWithScrap()
             ACT_UPGRADE_HULL -> engine.upgradeHull()
             ACT_UPGRADE_BARRICADE -> engine.upgradeBarricade()
             ACT_UPGRADE_STASIS -> engine.upgradeStasis()
             ACT_UPGRADE_MINES -> engine.upgradeMinefield()
+            ACT_UPGRADE_SCRAP_START -> engine.upgradeStartingScrap()
+            ACT_UPGRADE_COMMANDER -> engine.upgradeCommanderCannon()
             ACT_CYCLE_GARRISON -> engine.cycleGarrisonHero()
-            ACT_NEXT_WAVE -> engine.startPrepForWave(min(20, engine.currentWave + 1))
-            ACT_RETRY_WAVE -> engine.startPrepForWave(engine.currentWave)
-            ACT_CYCLE_PRIORITY -> engine.cycleTurretPriority(arg)
-            ACT_SELL_TURRET -> engine.sellTurret(arg)
+            ACT_UNLOCK_PAD -> engine.unlockTurretSlot(arg)
+            ACT_NEXT_WAVE -> { radialSlotIdx = -1; engine.startPrepForWave(min(20, engine.currentWave + 1)) }
+            ACT_RETRY_WAVE -> { radialSlotIdx = -1; engine.startPrepForWave(engine.currentWave) }
         }
     }
 }

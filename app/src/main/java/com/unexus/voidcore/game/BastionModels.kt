@@ -13,7 +13,7 @@ enum class BastionPhase {
 enum class BastionTargetPriority(val labelAr: String) {
     FIRST("الأقرب"),
     STRONGEST("الأقوى"),
-    SUPPORT("الدعم")
+    SUPPORT("الخط الخلفي")
 }
 
 enum class BastionTurretType(
@@ -134,5 +134,32 @@ class BastionParticle(
     var life: Float = 0f,
     var maxLife: Float = 0.35f,
     var isRing: Boolean = false,
+    var active: Boolean = false
+)
+
+class BastionScrapOrb(
+    var x: Float = 0f,
+    var y: Float = 0f,
+    var vx: Float = 0f,
+    var vy: Float = 0f,
+    var value: Int = 12,
+    var bounceTimer: Float = 0.35f,
+    var active: Boolean = false
+)
+
+class BastionScorch(
+    var x: Float = 0f,
+    var y: Float = 0f,
+    var radius: Float = 36f,
+    var life: Float = 0f,
+    var maxLife: Float = 4.0f,
+    var active: Boolean = false
+)
+
+class BastionFrostZone(
+    var x: Float = 0f,
+    var y: Float = 0f,
+    var radius: Float = 95f,
+    var life: Float = 0f,
     var active: Boolean = false
 )

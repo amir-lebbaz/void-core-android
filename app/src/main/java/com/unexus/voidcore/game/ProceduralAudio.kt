@@ -554,6 +554,11 @@ class ProceduralAudio(context: Context) {
         hapticBoss()
     }
 
+    fun playScrapChime(combo: Int = 0) {
+        val pitch = (1.10f + (combo.coerceAtMost(6) * 0.06f)).coerceAtMost(1.55f)
+        safePlay(sfxCoin, 0.55f, 1, pitch)
+    }
+
     fun playDash() {
         safePlay(sfxDash, 0.75f, 3)
         hapticTick()
