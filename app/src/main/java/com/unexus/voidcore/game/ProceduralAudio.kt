@@ -532,6 +532,28 @@ class ProceduralAudio(context: Context) {
         hapticBoss()
     }
 
+    fun playPlasmaRoar() {
+        safePlay(sfxNova, 0.45f, 1, 1.15f + (Random.nextFloat() * 0.16f - 0.08f))
+    }
+
+    fun playArcCrack() {
+        safePlay(sfxRailgun, 0.58f, 2, 1.55f + (Random.nextFloat() * 0.16f - 0.08f))
+    }
+
+    fun playMissileSalvo() {
+        safePlay(sfxShoot, 0.55f, 2, 1.32f + (Random.nextFloat() * 0.16f - 0.08f))
+    }
+
+    fun playHijackPulse() {
+        safePlay(sfxLevelUp, 0.72f, 3, 1.18f + (Random.nextFloat() * 0.16f - 0.08f))
+        hapticCrit()
+    }
+
+    fun playDropPodSlam() {
+        safePlay(sfxNova, 0.92f, 4, 0.65f + (Random.nextFloat() * 0.16f - 0.08f))
+        hapticBoss()
+    }
+
     fun playDash() {
         safePlay(sfxDash, 0.75f, 3)
         hapticTick()

@@ -11,8 +11,8 @@ android {
         applicationId = "com.unexus.voidcore"
         minSdk = 24
         targetSdk = 35
-        versionCode = 23
-        versionName = "8.1"
+        versionCode = 24
+        versionName = "8.2"
     }
 
     buildTypes {

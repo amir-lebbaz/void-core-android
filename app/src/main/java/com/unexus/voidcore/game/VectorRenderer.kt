@@ -397,6 +397,16 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
                     canvas.drawCircle(0f, 0f, e.radius * 1.12f, strokePaint)
                 }
                 canvas.restore()
+                if (e.isHijacked) {
+                    // Hijacked weak enemy: neon emerald halo + faint tether to player
+                    strokePaint.color = 0xFF00FF9C.toInt()
+                    strokePaint.strokeWidth = 3.2f
+                    canvas.drawCircle(e.x, e.y, e.radius * 1.25f, strokePaint)
+                    canvas.drawCircle(e.x, e.y - e.radius - 14f, 9f, strokePaint)
+                    strokePaint.color = 0x4400FF9C
+                    strokePaint.strokeWidth = 1.6f
+                    canvas.drawLine(engine.playerX, engine.playerY, e.x, e.y, strokePaint)
+                }
                 if (e.isNemesis) {
                     // Nemesis stolen-trait aura + crimson-gold spiked crown ON TOP
                     strokePaint.color = e.nemesisStolenClass?.accentColor ?: 0xFFFF2A4B.toInt()
@@ -489,6 +499,104 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             fillPaint.color = 0xFFFACC15.toInt()
             canvas.drawCircle(t1x, t1y, 9f, fillPaint)
             canvas.drawCircle(t2x, t2y, 9f, fillPaint)
+        }
+
+        // v8.2 Tactical Support Visuals (AI Phantom, Neural Hijack, Vanguard Drop-In)
+        val sm = engine.supportManager
+        if (sm.phantomActive) {
+            val distToPlayer = hypot(sm.phantomX - engine.playerX, sm.phantomY - engine.playerY)
+            if (distToPlayer > TacticalSupportManager.PHANTOM_LEASH_RADIUS * 0.65f) {
+                val tetherAlpha = (((distToPlayer / TacticalSupportManager.PHANTOM_LEASH_RADIUS) - 0.65f) * 2.8f).coerceIn(0.1f, 1f)
+                strokePaint.color = Color.argb((tetherAlpha * 210).toInt(), 0, 229, 255)
+                strokePaint.strokeWidth = 2.4f
+                canvas.drawLine(engine.playerX, engine.playerY, sm.phantomX, sm.phantomY, strokePaint)
+            }
+            if (sm.phantomWarpFlash > 0f) {
+                strokePaint.color = 0xAA00E5FF.toInt()
+                strokePaint.strokeWidth = 4f
+                canvas.drawLine(sm.phantomX - 18f, sm.phantomY - 8f, engine.playerX, engine.playerY, strokePaint)
+                canvas.drawLine(sm.phantomX + 18f, sm.phantomY + 8f, engine.playerX, engine.playerY, strokePaint)
+            }
+            entityRenderer.drawHeroClass(
+                canvas, engine.playerClass, sm.phantomX, sm.phantomY,
+                sm.phantomAngle, 0.90f, 0.90f, 0f, 0.5f, sm.phantomGlitchTimer > 0f,
+                timeSec, engine.upgrades.performanceMode, alpha = 155
+            )
+            // Compact Phantom HP bar
+            val pFrac = (sm.phantomHp / sm.phantomMaxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            fillPaint.color = 0xAA0F172A.toInt()
+            canvas.drawRect(sm.phantomX - 20f, sm.phantomY - 34f, sm.phantomX + 20f, sm.phantomY - 29f, fillPaint)
+            fillPaint.color = 0xFF00E5FF.toInt()
+            canvas.drawRect(sm.phantomX - 20f, sm.phantomY - 34f, sm.phantomX - 20f + 40f * pFrac, sm.phantomY - 29f, fillPaint)
+        }
+        if (sm.hijackRingTimer > 0f) {
+            val frac = 1f - (sm.hijackRingTimer / 0.45f)
+            strokePaint.color = 0xFF00FF9C.toInt()
+            strokePaint.strokeWidth = 4f * (1f - frac) + 1.5f
+            canvas.drawCircle(sm.hijackRingX, sm.hijackRingY, 460f * frac, strokePaint)
+        }
+        if (sm.summonDropLockTimer > 0f) {
+            val f = sm.summonDropLockTimer / TacticalSupportManager.SUMMON_DROP_LOCK_SEC
+            additiveLinePaint.color = 0xFF00E5FF.toInt()
+            additiveLinePaint.strokeWidth = 14f * f + 4f
+            canvas.drawLine(sm.summonDropX, sm.summonDropY - 900f, sm.summonDropX, sm.summonDropY, additiveLinePaint)
+            strokePaint.color = 0xFFFACC15.toInt()
+            strokePaint.strokeWidth = 3f
+            canvas.drawCircle(sm.summonDropX, sm.summonDropY, 95f * f, strokePaint)
+        } else if (sm.summonActive) {
+            entityRenderer.drawHeroClass(
+                canvas, sm.summonClass, sm.summonX, sm.summonY,
+                sm.summonAngle, 1.0f, 1.0f, 0f, 0.5f, false,
+                timeSec, engine.upgrades.performanceMode, alpha = 235
+            )
+        } else if (sm.summonWarpOutTimer > 0f) {
+            val f = sm.summonWarpOutTimer / 0.35f
+            additiveLinePaint.color = 0xFF00E5FF.toInt()
+            additiveLinePaint.strokeWidth = 18f * f
+            canvas.drawLine(sm.summonX, sm.summonY - 900f, sm.summonX, sm.summonY, additiveLinePaint)
+        }
+
+        // v8.2 Cinematic Weapons (Plasma Embers, Arc Storm & Pylons, Swarm Missiles)
+        for (i in engine.plasmaEmbers.indices) {
+            val pe = engine.plasmaEmbers[i]
+            if (!pe.active) continue
+            val f = (pe.life / pe.maxLife).coerceIn(0f, 1f)
+            val sz = pe.size * f
+            fillPaint.color = pe.color
+            canvas.drawCircle(pe.x, pe.y, sz, fillPaint)
+            fillPaint.color = 0xFFF4FAFF.toInt()
+            canvas.drawCircle(pe.x, pe.y, sz * 0.45f, fillPaint)
+        }
+        for (i in engine.arcPylons.indices) {
+            val py = engine.arcPylons[i]
+            if (!py.active) continue
+            strokePaint.color = py.color
+            strokePaint.strokeWidth = 2.6f
+            canvas.drawCircle(py.x, py.y, 210f, strokePaint)
+            fillPaint.color = 0xFFF4FAFF.toInt()
+            canvas.drawCircle(py.x, py.y, 11f, fillPaint)
+        }
+        if (engine.arcLightningTimer > 0f && engine.arcLightningVertCount >= 4) {
+            additiveLinePaint.color = engine.arcLightningColor
+            additiveLinePaint.strokeWidth = 7f
+            canvas.drawLines(engine.arcLightningVerts, 0, engine.arcLightningVertCount, additiveLinePaint)
+            strokePaint.color = 0xFFF4FAFF.toInt()
+            strokePaint.strokeWidth = 2.5f
+            canvas.drawLines(engine.arcLightningVerts, 0, engine.arcLightningVertCount, strokePaint)
+        }
+        for (i in engine.swarmMissiles.indices) {
+            val m = engine.swarmMissiles[i]
+            if (!m.active) continue
+            strokePaint.color = if (m.isEvolved) 0x88FACC15.toInt() else 0x8800E5FF
+            strokePaint.strokeWidth = 2.5f
+            val trailLimit = if (engine.upgrades.performanceMode) 3 else 5
+            for (c in 0 until trailLimit) {
+                canvas.drawLine(m.contrailX[c], m.contrailY[c], m.contrailX[c + 1], m.contrailY[c + 1], strokePaint)
+            }
+            fillPaint.color = m.color
+            canvas.drawCircle(m.x, m.y, if (m.isEvolved) 7f else 5.5f, fillPaint)
+            fillPaint.color = 0xFFF4FAFF.toInt()
+            canvas.drawCircle(m.x, m.y, 2.5f, fillPaint)
         }
 
         // Hero, Co-op Teammate & Companion Drone (6 Distinct Class Silhouettes + Dash Squash/Stretch)
@@ -990,6 +1098,36 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             18f,
             Color.WHITE
         )
+    }
+
+    fun renderSupportButton(canvas: Canvas, engine: GameEngine, w: Float, h: Float, density: Float = 2f) {
+        val sm = engine.supportManager
+        val sup = sm.equippedSupport
+        val cx = w - 104f
+        val cy = h - 224f
+        val r = (22f * density).coerceIn(38f, 52f)
+        val cd = sm.currentCooldownRemaining()
+        val maxCd = sm.currentCooldownMax().coerceAtLeast(1f)
+        val cdRatio = (cd / maxCd).coerceIn(0f, 1f)
+        val ready = cdRatio <= 0.01f
+
+        if (ready) {
+            models.drawAdditiveBloom(canvas, cx, cy, r * 1.35f, sup.accentColor, 150)
+        }
+        fillPaint.color = if (ready) 0xDD0F172A.toInt() else 0xAA0B0F1A.toInt()
+        canvas.drawCircle(cx, cy, r, fillPaint)
+        strokePaint.color = if (ready) sup.accentColor else 0xFF475569.toInt()
+        strokePaint.strokeWidth = 3f
+        canvas.drawCircle(cx, cy, r, strokePaint)
+
+        if (!ready) {
+            tempRect.set(cx - r, cy - r, cx + r, cy + r)
+            strokePaint.color = sup.accentColor
+            strokePaint.strokeWidth = 4.5f
+            canvas.drawArc(tempRect, -90f, 360f * (1f - cdRatio), false, strokePaint)
+        }
+        val label = if (ready) sup.nameAr.take(6) else "${cd.toInt()}ث"
+        drawShadowedText(canvas, label, cx, cy + 6f, 14f, if (ready) sup.accentColor else 0xFF94A3B8.toInt())
     }
 
     fun renderHud(

@@ -241,7 +241,19 @@ enum class MysteryWeapon(
     CRIMSON_CHAINS("r_chains", HeroClass.CRIMSON_REAPER, "سلاسل الأثير", "تقيّد الأعداء وتمتص طاقتهم", 0, 0, 0xFFA855F7.toInt()),
     SOUL_SAW("r_soulsaw", HeroClass.CRIMSON_REAPER, "منشار الأرواح", "شفرات طاقية تدور حولك بسرعة", 0, 0, 0xFF818CF8.toInt()),
     SANGUINE_DARTS("r_darts", HeroClass.CRIMSON_REAPER, "سهام الفراغ", "رشقة سريعة من السهام الجليدية", 0, 0, 0xFF38BDF8.toInt()),
-    HEMORRHAGE_NOVA("r_nova", HeroClass.CRIMSON_REAPER, "نوفا الأثير", "انفجار طاقي واسع يسحق المحيطين", 0, 0, 0xFF60A5FA.toInt())
+    HEMORRHAGE_NOVA("r_nova", HeroClass.CRIMSON_REAPER, "نوفا الأثير", "انفجار طاقي واسع يسحق المحيطين", 0, 0, 0xFF60A5FA.toInt()),
+
+    // v8.2 Cinematic Weapons (2 classes per weapon family, strict class exclusivity)
+    PLASMA_TORRENT("v_plasmatorrent", HeroClass.CYBER_VANGUARD, "سيل البلازما الزرقاء", "لهب بلازما سماوي يذيب الدروع (+25% ضرر وارد)", 0, 0, 0xFF00E5FF.toInt()),
+    VOIDFIRE_TORRENT("r_voidfire", HeroClass.CRIMSON_REAPER, "سيل نار الفراغ", "لهب أثيري بنفسجي يذيب الدروع (+25% ضرر وارد)", 0, 0, 0xFFC832FF.toInt()),
+    ARC_STORM("a_arcstorm", HeroClass.VOID_ARCANIST, "عاصفة القوس", "برق فوري متشعب يصعق 4-6 أعداء لـ 0.15ث", 0, 0, 0xFF00E5FF.toInt()),
+    CHRONO_ARC_STORM("c_arcstorm", HeroClass.CHRONO_WEAVER, "عاصفة القوس الزمني", "برق فوري متشعب يصعق 4-6 أعداء لـ 0.15ث", 0, 0, 0xFF818CF8.toInt()),
+    SWARM_MISSILES("m_swarm", HeroClass.MECH_ARTIFICER, "صواريخ السرب الدقيقة", "إطلاق ثنائي المراحل يقفل على أهداف متعددة أو الزعيم", 0, 0, 0xFF00E5FF.toInt()),
+    STRIKER_SWARM_MISSILES("s_swarm", HeroClass.PHANTOM_STRIKER, "سرب الصواريخ الخاطفة", "إطلاق ثنائي المراحل يقفل على أهداف متعددة أو الزعيم", 0, 0, 0xFF38BDF8.toInt());
+
+    val isPlasmaTorrent: Boolean get() = this == PLASMA_TORRENT || this == VOIDFIRE_TORRENT
+    val isArcStorm: Boolean get() = this == ARC_STORM || this == CHRONO_ARC_STORM
+    val isSwarmMissiles: Boolean get() = this == SWARM_MISSILES || this == STRIKER_SWARM_MISSILES
 }
 
 enum class WeaponEvolution(
@@ -256,7 +268,13 @@ enum class WeaponEvolution(
     PHANTOM_RAIL("evo_voidlaser", MysteryWeapon.RAIL_SNIPER, "lethal_precision", "شعاع الفويد القاتل", "تطور الشبح: شعاع ليزر عريض بحرجة 100%"),
     MECH_ARMAGEDDON("evo_armageddon", MysteryWeapon.CLUSTER_GRENADES, "overclocked_circuits", "قصف نهاية العالم", "تطور المهندس: عاصفة قذائف مدارية متواصلة"),
     CHRONO_PARADOX("evo_chronoparadox", MysteryWeapon.CHRONO_BLADE, "time_dilation", "مفارقة الزمن", "تطور ناسج الزمن: تجميد وضربات صدى مضاعفة"),
-    CRIMSON_ECLIPSE("evo_crimsoneclipse", MysteryWeapon.BLOOD_SCYTHE, "blood_pact", "كسوف الأثير", "تطور الحاصد: مناجل أثيرية لا تتوقف")
+    CRIMSON_ECLIPSE("evo_crimsoneclipse", MysteryWeapon.BLOOD_SCYTHE, "blood_pact", "كسوف الأثير", "تطور الحاصد: مناجل أثيرية لا تتوقف"),
+    VANGUARD_SUPERNOVA_TORRENT("evo_v_supernova", MysteryWeapon.PLASMA_TORRENT, "titan_plating", "سيل السوبرنوفا", "بلازما حلزونية مزدوجة تنفجر بالعدوى عند القتل"),
+    REAPER_SUPERNOVA_TORRENT("evo_r_supernova", MysteryWeapon.VOIDFIRE_TORRENT, "blood_pact", "سيل فراغ السوبرنوفا", "نار فراغ حلزونية تنفجر بالعدوى عند القتل"),
+    ARCANIST_TEMPEST_MATRIX("evo_a_tempest", MysteryWeapon.ARC_STORM, "astral_resonance", "مصفوفة العاصفة", "تزرع برج تسلا كل 3 ضربات يشكل شبكة صعق"),
+    CHRONO_TEMPEST_MATRIX("evo_c_tempest", MysteryWeapon.CHRONO_ARC_STORM, "time_dilation", "مصفوفة العاصفة الزمنية", "تزرع برج تسلا كل 3 ضربات يشكل شبكة صعق"),
+    MECH_MACROSS_SALVO("evo_m_macross", MysteryWeapon.SWARM_MISSILES, "overclocked_circuits", "وابل ماكروس", "12 صاروخاً بمسارات مزدوجة وموجات صدمة"),
+    STRIKER_MACROSS_SALVO("evo_s_macross", MysteryWeapon.STRIKER_SWARM_MISSILES, "lethal_precision", "وابل ماكروس الخاطف", "12 صاروخاً بمسارات مزدوجة وموجات صدمة")
 }
 
 enum class ArmoryUpgrade(
@@ -436,6 +454,7 @@ class UpgradeSystem(context: Context) {
     var selectedChapter: GameChapter = GameChapter.SECTOR_BREACH
         private set
     var selectedDifficulty: DifficultyTier = DifficultyTier.STANDARD
+    var selectedSupport: TacticalSupportType = TacticalSupportType.AI_PHANTOM
         private set
     var selectedSkin: ShipSkin = ShipSkin.CORE_CLASSIC
         private set
@@ -759,6 +778,13 @@ class UpgradeSystem(context: Context) {
         selectedDifficulty = vals[(selectedDifficulty.ordinal + 1) % vals.size]
         save()
         return selectedDifficulty
+    }
+
+    fun cycleSupport(): TacticalSupportType {
+        val vals = TacticalSupportType.entries
+        selectedSupport = vals[(selectedSupport.ordinal + 1) % vals.size]
+        save()
+        return selectedSupport
     }
 
     fun cycleClass(): HeroClass {
@@ -1226,6 +1252,7 @@ class UpgradeSystem(context: Context) {
         root.put("selectedChapter", selectedChapter.id)
         root.put("selectedClass", selectedClass.id)
         root.put("selectedDiff", selectedDifficulty.id)
+        root.put("selectedSupport", selectedSupport.id)
         root.put("selectedSkin", selectedSkin.id)
         root.put("completedDaily", completedDailyKey)
 
@@ -1341,6 +1368,8 @@ class UpgradeSystem(context: Context) {
 
             val skinId = root.optString("selectedSkin", ShipSkin.CORE_CLASSIC.id)
             selectedSkin = ShipSkin.entries.firstOrNull { it.id == skinId } ?: ShipSkin.CORE_CLASSIC
+            val supId = root.optString("selectedSupport", TacticalSupportType.AI_PHANTOM.id)
+            selectedSupport = TacticalSupportType.entries.firstOrNull { it.id == supId } ?: TacticalSupportType.AI_PHANTOM
 
             val armoryObj = root.optJSONObject("armory")
             if (armoryObj != null) {

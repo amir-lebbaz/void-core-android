@@ -96,6 +96,8 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         private const val ACT_COOP_EXIT_TIMEOUT = 56
         private const val ACT_TOGGLE_GHOST_REPLAY = 57
         private const val ACT_CYCLE_RUSH_BOSS = 58
+        private const val ACT_CYCLE_SUPPORT = 59
+        private const val ACT_TRIGGER_SUPPORT = 60
     }
 
     private val audio = ProceduralAudio(context)
@@ -493,6 +495,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 } else {
                     renderer.renderDashButton(canvas, engine, w, h)
                     renderer.renderUltimateButton(canvas, engine, w, h)
+                    renderer.renderSupportButton(canvas, engine, w, h, resources.displayMetrics.density)
                     registerHudHitBoxes()
                 }
                 renderer.renderHud(canvas, engine, w, safeTop, audio)
@@ -534,6 +537,14 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         registerHitBox(80f, topY, 134f, topY + 46f, ACT_TOGGLE_MUTE)
         registerHitBox(140f, topY, 194f, topY + 46f, ACT_TOGGLE_MUSIC)
         registerHitBox(200f, topY, 254f, topY + 46f, ACT_TOGGLE_HAPTICS)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w > 0f && h > 0f) {
+            val supR = (22f * resources.displayMetrics.density).coerceIn(38f, 52f)
+            val supCx = w - 104f
+            val supCy = h - 224f
+            registerHitBox(supCx - supR, supCy - supR, supCx + supR, supCy + supR, ACT_TRIGGER_SUPPORT)
+        }
     }
 
     private fun drawMenu(canvas: Canvas, w: Float, h: Float) {
@@ -635,6 +646,14 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         val btnLeft = (w - btnW) * 0.5f
         val halfW = (btnW - 14f) * 0.5f
         val thirdW = (btnW - 24f) / 3f
+
+        // Tactical Support Slot Pre-Run Selector
+        val sup = upgrades.selectedSupport
+        drawChamferedButton(
+            canvas, btnLeft, h * 0.542f, btnW, 38f,
+            "الدعم التكتيكي: ${sup.nameAr} • ${sup.descAr}",
+            0xDD0F172A.toInt(), sup.accentColor, ACT_CYCLE_SUPPORT, textSize = 13f, textColor = sup.accentColor
+        )
 
         // Primary Start + Boss Rush Row
         renderer.models.drawAdditiveBloom(canvas, btnLeft + halfW * 1.5f + 14f, h * 0.60f + 38f, 120f, 0xFF06B6D4.toInt(), 110)
@@ -1694,6 +1713,15 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             ACT_TOGGLE_GHOST_REPLAY -> {
                 audio.hapticTick()
                 engine.bossRush.toggleGhost()
+            }
+            ACT_CYCLE_SUPPORT -> {
+                audio.hapticTick()
+                upgrades.cycleSupport()
+            }
+            ACT_TRIGGER_SUPPORT -> {
+                if (engine.triggerSupportSkill()) {
+                    audio.hapticTick()
+                }
             }
             ACT_CYCLE_DIFF -> {
                 audio.hapticTick()

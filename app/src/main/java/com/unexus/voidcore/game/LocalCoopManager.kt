@@ -674,6 +674,18 @@ class LocalCoopManager(private val context: Context) {
             if (i > 0) sb.append(';')
             sb.append(if (pk.isGold) 1 else 0).append(',').append(pk.x.toInt()).append(',').append(pk.y.toInt()).append(',').append(pk.value)
         }
+        // Section 5: Tactical Support Sync (AI Phantom, Summoned Hero, Hijacked IDs)
+        val sm = engine.supportManager
+        sb.append('|')
+        sb.append(sm.equippedSupport.ordinal).append(',')
+        sb.append(if (sm.phantomActive) 1 else 0).append(',')
+        sb.append(sm.phantomX.toInt()).append(',')
+        sb.append(sm.phantomY.toInt()).append(',')
+        sb.append(if (sm.summonActive) 1 else 0).append(',')
+        sb.append(sm.summonClass.ordinal).append(',')
+        sb.append(sm.summonX.toInt()).append(',')
+        sb.append(sm.summonY.toInt()).append(',')
+        sb.append(sm.hijackedEnemyIds[0]).append('+').append(sm.hijackedEnemyIds[1]).append('+').append(sm.hijackedEnemyIds[2])
         return sb.toString()
     }
 

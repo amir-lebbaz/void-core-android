@@ -48,21 +48,21 @@ jobs:
 
       - name: Rename APK output
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v8.1.apk
-          ls -lh VOID-CORE-v8.1.apk
+          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v8.2.apk
+          ls -lh VOID-CORE-v8.2.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VOID-CORE-v8.1
-          path: VOID-CORE-v8.1.apk
+          name: VOID-CORE-v8.2
+          path: VOID-CORE-v8.2.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v8.1-${{ github.run_number }}
-          name: VOID CORE v8.1 (Build #${{ github.run_number }})
+          tag_name: v8.2-${{ github.run_number }}
+          name: VOID CORE v8.2 (Build #${{ github.run_number }})
           body: |
-            Automated native Android APK build for **VOID CORE v8.1** (`com.unexus.voidcore`) — 8s Co-op Graceful Reconnect, Asymmetric PvP ("Be The Boss": 1v1 Hunter vs. 15 Playable Bosses), Cross-Game Nemesis System, and 1v1 Boss Rush ("Void Instinct") with 120ms Perfect Dodge Bullet-Time & Zero-GC Ghost Replay.
-            Download `VOID-CORE-v8.1.apk` and install directly on any Android 7.0+ device.
-          files: VOID-CORE-v8.1.apk
+            Automated native Android APK build for **VOID CORE v8.2** (`com.unexus.voidcore`) — Tactical Support Slot (AI Phantom, Neural Hijack, Vanguard Drop-In), 3 Cinematic Weapons + Lv5 Evolutions (Supernova Torrent, Tempest Matrix, Macross Salvo), Custom Procedural SFX & Zero-GC Pools.
+            Download `VOID-CORE-v8.2.apk` and install directly on any Android 7.0+ device.
+          files: VOID-CORE-v8.2.apk
