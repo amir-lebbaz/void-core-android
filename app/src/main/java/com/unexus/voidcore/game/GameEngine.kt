@@ -1512,12 +1512,12 @@ class GameEngine(
         p2OwnedPassives.clear()
         p2OwnedPassiveLevels.clear()
         p2EvolvedWeapons.clear()
-        p2MaxHp = 100f + upgrades.bonusHp()
+        p2MaxHp = 100f + upgrades.bonusMaxHp()
         p2Damage = 20f * upgrades.damageMultiplier()
         p2FireRate = 2.5f * upgrades.fireRateMultiplier()
         p2MoveSpeed = 315f * upgrades.moveSpeedMultiplier()
         p2CritChance = 0.08f + upgrades.bonusCritChance()
-        p2Armor = upgrades.bonusArmor()
+        p2Armor = upgrades.armorReduction()
         p2DashMaxCooldown = 4.0f
         p2DashCooldown = 0f
         p2UltimateLevel = 0
