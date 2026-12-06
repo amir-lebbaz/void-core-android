@@ -3861,12 +3861,17 @@ class GameEngine(
             var hitBarrel = false
             for (bIdx in arenaProps.indices) {
                 val prop = arenaProps[bIdx]
-                if (!prop.hasExploded && prop.type == PropType.PLASMA_BARREL && hypot(p.x - prop.x, p.y - prop.y) <= 26f + p.radius) {
-                    prop.hp -= p.damage
-                    if (prop.hp <= 0f) detonateBarrel(prop)
-                    projectiles.removeAt(i)
-                    hitBarrel = true
-                    break
+                if (!prop.hasExploded && prop.type == PropType.PLASMA_BARREL) {
+                    val bdx = p.x - prop.x
+                    val bdy = p.y - prop.y
+                    val br = 26f + p.radius
+                    if (bdx * bdx + bdy * bdy <= br * br) {
+                        prop.hp -= p.damage
+                        if (prop.hp <= 0f) detonateBarrel(prop)
+                        projectiles.removeAt(i)
+                        hitBarrel = true
+                        break
+                    }
                 }
             }
             if (hitBarrel) continue
@@ -3875,11 +3880,14 @@ class GameEngine(
             for (j in enemies.indices) {
                 val e = enemies[j]
                 if (e.isDead || p.hitIds.contains(e.id)) continue
-                if (hypot(p.x - e.x, p.y - e.y) <= e.radius + p.radius) {
+                val rSum = e.radius + p.radius
+                val edx = p.x - e.x
+                val edy = p.y - e.y
+                if (kotlin.math.abs(edx) <= rSum && kotlin.math.abs(edy) <= rSum && edx * edx + edy * edy <= rSum * rSum) {
                     p.hitIds.add(e.id)
 
                     if (e.type == EnemyType.SHIELD_LANCER) {
-                        val hitAngle = atan2(p.y - e.y, p.x - e.x)
+                        val hitAngle = atan2(edy, edx)
                         var diff = hitAngle - e.shieldAngle
                         while (diff > PI) diff -= (2f * PI).toFloat()
                         while (diff < -PI) diff += (2f * PI).toFloat()
@@ -3896,16 +3904,22 @@ class GameEngine(
                     damageEnemy(e, p.damage, p.isCrit, (p.vx / spd) * 110f, (p.vy / spd) * 110f, p.weaponTag)
 
                     if (p.isSplash) {
-                        addParticle(Particle(p.x, p.y, 0f, 0f, 70f, 0xFFFB923C.toInt(), 0.20f, 0.20f, isRing = true))
-                        for (other in enemies) {
-                            if (!other.isDead && other.id != e.id && hypot(other.x - p.x, other.y - p.y) <= 70f + other.radius) {
-                                damageEnemy(other, p.damage * 0.45f, false, 0f, 0f, "نوفا بلازما")
+                        addParticle(Particle(p.x, p.y, 0f, 0f, 70f, 0xFF38BDF8.toInt(), 0.20f, 0.20f, isRing = true))
+                        for (kIdx in enemies.indices) {
+                            val other = enemies[kIdx]
+                            if (!other.isDead && other.id != e.id) {
+                                val sdx = other.x - p.x
+                                val sdy = other.y - p.y
+                                val sr = 70f + other.radius
+                                if (sdx * sdx + sdy * sdy <= sr * sr) {
+                                    damageEnemy(other, p.damage * 0.45f, false, 0f, 0f, "نوفا بلازما")
+                                }
                             }
                         }
                     }
 
                     if (p.isHoming) {
-                        addParticle(Particle(p.x, p.y, 0f, 0f, 75f, 0xFFEF4444.toInt(), 0.22f, 0.22f, isRing = true))
+                        addParticle(Particle(p.x, p.y, 0f, 0f, 75f, 0xFFFACC15.toInt(), 0.22f, 0.22f, isRing = true))
                         addRipple(p.x, p.y, 130f)
                     }
 
@@ -4137,12 +4151,20 @@ class GameEngine(
                 enemyBullets.removeAt(i)
                 continue
             }
-            if (!p1Downed && hypot(b.x - playerX, b.y - playerY) <= playerRadius + b.radius) {
+            val rHit = playerRadius + b.radius
+            val rHitSq = rHit * rHit
+            val dx1 = b.x - playerX
+            val dy1 = b.y - playerY
+            if (!p1Downed && dx1 * dx1 + dy1 * dy1 <= rHitSq) {
                 damagePlayer(b.damage)
                 enemyBullets.removeAt(i)
-            } else if (isCoopActive && isCoopHost && !p2Downed && hypot(b.x - p2X, b.y - p2Y) <= playerRadius + b.radius) {
-                damageCoopP2(b.damage)
-                enemyBullets.removeAt(i)
+            } else if (isCoopActive && isCoopHost && !p2Downed) {
+                val dx2 = b.x - p2X
+                val dy2 = b.y - p2Y
+                if (dx2 * dx2 + dy2 * dy2 <= rHitSq) {
+                    damageCoopP2(b.damage)
+                    enemyBullets.removeAt(i)
+                }
             }
         }
     }
@@ -4387,14 +4409,34 @@ class GameEngine(
     }
 
     private fun addPickup(pk: Pickup) {
-        if (pickups.size >= MAX_PICKUPS) {
-            if (!pk.isGold) {
-                val existingXp = pickups.firstOrNull { !it.isGold }
-                if (existingXp != null) {
-                    existingXp.value += pk.value
+        if (!pk.isGold) {
+            var xpCount = 0
+            var firstXp: Pickup? = null
+            var nearestXp: Pickup? = null
+            var bestDistSq = 48400f // 220f * 220f
+            for (i in pickups.indices) {
+                val cur = pickups[i]
+                if (!cur.isGold) {
+                    xpCount++
+                    if (firstXp == null) firstXp = cur
+                    val dx = cur.x - pk.x
+                    val dy = cur.y - pk.y
+                    val dSq = dx * dx + dy * dy
+                    if (dSq < bestDistSq) {
+                        bestDistSq = dSq
+                        nearestXp = cur
+                    }
+                }
+            }
+            if (xpCount >= 40) {
+                val mergeTarget = nearestXp ?: firstXp
+                if (mergeTarget != null) {
+                    mergeTarget.value += pk.value
                     return
                 }
             }
+        }
+        if (pickups.size >= MAX_PICKUPS) {
             pickups.removeAt(0)
         }
         pickups.add(pk)

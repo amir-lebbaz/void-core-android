@@ -32,6 +32,21 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
     private val polyPath = Path()
     private val hudPath = Path()
 
+    // Cached HUD strings (zero per-frame string allocations when values are unchanged)
+    private var cachedHpVal = -1
+    private var cachedMaxHpVal = -1
+    private var cachedHpStr = "100 / 100"
+    private var cachedComboVal = -1
+    private var cachedComboStr = ""
+    private var cachedWaveVal = -1
+    private var cachedLvlVal = -1
+    private var cachedBossState = -1
+    private var cachedWaveStr = ""
+    private var cachedGoldVal = -1
+    private var cachedKillsVal = -1
+    private var cachedMileVal = -1
+    private var cachedMilestoneStr = ""
+
     fun release() {
         spriteCache.release()
     }
@@ -883,30 +898,52 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         strokePaint.strokeWidth = 2f
         canvas.drawPath(hudPath, strokePaint)
 
-        drawShadowedText(canvas, "${myHp.toInt()} / ${myMaxHp.toInt()}", hpLeft + hpBarW * 0.5f, topY + 21f, 19f, Color.WHITE)
+        val hpInt = myHp.toInt()
+        val maxHpInt = myMaxHp.toInt()
+        if (hpInt != cachedHpVal || maxHpInt != cachedMaxHpVal) {
+            cachedHpVal = hpInt
+            cachedMaxHpVal = maxHpInt
+            cachedHpStr = "$hpInt / $maxHpInt"
+        }
+        drawShadowedText(canvas, cachedHpStr, hpLeft + hpBarW * 0.5f, topY + 21f, 19f, Color.WHITE)
 
         if (engine.comboCount >= 2) {
-            drawShadowedText(canvas, "كومبو x${engine.comboCount}", hpLeft + hpBarW * 0.5f, topY + 52f, 21f, 0xFFFACC15.toInt())
+            if (engine.comboCount != cachedComboVal) {
+                cachedComboVal = engine.comboCount
+                cachedComboStr = "كومبو x${engine.comboCount}"
+            }
+            drawShadowedText(canvas, cachedComboStr, hpLeft + hpBarW * 0.5f, topY + 52f, 21f, 0xFFFACC15.toInt())
         }
 
         // Wave & Level badge (center) with Boss Phase lock indicator
-        val waveTitle = when {
-            engine.isBossPhaseActive -> "⚔️ مرحلة الزعيم • الموجة ${engine.wave}"
-            engine.bossVictoryRestTimer > 0f -> "✓ استراحة النصر • م${engine.level}"
-            else -> "الموجة ${engine.wave} • م${engine.level}"
+        val bState = if (engine.isBossPhaseActive) 1 else if (engine.bossVictoryRestTimer > 0f) 2 else 0
+        if (engine.wave != cachedWaveVal || engine.level != cachedLvlVal || bState != cachedBossState) {
+            cachedWaveVal = engine.wave
+            cachedLvlVal = engine.level
+            cachedBossState = bState
+            cachedWaveStr = when (bState) {
+                1 -> "⚔️ مرحلة الزعيم • الموجة ${engine.wave}"
+                2 -> "✓ استراحة النصر • م${engine.level}"
+                else -> "الموجة ${engine.wave} • م${engine.level}"
+            }
         }
-        val waveTitleCol = when {
-            engine.isBossPhaseActive -> 0xFFFCA5A5.toInt()
-            engine.bossVictoryRestTimer > 0f -> 0xFF6EE7B7.toInt()
+        val waveTitleCol = when (bState) {
+            1 -> 0xFFFCA5A5.toInt()
+            2 -> 0xFF6EE7B7.toInt()
             else -> 0xFFE2E8F0.toInt()
         }
-        drawShadowedText(canvas, waveTitle, w * 0.5f, topY + 22f, 24f, waveTitleCol)
-        val milestoneStr = if (engine.isBossPhaseActive) {
-            "🪙 ${engine.runGold}   💀 ${engine.kills}"
-        } else {
-            "🪙 ${engine.runGold}   ☠️ ${engine.kills} / ${engine.nextBossKillMilestone}"
+        drawShadowedText(canvas, cachedWaveStr, w * 0.5f, topY + 22f, 24f, waveTitleCol)
+        if (engine.runGold != cachedGoldVal || engine.kills != cachedKillsVal || engine.nextBossKillMilestone != cachedMileVal || bState != 0) {
+            cachedGoldVal = engine.runGold
+            cachedKillsVal = engine.kills
+            cachedMileVal = engine.nextBossKillMilestone
+            cachedMilestoneStr = if (engine.isBossPhaseActive) {
+                "🪙 ${engine.runGold}   💀 ${engine.kills}"
+            } else {
+                "🪙 ${engine.runGold}   ☠️ ${engine.kills} / ${engine.nextBossKillMilestone}"
+            }
         }
-        drawShadowedText(canvas, milestoneStr, w * 0.5f, topY + 54f, 22f, 0xFFF59E0B.toInt())
+        drawShadowedText(canvas, cachedMilestoneStr, w * 0.5f, topY + 54f, 22f, 0xFFF59E0B.toInt())
 
         // Chamfered Control Pills on top-left
         drawHudPill(canvas, 20f, topY, 54f, 46f, "⏸", 0xDD0F172A.toInt())

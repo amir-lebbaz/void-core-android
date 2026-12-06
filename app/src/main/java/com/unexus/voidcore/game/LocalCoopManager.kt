@@ -358,8 +358,11 @@ class LocalCoopManager(private val context: Context) {
         sendExecutor?.execute { sendRaw(payload) }
     }
 
-    fun buildHostStatePacket(engine: GameEngine, isPaused: Boolean = false): String {
-        val sb = StringBuilder(2048)
+    private val hostPacketSb = StringBuilder(2048)
+
+    fun buildHostStatePacket(engine: GameEngine, isPaused: Boolean = false): String = synchronized(hostPacketSb) {
+        val sb = hostPacketSb
+        sb.setLength(0)
         sb.append("ST:")
         sb.append(engine.playerX.toInt()).append(',')
         sb.append(engine.playerY.toInt()).append(',')

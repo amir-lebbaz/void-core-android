@@ -48,21 +48,21 @@ jobs:
 
       - name: Rename APK output
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v7.6.apk
-          ls -lh VOID-CORE-v7.6.apk
+          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v7.7.apk
+          ls -lh VOID-CORE-v7.7.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VOID-CORE-v7.6
-          path: VOID-CORE-v7.6.apk
+          name: VOID-CORE-v7.7
+          path: VOID-CORE-v7.7.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v7.6-${{ github.run_number }}
-          name: VOID CORE v7.6 (Build #${{ github.run_number }})
+          tag_name: v7.7-${{ github.run_number }}
+          name: VOID CORE v7.7 (Build #${{ github.run_number }})
           body: |
-            Automated native Android APK build for **VOID CORE v7.6** (`com.unexus.voidcore`) — Multi-Part Procedural Art Renderer (`ProceduralEntityRenderer`): 6 unmistakable non-red Hero Class silhouettes + 15 unique articulated multi-part Giant Bosses with recoil, hit-shake, Dash squash-and-stretch, and <50% HP 2.0x Enrage visual transformations.
-            Download `VOID-CORE-v7.6.apk` and install directly on any Android 7.0+ device.
-          files: VOID-CORE-v7.6.apk
+            Automated native Android APK build for **VOID CORE v7.7** (`com.unexus.voidcore`) — Zero-GC 60 FPS Performance Pass: squared-distance AABB collision math, >40 XP orb merging, cached HUD strings, reusable Co-op packet StringBuilder, and all 6 Hero + 15 Boss multi-part procedural silhouettes intact.
+            Download `VOID-CORE-v7.7.apk` and install directly on any Android 7.0+ device.
+          files: VOID-CORE-v7.7.apk
