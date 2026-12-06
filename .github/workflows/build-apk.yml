@@ -48,21 +48,21 @@ jobs:
 
       - name: Rename APK output
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v8.4.apk
-          ls -lh VOID-CORE-v8.4.apk
+          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v8.5.apk
+          ls -lh VOID-CORE-v8.5.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VOID-CORE-v8.4
-          path: VOID-CORE-v8.4.apk
+          name: VOID-CORE-v8.5
+          path: VOID-CORE-v8.5.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v8.4-${{ github.run_number }}
-          name: VOID CORE v8.4 (Build #${{ github.run_number }})
+          tag_name: v8.5-${{ github.run_number }}
+          name: VOID CORE v8.5 (Build #${{ github.run_number }})
           body: |
-            Automated native Android APK build for **VOID CORE v8.4** (`com.unexus.voidcore`) — 100% Procedural Art, 7 Pre-Baked Environments, 21 Hexagonal Hero & Boss PFPs, Vector Icons (Zero Emojis), 3-Zone Main Menu with Save Code Export/Import, and Unified 4-Tab Archive.
-            Download `VOID-CORE-v8.4.apk` and install directly on any Android 7.0+ device.
-          files: VOID-CORE-v8.4.apk
+            Automated native Android APK build for **VOID CORE v8.5** (`com.unexus.voidcore`) — Full-Screen Portrait Vertical **VOID BASTION** (`720f` full-bleed viewport, normalized lane progress, 4-level touch priority arbiter, zero emojis) + Autonomous 5-State Anti-Jitter **AI_PHANTOM**.
+            Download `VOID-CORE-v8.5.apk` and install directly on any Android 7.0+ device.
+          files: VOID-CORE-v8.5.apk

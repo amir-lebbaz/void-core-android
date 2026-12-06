@@ -29,15 +29,27 @@ class BastionEngine(
         const val MAX_SCRAP_ORBS = 48
         const val MAX_SCORCHES = 24
         const val MAX_FROST_ZONES = 8
-        const val BASTION_X = 165f
-        const val BARRICADE_X = 305f
-        const val STASIS_X1 = 330f
-        const val STASIS_X2 = 490f
-        const val SPAWN_X = 1310f
+        const val VIRTUAL_W = 720f
+        const val REFERENCE_LANE_LEN = 720f
     }
 
-    var worldWidth = 1280f
-    var worldHeight = 720f
+    var worldWidth = VIRTUAL_W
+    var worldHeight = 1280f
+    var safeTopVirtual = 48f
+    var safeBottomVirtual = 24f
+
+    val breachY: Float
+        get() = safeTopVirtual + 96f
+    val barricadeY: Float
+        get() = (worldHeight * 0.72f).coerceIn(breachY + 520f, worldHeight - safeBottomVirtual - 260f)
+    val laneLength: Float
+        get() = (barricadeY - breachY).coerceAtLeast(360f)
+    val bastionY: Float
+        get() = barricadeY + 92f
+    val stasisY1: Float
+        get() = breachY + laneLength * 0.72f
+    val stasisY2: Float
+        get() = breachY + laneLength * 0.94f
 
     var phase = BastionPhase.PREP
         private set
@@ -59,12 +71,22 @@ class BastionEngine(
     var waveTotalEnemies = 0
         private set
 
-    // Player-Aimed Commander Main Cannon
-    val commanderX = 175f
-    val commanderY = 215f
-    var commanderAimX = 720f
-    var commanderAimY = 440f
-    var commanderAimAngle = 0.12f
+    // Prep Snapshot for clean Retry isolation
+    private var waveStartScrap = 180
+    private val waveStartSlotUnlocked = BooleanArray(MAX_TURRETS) { it < 2 }
+    private val waveStartSlotTypes = Array<BastionTurretType?>(MAX_TURRETS) { if (it == 0) BastionTurretType.GATLING_RAIL else null }
+    private val waveStartSlotLevels = IntArray(MAX_TURRETS) { if (it == 0) 1 else 0 }
+
+    // Wave 1 Non-Blocking Onboarding state
+    var onboardingPadBuilt = false
+    var onboardingCannonHoldSec = 0f
+
+    // Player-Aimed Commander Main Cannon (centered on Grand Citadel)
+    val commanderX: Float get() = 360f
+    val commanderY: Float get() = barricadeY + 122f
+    var commanderAimX = 360f
+    var commanderAimY = 380f
+    var commanderAimAngle = (-Math.PI / 2.0).toFloat()
     var commanderHolding = false
     var commanderCooldown = 0f
     var commanderRecoil = 0f
@@ -119,7 +141,7 @@ class BastionEngine(
     val scrapOrbs = Array(MAX_SCRAP_ORBS) { BastionScrapOrb() }
     val scorchMarks = Array(MAX_SCORCHES) { BastionScorch() }
     val frostZones = Array(MAX_FROST_ZONES) { BastionFrostZone() }
-    val mines = Array(3) { BastionMine(x = 385f, y = 0f, lane = it, armed = false) }
+    val mines = Array(4) { BastionMine(x = 120f + it * 160f, y = 0f, lane = it, armed = false) }
 
     private var nextEnemyId = 1
     private var waveElapsed = 0f
@@ -138,21 +160,10 @@ class BastionEngine(
         recomputeFortressStats(resetHp = true)
     }
 
-    fun laneY(lane: Int, h: Float = worldHeight): Float {
-        val top = h * 0.48f
-        val span = h * 0.34f
-        return top + (lane.coerceIn(0, 2) / 2f) * span
-    }
+    fun laneX(lane: Int): Float = 120f + lane.coerceIn(0, 3) * 160f
 
-    fun turretX(slotIdx: Int): Float = if (slotIdx % 2 == 0) 105f else 215f
-    fun turretY(slotIdx: Int, h: Float = worldHeight): Float {
-        return when (slotIdx) {
-            0 -> h * 0.48f
-            1 -> h * 0.54f
-            2 -> h * 0.70f
-            else -> h * 0.76f
-        }
-    }
+    fun turretX(slotIdx: Int): Float = 120f + slotIdx.coerceIn(0, 3) * 160f
+    fun turretY(slotIdx: Int): Float = barricadeY + if (slotIdx == 1 || slotIdx == 2) 58f else 74f
 
     fun recomputeFortressStats(resetHp: Boolean = false) {
         bastionMaxHp = 300f + (hullLevel - 1) * 140f
@@ -166,11 +177,12 @@ class BastionEngine(
         }
     }
 
-    fun startPrepForWave(waveNum: Int) {
-        currentWave = waveNum.coerceIn(1, 20)
-        phase = BastionPhase.PREP
+    private fun clearTransientPools() {
         orbitalTargetingActive = false
         focusedEnemyId = -1
+        commanderHolding = false
+        hitStopTimer = 0f
+        microShake = 0f
         for (i in enemies.indices) enemies[i].active = false
         for (i in projectiles.indices) projectiles[i].active = false
         for (i in beams.indices) beams[i].active = false
@@ -178,6 +190,63 @@ class BastionEngine(
         for (i in scrapOrbs.indices) scrapOrbs[i].active = false
         for (i in scorchMarks.indices) scorchMarks[i].active = false
         for (i in frostZones.indices) frostZones[i].active = false
+        for (i in groupSpawned.indices) groupSpawned[i] = 0
+    }
+
+    private fun snapshotPrepState() {
+        waveStartScrap = battleScrap
+        for (i in turretSlots.indices) {
+            waveStartSlotUnlocked[i] = turretSlots[i].unlocked
+            waveStartSlotTypes[i] = turretSlots[i].type
+            waveStartSlotLevels[i] = turretSlots[i].level
+        }
+    }
+
+    /**
+     * Clean Retry Wave: purges all active projectiles, enemies, beams, decals, hit-stop,
+     * and restores Battle Scrap + turret pad layout to the Prep snapshot.
+     */
+    fun resetWaveState() {
+        clearTransientPools()
+        phase = BastionPhase.PREP
+        battleScrap = waveStartScrap
+        for (i in turretSlots.indices) {
+            turretSlots[i].unlocked = waveStartSlotUnlocked[i]
+            turretSlots[i].type = waveStartSlotTypes[i]
+            turretSlots[i].level = waveStartSlotLevels[i]
+            turretSlots[i].cooldown = 0f
+            turretSlots[i].recoil = 0f
+            turretSlots[i].aimAngle = (-Math.PI / 2.0).toFloat()
+        }
+        val waveDef = BastionWaves.forWave(currentWave)
+        waveKills = 0
+        waveTotalEnemies = waveDef.groups.sumOf { it.count }
+        scrapEarnedThisWave = 0
+        orbitalBeamCooldown = 0f
+        shieldOverchargeCooldown = 0f
+        recomputeFortressStats(resetHp = true)
+        rearmMines()
+    }
+
+    /**
+     * Clean Exit / New Run: resets transient run state without corrupting persistent Void Shards
+     * or permanent Fortress meta unlocks.
+     */
+    fun resetSessionState() {
+        clearTransientPools()
+        currentWave = 1
+        battleSpeed = 1
+        loadState()
+        battleScrap = 160 + startingScrapLevel * 50
+        onboardingPadBuilt = false
+        onboardingCannonHoldSec = 0f
+        startPrepForWave(1)
+    }
+
+    fun startPrepForWave(waveNum: Int) {
+        currentWave = waveNum.coerceIn(1, 20)
+        phase = BastionPhase.PREP
+        clearTransientPools()
         val waveDef = BastionWaves.forWave(currentWave)
         waveKills = 0
         waveTotalEnemies = waveDef.groups.sumOf { it.count }
@@ -187,13 +256,15 @@ class BastionEngine(
         }
         recomputeFortressStats(resetHp = true)
         rearmMines()
+        snapshotPrepState()
     }
 
     private fun rearmMines() {
+        val mineY = breachY + laneLength * 0.88f
         for (i in mines.indices) {
             mines[i].lane = i
-            mines[i].x = 385f
-            mines[i].y = laneY(i)
+            mines[i].x = laneX(i)
+            mines[i].y = mineY
             mines[i].armed = minefieldLevel > 0
         }
     }
@@ -264,6 +335,7 @@ class BastionEngine(
             battleScrap -= cost
             slot.type = targetType
             slot.level = 1
+            onboardingPadBuilt = true
             saveState()
             audio.playUnlock()
             true
@@ -273,6 +345,7 @@ class BastionEngine(
             if (battleScrap < cost) return false
             battleScrap -= cost
             slot.level++
+            onboardingPadBuilt = true
             saveState()
             audio.playUnlock()
             true
@@ -311,9 +384,11 @@ class BastionEngine(
     }
 
     fun setCommanderAim(vx: Float, vy: Float, holding: Boolean) {
-        commanderAimX = vx.coerceIn(BASTION_X + 20f, SPAWN_X)
-        commanderAimY = vy.coerceIn(worldHeight * 0.20f, worldHeight * 0.95f)
-        commanderAimAngle = atan2(commanderAimY - commanderY, commanderAimX - commanderX).coerceIn(-0.45f, 0.85f)
+        commanderAimX = vx.coerceIn(24f, VIRTUAL_W - 24f)
+        commanderAimY = vy.coerceIn(breachY - 40f, barricadeY + 20f)
+        val rawAngle = atan2(commanderAimY - commanderY, commanderAimX - commanderX)
+        // Clamp upward firing cone (-160° to -20°)
+        commanderAimAngle = rawAngle.coerceIn(-2.80f, -0.34f)
         commanderHolding = holding
     }
 
@@ -416,7 +491,7 @@ class BastionEngine(
         orbitalBeamCooldown = orbitalBeamMaxCd
         orbitalTargetingActive = false
         val beamDmg = 180f + hullLevel * 55f
-        spawnBeam(tx, 0f, tx, worldHeight, 0xFF38BDF8.toInt(), 32f, 0.45f)
+        spawnBeam(tx, breachY - 60f, tx, barricadeY + 20f, 0xFF38BDF8.toInt(), 32f, 0.45f)
         spawnParticle(tx, ty, 0f, 0f, 150f, 0xFF06B6D4.toInt(), 0.35f, isRing = true)
         for (i in enemies.indices) {
             val e = enemies[i]
@@ -436,11 +511,13 @@ class BastionEngine(
         if (phase != BastionPhase.SIEGE || shieldOverchargeCooldown > 0f) return false
         shieldOverchargeCooldown = shieldOverchargeMaxCd
         barricadeHp = min(barricadeMaxHp, barricadeHp + barricadeMaxHp * 0.40f)
-        spawnParticle(BARRICADE_X, worldHeight * 0.52f, 0f, 0f, 220f, 0xFF22D3EE.toInt(), 0.35f, isRing = true)
+        spawnParticle(VIRTUAL_W * 0.5f, barricadeY, 0f, 0f, 220f, 0xFF22D3EE.toInt(), 0.35f, isRing = true)
         for (i in enemies.indices) {
             val e = enemies[i]
-            if (e.active && e.x < BARRICADE_X + 260f) {
-                e.x += if (e.isBoss) 45f else 125f
+            if (e.active && e.progress > 0.62f) {
+                val pushPx = if (e.isBoss) 45f else 125f
+                e.progress = max(0f, e.progress - pushPx / REFERENCE_LANE_LEN)
+                e.y = breachY + e.progress * laneLength
                 damageBastionEnemy(e, 35f + barricadeLevel * 12f, ignoreShield = true)
             }
         }
@@ -541,9 +618,10 @@ class BastionEngine(
                 slot.id = nextEnemyId++
                 slot.type = type
                 slot.bossArchetype = bossArch
-                slot.lane = lane
-                slot.x = SPAWN_X + (lane * 18f)
-                slot.y = laneY(lane)
+                slot.lane = lane.coerceIn(0, 3)
+                slot.progress = 0f
+                slot.x = laneX(slot.lane)
+                slot.y = breachY - (slot.lane * 10f)
                 val nemHpMult = if (nemesisProfile != null) nemesisSystem.hpMultiplier(nemesisProfile.rank) else 1f
                 val nemSpdMult = if (nemesisProfile != null) nemesisSystem.speedMultiplier(nemesisProfile.rank) else 1f
                 slot.maxHp = type.baseHp * scale * (if (type == EnemyType.MEGA_BOSS) 1.35f else 1f) * nemHpMult
@@ -568,16 +646,16 @@ class BastionEngine(
         if (focusedEnemyId != -1) {
             for (i in enemies.indices) {
                 val e = enemies[i]
-                if (e.active && e.id == focusedEnemyId && e.x - BASTION_X <= maxRange) return e
+                if (e.active && e.id == focusedEnemyId && (bastionY - e.y) <= maxRange) return e
             }
         }
         var best: BastionEnemy? = null
         var bestScore = Float.NEGATIVE_INFINITY
         for (i in enemies.indices) {
             val e = enemies[i]
-            if (!e.active || e.x - BASTION_X > maxRange) continue
+            if (!e.active || (bastionY - e.y) > maxRange) continue
             val score = when (priority) {
-                BastionTargetPriority.FIRST -> -e.x
+                BastionTargetPriority.FIRST -> e.progress
                 BastionTargetPriority.STRONGEST -> e.hp
                 BastionTargetPriority.SUPPORT -> {
                     val isSupport = e.type == EnemyType.FIELD_MEDIC ||
@@ -585,7 +663,7 @@ class BastionEngine(
                         e.type == EnemyType.LASER_SNIPER ||
                         e.type == EnemyType.SPITTER ||
                         e.type == EnemyType.VOID_RAILGUNNER
-                    (if (isSupport) 1_000_000f else 0f) - e.x
+                    (if (isSupport) 1_000_000f else 0f) + e.progress
                 }
             }
             if (score > bestScore) {
@@ -617,16 +695,16 @@ class BastionEngine(
 
             when (tType) {
                 BastionTurretType.GATLING_RAIL -> {
-                    spawnProjectile(tx + 18f, ty, cos(slot.aimAngle) * 860f, sin(slot.aimAngle) * 860f, dmg, tType.color, isMortar = false, overclocked = isOverclock)
+                    spawnProjectile(tx + cos(slot.aimAngle) * 18f, ty + sin(slot.aimAngle) * 18f, cos(slot.aimAngle) * 860f, sin(slot.aimAngle) * 860f, dmg, tType.color, isMortar = false, overclocked = isOverclock)
                     audio.playShoot()
                 }
                 BastionTurretType.CRYO_MORTAR -> {
-                    spawnProjectile(tx + 16f, ty, 0f, 0f, dmg, tType.color, isMortar = true, targetX = target.x, targetY = target.y, overclocked = isOverclock)
+                    spawnProjectile(tx + cos(slot.aimAngle) * 16f, ty + sin(slot.aimAngle) * 16f, 0f, 0f, dmg, tType.color, isMortar = true, targetX = target.x, targetY = target.y, overclocked = isOverclock)
                     audio.playMortar()
                 }
                 BastionTurretType.TESLA_COIL -> {
-                    var prevX = tx + 16f
-                    var prevY = ty
+                    var prevX = tx
+                    var prevY = ty - 16f
                     var chained = 0
                     for (eIdx in enemies.indices) {
                         val e = enemies[eIdx]
@@ -678,9 +756,9 @@ class BastionEngine(
             heroCooldown -= dt
             return
         }
-        val target = pickTargetEnemy(1150f) ?: return
-        val hx = BASTION_X
-        val hy = worldHeight * 0.20f
+        val target = pickTargetEnemy(1100f) ?: return
+        val hx = VIRTUAL_W * 0.5f
+        val hy = barricadeY + 185f
         heroCooldown = when (garrisonClass) {
             HeroClass.PHANTOM_STRIKER -> 0.55f
             HeroClass.CHRONO_WEAVER -> 1.45f
@@ -693,11 +771,12 @@ class BastionEngine(
         } else if (garrisonClass == HeroClass.MECH_ARTIFICER) {
             barricadeHp = min(barricadeMaxHp, barricadeHp + 8f)
         }
-        spawnProjectile(hx + 16f, hy, cos(a) * 820f, sin(a) * 820f, hDmg, garrisonClass.accentColor, isMortar = false)
+        spawnProjectile(hx + cos(a) * 16f, hy + sin(a) * 16f, cos(a) * 820f, sin(a) * 820f, hDmg, garrisonClass.accentColor, isMortar = false)
     }
 
     private fun updateEnemies(dt: Float) {
-        val stopX = if (barricadeHp > 0f) BARRICADE_X + 26f else BASTION_X + 34f
+        val stopProgress = if (barricadeHp > 0f) 0.96f else 1.04f
+        val rangedStopProgress = 0.48f
         for (i in enemies.indices) {
             val e = enemies[i]
             if (!e.active) continue
@@ -709,12 +788,12 @@ class BastionEngine(
             }
 
             // Stasis Strip slowing
-            val inStasis = stasisLevel > 0 && e.x in STASIS_X1..STASIS_X2
+            val inStasis = stasisLevel > 0 && e.y in stasisY1..stasisY2
             val slowMult = if (e.slowTimer > 0f || inStasis) 0.55f else 1.0f
 
             // Auto-Minefield detonation
             for (m in mines) {
-                if (m.armed && m.lane == e.lane && kotlin.math.abs(e.x - m.x) <= e.radius + 24f) {
+                if (m.armed && m.lane == e.lane && kotlin.math.abs(e.y - m.y) <= e.radius + 24f) {
                     m.armed = false
                     spawnParticle(m.x, m.y, 0f, 0f, 95f, 0xFF22D3EE.toInt(), 0.3f, isRing = true)
                     damageBastionEnemy(e, 75f + minefieldLevel * 45f, ignoreShield = true)
@@ -728,28 +807,29 @@ class BastionEngine(
                     e.attackCooldown = 1.8f
                     for (j in enemies.indices) {
                         val ally = enemies[j]
-                        if (ally.active && kotlin.math.abs(ally.x - e.x) <= 160f) {
+                        if (ally.active && kotlin.math.hypot(ally.x - e.x, ally.y - e.y) <= 160f) {
                             ally.hp = min(ally.maxHp, ally.hp + ally.maxHp * 0.12f)
                         }
                     }
                 }
             }
 
-            val rangedStop = if (e.type == EnemyType.LASER_SNIPER || e.type == EnemyType.SPITTER || e.type == EnemyType.VOID_RAILGUNNER) {
-                stopX + 360f
+            val targetStop = if (e.type == EnemyType.LASER_SNIPER || e.type == EnemyType.SPITTER || e.type == EnemyType.VOID_RAILGUNNER) {
+                rangedStopProgress
             } else {
-                stopX
+                stopProgress
             }
 
-            if (e.x > rangedStop) {
-                e.x -= e.speed * slowMult * dt
+            if (e.progress < targetStop) {
+                e.progress = min(targetStop, e.progress + (e.speed * slowMult / REFERENCE_LANE_LEN) * dt)
+                e.y = breachY + e.progress * laneLength
             } else {
                 e.attackCooldown -= dt
                 if (e.attackCooldown <= 0f) {
                     e.attackCooldown = 1.15f
-                    if (e.x > stopX + 40f) {
-                        // Ranged enemy shot
-                        spawnProjectile(e.x - 16f, e.y, -480f, 0f, e.damage, 0xFFFF2A4B.toInt(), isMortar = false, isEnemy = true)
+                    if (e.progress < stopProgress - 0.05f) {
+                        // Ranged enemy shot downward (+Y)
+                        spawnProjectile(e.x, e.y + 18f, 0f, 480f, e.damage, 0xFFFF2A4B.toInt(), isMortar = false, isEnemy = true)
                     } else {
                         // Melee / Volatile breach hit
                         applyFortressDamage(e.damage, e.type)
@@ -827,8 +907,7 @@ class BastionEngine(
             if (p.isMortar) {
                 p.arcProgress = min(1f, p.arcProgress + dt * 1.25f)
                 p.x = p.startX + (p.targetX - p.startX) * p.arcProgress
-                val arcLift = sin(p.arcProgress * kotlin.math.PI.toFloat()) * 130f
-                p.y = p.startY + (p.targetY - p.startY) * p.arcProgress - arcLift
+                p.y = p.startY + (p.targetY - p.startY) * p.arcProgress
                 if (p.arcProgress >= 1f) {
                     p.active = false
                     spawnParticle(p.targetX, p.targetY, 0f, 0f, 115f, p.color, 0.32f, isRing = true)
@@ -838,7 +917,9 @@ class BastionEngine(
                         val dx = e.x - p.targetX; val dy = e.y - p.targetY
                         if (dx * dx + dy * dy <= 115f * 115f) {
                             e.slowTimer = max(e.slowTimer, if (p.overclocked) 3.5f else 2.0f)
-                            e.x = min(SPAWN_X, e.x + if (e.isBoss) 6f else 20f) // directional right-push knockback
+                            val pushPx = if (e.isBoss) 6f else 22f
+                            e.progress = max(0f, e.progress - pushPx / REFERENCE_LANE_LEN)
+                            e.y = breachY + e.progress * laneLength
                             damageBastionEnemy(e, p.damage, ignoreShield = true) // lands behind frontal shields!
                         }
                     }
@@ -851,11 +932,14 @@ class BastionEngine(
 
             p.x += p.vx * dt
             p.y += p.vy * dt
-            if (p.x > SPAWN_X + 100f || p.x < 0f) { p.active = false; continue }
+            if (p.x < -60f || p.x > VIRTUAL_W + 60f || p.y < breachY - 120f || p.y > worldHeight + 60f) {
+                p.active = false
+                continue
+            }
 
             if (p.isEnemy) {
-                val wallX = if (barricadeHp > 0f) BARRICADE_X else BASTION_X
-                if (p.x <= wallX + 12f) {
+                val wallY = if (barricadeHp > 0f) barricadeY else bastionY
+                if (p.y >= wallY - 12f) {
                     applyFortressDamage(p.damage)
                     p.active = false
                 }
@@ -991,18 +1075,21 @@ class BastionEngine(
     private fun updateCommanderCannon(dt: Float) {
         if (commanderRecoil > 0f) commanderRecoil = max(0f, commanderRecoil - dt * 6.5f)
         if (commanderCooldown > 0f) commanderCooldown = max(0f, commanderCooldown - dt)
-        if (commanderHolding && commanderCooldown <= 0f) {
-            commanderCooldown = 0.22f
-            commanderRecoil = 1f
-            val dmg = 22f + (commanderLevel - 1) * 10f
-            val ca = cos(commanderAimAngle)
-            val sa = sin(commanderAimAngle)
-            spawnProjectile(
-                commanderX + ca * 26f, commanderY + sa * 26f,
-                ca * 1120f, sa * 1120f,
-                dmg, 0xFF00E5FF.toInt(), isMortar = false, overclocked = true
-            )
-            audio.playShoot()
+        if (commanderHolding) {
+            if (currentWave == 1) onboardingCannonHoldSec += dt
+            if (commanderCooldown <= 0f) {
+                commanderCooldown = 0.22f
+                commanderRecoil = 1f
+                val dmg = 22f + (commanderLevel - 1) * 10f
+                val ca = cos(commanderAimAngle)
+                val sa = sin(commanderAimAngle)
+                spawnProjectile(
+                    commanderX + ca * 26f, commanderY + sa * 26f,
+                    ca * 1120f, sa * 1120f,
+                    dmg, 0xFF00E5FF.toInt(), isMortar = false, overclocked = true
+                )
+                audio.playShoot()
+            }
         }
     }
 
@@ -1016,8 +1103,8 @@ class BastionEngine(
                 orb.y += orb.vy * dt
                 orb.vy += 420f * dt
             } else {
-                val tx = 760f
-                val ty = 36f
+                val tx = VIRTUAL_W * 0.65f
+                val ty = safeTopVirtual + 28f
                 val dx = tx - orb.x
                 val dy = ty - orb.y
                 val d = kotlin.math.hypot(dx, dy)

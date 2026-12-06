@@ -28,19 +28,19 @@ enum class BastionTurretType(
 ) {
     GATLING_RAIL(
         "gatling", "رشاش السكة", "إطلاق سريع يمزق أسراب المهاجمين",
-        90, 14f, 0.16f, 920f, 0xFF06B6D4.toInt()
+        90, 14f, 0.16f, 580f, 0xFF06B6D4.toInt()
     ),
     CRYO_MORTAR(
         "mortar", "هاون الصقيع", "قذيفة قوسية تتجاوز الدروع وتبطئ الأعداء",
-        140, 48f, 1.55f, 1080f, 0xFF38BDF8.toInt()
+        140, 48f, 1.55f, 720f, 0xFF38BDF8.toInt()
     ),
     TESLA_COIL(
         "tesla", "ملف تسلا", "برق فوري يقفز عبر 4 أهداف متقاربة",
-        160, 34f, 0.95f, 820f, 0xFFA855F7.toInt()
+        160, 34f, 0.95f, 520f, 0xFFA855F7.toInt()
     ),
     PIERCE_RAILGUN(
         "railgun", "مدفع الاختراق", "شعاع خارق للدروع يصطاد القناصين والمسعفين",
-        210, 115f, 2.15f, 1250f, 0xFFFACC15.toInt()
+        210, 115f, 2.15f, 900f, 0xFFFACC15.toInt()
     )
 }
 
@@ -57,7 +57,7 @@ class TurretSlot(
     var type: BastionTurretType? = if (index == 0) BastionTurretType.GATLING_RAIL else null,
     var level: Int = if (index == 0) 1 else 0,
     var priority: BastionTargetPriority = BastionTargetPriority.FIRST,
-    var aimAngle: Float = 0f,
+    var aimAngle: Float = (-Math.PI / 2.0).toFloat(),
     var recoil: Float = 0f,
     var cooldown: Float = 0f
 )
@@ -69,6 +69,7 @@ class BastionEnemy(
     var lane: Int = 1,
     var x: Float = 0f,
     var y: Float = 0f,
+    var progress: Float = 0f,
     var hp: Float = 0f,
     var maxHp: Float = 0f,
     var speed: Float = 0f,

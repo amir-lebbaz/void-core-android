@@ -37,6 +37,14 @@ enum class TacticalSupportType(
     )
 }
 
+enum class PhantomAiState {
+    IDLE_FLANK,
+    HUNT_STRAFE,
+    EVADE_BULLET,
+    EMERGENCY_PEEL,
+    LEASH_WARP
+}
+
 /**
  * Zero-GC Tactical Support Manager (per-player caps: 1 AI Phantom + 3 Hijacked Enemies + 1 Summoned Hero).
  */
@@ -44,6 +52,12 @@ class TacticalSupportManager {
 
     companion object {
         const val PHANTOM_LEASH_RADIUS = 240f
+        const val PHANTOM_HUNT_CLAMP = 225f
+        const val PHANTOM_WARP_RADIUS = 275f
+        const val PHANTOM_EVADE_RADIUS = 115f
+        const val PHANTOM_COMMIT_SEC = 0.25f
+        const val PHANTOM_PEEL_COOLDOWN = 6.0f
+        const val PHANTOM_BASE_SPEED = 330f
         const val PHANTOM_MAX_TIER = 3
         const val PHANTOM_MAX_DAMAGE_RATIO = 0.40f
         const val PHANTOM_REBOOT_CD = 12.0f
@@ -63,6 +77,8 @@ class TacticalSupportManager {
     var phantomActive = false
     var phantomX = 0f
     var phantomY = 0f
+    var phantomVx = 0f
+    var phantomVy = 0f
     var phantomAngle = 0f
     var phantomHp = 120f
     var phantomMaxHp = 120f
@@ -71,6 +87,21 @@ class TacticalSupportManager {
     var phantomFireCooldown = 0f
     var phantomWarpFlash = 0f
     var phantomGlitchTimer = 0f
+    var phantomState: PhantomAiState = PhantomAiState.IDLE_FLANK
+    var phantomCommitTimer = 0f
+    var phantomEvadeDirX = 0f
+    var phantomEvadeDirY = 0f
+    var phantomStrafeSign = 1f
+    var phantomPeelCooldown = 0f
+    var phantomPeelFlash = 0f
+    var phantomTargetX = 0f
+    var phantomTargetY = 0f
+    var phantomHasSniperLock = false
+
+    // Zero-GC scratch buffers for 6 nearest threats during bullet evasion
+    private val threatX = FloatArray(6)
+    private val threatY = FloatArray(6)
+    private val threatDistSq = FloatArray(6)
 
     // 2. Neural Hijack State (strict 0/3 IntArray IDs)
     val hijackedEnemyIds = IntArray(HIJACK_MAX_SLOTS) { -1 }
@@ -99,6 +130,8 @@ class TacticalSupportManager {
         phantomActive = (support == TacticalSupportType.AI_PHANTOM)
         phantomX = playerX + 90f
         phantomY = playerY
+        phantomVx = 0f
+        phantomVy = 0f
         phantomAngle = 0f
         phantomMaxHp = 140f
         phantomHp = phantomMaxHp
@@ -107,6 +140,14 @@ class TacticalSupportManager {
         phantomFireCooldown = 0.35f
         phantomWarpFlash = 0f
         phantomGlitchTimer = 0.45f
+        phantomState = PhantomAiState.IDLE_FLANK
+        phantomCommitTimer = 0f
+        phantomEvadeDirX = 0f
+        phantomEvadeDirY = 0f
+        phantomStrafeSign = 1f
+        phantomPeelCooldown = 0f
+        phantomPeelFlash = 0f
+        phantomHasSniperLock = false
 
         for (i in hijackedEnemyIds.indices) hijackedEnemyIds[i] = -1
         hijackCooldown = 0f
@@ -177,13 +218,258 @@ class TacticalSupportManager {
         val dx = phantomX - playerX
         val dy = phantomY - playerY
         val dist = hypot(dx, dy)
-        if (dist > PHANTOM_LEASH_RADIUS && dist > 0.01f) {
-            // High-speed warp-dash back inside leash
+        if (dist > PHANTOM_WARP_RADIUS && dist > 0.01f) {
+            // High-speed glitch-warp back inside leash ONLY when player moves >275f away
             phantomX = playerX + (dx / dist) * (PHANTOM_LEASH_RADIUS * 0.72f)
             phantomY = playerY + (dy / dist) * (PHANTOM_LEASH_RADIUS * 0.72f)
+            phantomVx = 0f
+            phantomVy = 0f
             phantomWarpFlash = 0.25f
+            phantomState = PhantomAiState.LEASH_WARP
             return true
         }
         return false
     }
+
+    /**
+     * Zero-GC 5-State Anti-Jitter Tactical AI for AI_PHANTOM.
+     * Returns the highest-priority target enemy inside 360f of player (or null).
+     */
+    fun updatePhantomAi(
+        dt: Float,
+        playerX: Float,
+        playerY: Float,
+        playerAngle: Float,
+        playerHpRatio: Float,
+        enemies: List<Enemy>,
+        enemyBullets: List<EnemyBullet>
+    ): Enemy? {
+        if (!phantomActive) return null
+        if (phantomPeelCooldown > 0f) phantomPeelCooldown = max(0f, phantomPeelCooldown - dt)
+        if (phantomPeelFlash > 0f) phantomPeelFlash = max(0f, phantomPeelFlash - dt)
+        if (phantomCommitTimer > 0f) phantomCommitTimer = max(0f, phantomCommitTimer - dt)
+
+        // 1. Check LEASH_WARP (>275f player-outrun)
+        if (clampPhantomToLeash(playerX, playerY)) {
+            return null
+        }
+
+        // 2. Score priority targets within 360f of player & detect close melee threat (<60f)
+        var priorityTarget: Enemy? = null
+        var bestScore = Float.NEGATIVE_INFINITY
+        var closestPeelThreat: Enemy? = null
+        var closestPeelDistSq = 60f * 60f
+
+        for (i in enemies.indices) {
+            val e = enemies[i]
+            if (e.isDead || e.isHijacked) continue
+            val pDx = e.x - playerX
+            val pDy = e.y - playerY
+            val pDistSq = pDx * pDx + pDy * pDy
+            if (!e.isBoss && pDistSq < closestPeelDistSq) {
+                closestPeelDistSq = pDistSq
+                closestPeelThreat = e
+            }
+            if (pDistSq > 360f * 360f) continue
+
+            val dangerTier = when (e.type) {
+                EnemyType.FIELD_MEDIC, EnemyType.LASER_SNIPER, EnemyType.VOLATILE_RUNNER -> 900f
+                EnemyType.SPITTER, EnemyType.RING_CASTER -> 450f
+                else -> 0f
+            }
+            val dToPhantom = hypot(e.x - phantomX, e.y - phantomY)
+            val sc = dangerTier - dToPhantom
+            if (sc > bestScore) {
+                bestScore = sc
+                priorityTarget = e
+            }
+        }
+
+        if (priorityTarget != null) {
+            phantomTargetX = priorityTarget.x
+            phantomTargetY = priorityTarget.y
+            phantomHasSniperLock = priorityTarget.type == EnemyType.LASER_SNIPER || priorityTarget.type == EnemyType.FIELD_MEDIC
+        } else {
+            phantomHasSniperLock = false
+        }
+
+        // 3. Boss-Safe EMERGENCY_PEEL (6.0s cooldown): player HP < 35% OR non-Boss enemy < 60f
+        if (phantomPeelCooldown <= 0f && closestPeelThreat != null && (playerHpRatio < 0.35f || closestPeelDistSq < 60f * 60f)) {
+            phantomPeelCooldown = PHANTOM_PEEL_COOLDOWN
+            phantomPeelFlash = 0.30f
+            phantomState = PhantomAiState.EMERGENCY_PEEL
+            phantomX = (playerX + closestPeelThreat.x) * 0.5f
+            phantomY = (playerY + closestPeelThreat.y) * 0.5f
+            phantomVx = 0f
+            phantomVy = 0f
+            phantomWarpFlash = 0.25f
+
+            // Knockback ONLY non-Boss enemies
+            for (i in enemies.indices) {
+                val e = enemies[i]
+                if (e.isDead || e.isBoss || e.isHijacked) continue
+                val kdx = e.x - phantomX
+                val kdy = e.y - phantomY
+                val kd = hypot(kdx, kdy)
+                if (kd in 0.1f..130f) {
+                    e.x += (kdx / kd) * 110f
+                    e.y += (kdy / kd) * 110f
+                }
+            }
+            return priorityTarget
+        }
+
+        // 4. Safe Dual-Side Bullet Evasion (EVADE_BULLET): scan up to 6 nearest threats within 115f
+        var threatCount = 0
+        val evadeRadiusSq = PHANTOM_EVADE_RADIUS * PHANTOM_EVADE_RADIUS
+        for (i in enemyBullets.indices) {
+            val b = enemyBullets[i]
+            val dx = b.x - phantomX
+            val dy = b.y - phantomY
+            val dSq = dx * dx + dy * dy
+            if (dSq > evadeRadiusSq) continue
+            if (threatCount < 6) {
+                threatX[threatCount] = b.x
+                threatY[threatCount] = b.y
+                threatDistSq[threatCount] = dSq
+                threatCount++
+            } else {
+                var worstIdx = 0
+                for (k in 1 until 6) {
+                    if (threatDistSq[k] > threatDistSq[worstIdx]) worstIdx = k
+                }
+                if (dSq < threatDistSq[worstIdx]) {
+                    threatX[worstIdx] = b.x
+                    threatY[worstIdx] = b.y
+                    threatDistSq[worstIdx] = dSq
+                }
+            }
+        }
+        // Also include Boss hitboxes in threat scan
+        for (i in enemies.indices) {
+            val e = enemies[i]
+            if (!e.activeBossOrBossLike()) continue
+            val dx = e.x - phantomX
+            val dy = e.y - phantomY
+            val dSq = dx * dx + dy * dy
+            if (dSq <= (PHANTOM_EVADE_RADIUS + e.radius) * (PHANTOM_EVADE_RADIUS + e.radius) && threatCount < 6) {
+                threatX[threatCount] = e.x
+                threatY[threatCount] = e.y
+                threatDistSq[threatCount] = dSq
+                threatCount++
+            }
+        }
+
+        var desiredVx = 0f
+        var desiredVy = 0f
+
+        if (threatCount > 0) {
+            phantomState = PhantomAiState.EVADE_BULLET
+            if (phantomCommitTimer <= 0f) {
+                var nearestIdx = 0
+                for (k in 1 until threatCount) {
+                    if (threatDistSq[k] < threatDistSq[nearestIdx]) nearestIdx = k
+                }
+                val tdx = threatX[nearestIdx] - phantomX
+                val tdy = threatY[nearestIdx] - phantomY
+                val tLen = max(1f, hypot(tdx, tdy))
+                val nx = tdx / tLen
+                val ny = tdy / tLen
+                // Two perpendicular escape vectors: +90 deg (-ny, nx) and -90 deg (ny, -nx)
+                val p1x = -ny
+                val p1y = nx
+                val p2x = ny
+                val p2y = -nx
+
+                val probe1X = phantomX + p1x * 48f
+                val probe1Y = phantomY + p1y * 48f
+                val probe2X = phantomX + p2x * 48f
+                val probe2Y = phantomY + p2y * 48f
+
+                var minClear1 = Float.POSITIVE_INFINITY
+                var minClear2 = Float.POSITIVE_INFINITY
+                for (k in 0 until threatCount) {
+                    if (k == nearestIdx) continue
+                    val d1 = hypot(probe1X - threatX[k], probe1Y - threatY[k])
+                    val d2 = hypot(probe2X - threatX[k], probe2Y - threatY[k])
+                    if (d1 < minClear1) minClear1 = d1
+                    if (d2 < minClear2) minClear2 = d2
+                }
+                if (minClear1 >= minClear2) {
+                    phantomEvadeDirX = p1x
+                    phantomEvadeDirY = p1y
+                } else {
+                    phantomEvadeDirX = p2x
+                    phantomEvadeDirY = p2y
+                }
+                phantomCommitTimer = PHANTOM_COMMIT_SEC
+            }
+            val burstSpeed = PHANTOM_BASE_SPEED * 1.65f
+            desiredVx = phantomEvadeDirX * burstSpeed
+            desiredVy = phantomEvadeDirY * burstSpeed
+        } else if (priorityTarget != null) {
+            // 5. HUNT_STRAFE: circle-strafe at 145..185f (165f) with anchor clamped <= 225f from player
+            phantomState = PhantomAiState.HUNT_STRAFE
+            val tx = priorityTarget.x
+            val ty = priorityTarget.y
+            val rx = phantomX - tx
+            val ry = phantomY - ty
+            val rDist = max(1f, hypot(rx, ry))
+            val optimalR = 165f
+            val tangentX = (-ry / rDist) * phantomStrafeSign
+            val tangentY = (rx / rDist) * phantomStrafeSign
+            val radialPush = ((optimalR - rDist) / 60f).coerceIn(-1f, 1f)
+            var anchorX = phantomX + (tangentX * 0.85f + (rx / rDist) * radialPush * 0.55f) * 90f
+            var anchorY = phantomY + (tangentY * 0.85f + (ry / rDist) * radialPush * 0.55f) * 90f
+
+            // Clamp desired anchor strictly inside PHANTOM_HUNT_CLAMP (225f) around player -> zero yo-yo
+            val aDx = anchorX - playerX
+            val aDy = anchorY - playerY
+            val aDist = hypot(aDx, aDy)
+            if (aDist > PHANTOM_HUNT_CLAMP && aDist > 0.01f) {
+                anchorX = playerX + (aDx / aDist) * PHANTOM_HUNT_CLAMP
+                anchorY = playerY + (aDy / aDist) * PHANTOM_HUNT_CLAMP
+            }
+
+            val mDx = anchorX - phantomX
+            val mDy = anchorY - phantomY
+            val mLen = hypot(mDx, mDy)
+            if (mLen > 4f) {
+                desiredVx = (mDx / mLen) * PHANTOM_BASE_SPEED
+                desiredVy = (mDy / mLen) * PHANTOM_BASE_SPEED
+            }
+        } else {
+            // 6. IDLE_FLANK: opposite flank / rear blind spot >= 75f from player
+            phantomState = PhantomAiState.IDLE_FLANK
+            val flankX = playerX - cos(playerAngle) * 105f
+            val flankY = playerY - sin(playerAngle) * 105f
+            val mDx = flankX - phantomX
+            val mDy = flankY - phantomY
+            val mLen = hypot(mDx, mDy)
+            if (mLen > 6f) {
+                desiredVx = (mDx / mLen) * PHANTOM_BASE_SPEED
+                desiredVy = (mDy / mLen) * PHANTOM_BASE_SPEED
+            }
+        }
+
+        // Enforce >= 75f separation from player
+        val sepDx = phantomX - playerX
+        val sepDy = phantomY - playerY
+        val sepDist = hypot(sepDx, sepDy)
+        if (sepDist in 0.1f..75f) {
+            desiredVx += (sepDx / sepDist) * 180f
+            desiredVy += (sepDy / sepDist) * 180f
+        }
+
+        // Anti-jitter velocity lerp
+        val lerp = min(1f, dt * 11f)
+        phantomVx += (desiredVx - phantomVx) * lerp
+        phantomVy += (desiredVy - phantomVy) * lerp
+        phantomX += phantomVx * dt
+        phantomY += phantomVy * dt
+
+        return priorityTarget
+    }
+
+    private fun Enemy.activeBossOrBossLike(): Boolean = !isDead && isBoss
 }

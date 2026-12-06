@@ -533,11 +533,29 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
                 canvas.drawLine(sm.phantomX - 18f, sm.phantomY - 8f, engine.playerX, engine.playerY, strokePaint)
                 canvas.drawLine(sm.phantomX + 18f, sm.phantomY + 8f, engine.playerX, engine.playerY, strokePaint)
             }
+            if (sm.phantomPeelFlash > 0f) {
+                val pAlpha = ((sm.phantomPeelFlash / 0.30f).coerceIn(0f, 1f) * 210f).toInt()
+                strokePaint.color = Color.argb(pAlpha, 0, 229, 255)
+                strokePaint.strokeWidth = 3.5f
+                canvas.drawCircle(sm.phantomX, sm.phantomY, (1f - sm.phantomPeelFlash / 0.30f) * 115f + 22f, strokePaint)
+            }
+            if (sm.phantomHasSniperLock) {
+                strokePaint.color = 0x7700E5FF
+                strokePaint.strokeWidth = 1.6f
+                canvas.drawLine(sm.phantomX, sm.phantomY, sm.phantomTargetX, sm.phantomTargetY, strokePaint)
+            }
             entityRenderer.drawHeroClass(
                 canvas, engine.playerClass, sm.phantomX, sm.phantomY,
                 sm.phantomAngle, 0.90f, 0.90f, 0f, 0.5f, sm.phantomGlitchTimer > 0f,
-                timeSec, engine.upgrades.performanceMode, alpha = 155
+                timeSec, engine.upgrades.performanceMode, alpha = 166
             )
+            // Subtle horizontal hologram scanlines for Co-op clarity (65% alpha hologram)
+            strokePaint.color = 0x5566E8FF
+            strokePaint.strokeWidth = 1.4f
+            for (sl in -16..16 step 8) {
+                val sy = sm.phantomY + sl + ((timeSec * 24f) % 8f) - 4f
+                canvas.drawLine(sm.phantomX - 18f, sy, sm.phantomX + 18f, sy, strokePaint)
+            }
             // Compact Phantom HP bar
             val pFrac = (sm.phantomHp / sm.phantomMaxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
             fillPaint.color = 0xAA0F172A.toInt()

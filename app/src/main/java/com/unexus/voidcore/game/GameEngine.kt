@@ -5301,45 +5301,22 @@ class GameEngine(
         if (sm.phantomGlitchTimer > 0f) sm.phantomGlitchTimer = max(0f, sm.phantomGlitchTimer - dt)
         if (sm.summonWarpOutTimer > 0f) sm.summonWarpOutTimer = max(0f, sm.summonWarpOutTimer - dt)
 
-        // 1. Tethered AI Phantom
+        // 1. Tethered AI Phantom (5-state anti-jitter tactical AI)
         if (sm.equippedSupport == TacticalSupportType.AI_PHANTOM) {
             if (sm.phantomActive) {
-                var priorityTarget: Enemy? = null
-                var bestScore = Float.NEGATIVE_INFINITY
-                for (i in enemies.indices) {
-                    val e = enemies[i]
-                    if (e.isDead || e.isHijacked) continue
-                    val d = hypot(e.x - sm.phantomX, e.y - sm.phantomY)
-                    if (d > 680f) continue
-                    val backlineBonus = if (e.type == EnemyType.LASER_SNIPER || e.type == EnemyType.FIELD_MEDIC || e.type == EnemyType.VOLATILE_RUNNER) 500f else 0f
-                    val sc = backlineBonus - d
-                    if (sc > bestScore) {
-                        bestScore = sc
-                        priorityTarget = e
-                    }
+                val playerHpRatio = if (maxHp > 0f) hp / maxHp else 1f
+                val priorityTarget = sm.updatePhantomAi(
+                    dt = dt,
+                    playerX = playerX,
+                    playerY = playerY,
+                    playerAngle = playerAngle,
+                    playerHpRatio = playerHpRatio,
+                    enemies = enemies,
+                    enemyBullets = enemyBullets
+                )
+                if (sm.phantomState == PhantomAiState.EMERGENCY_PEEL && sm.phantomPeelFlash >= 0.28f) {
+                    spawnParticles(sm.phantomX, sm.phantomY, 0xFF00E5FF.toInt(), 12, 220f)
                 }
-                val flankX = playerX - cos(playerAngle) * 120f
-                val flankY = playerY - sin(playerAngle) * 120f
-                var moveX = flankX - sm.phantomX
-                var moveY = flankY - sm.phantomY
-                // Strafe away from nearby red enemy bullets
-                for (i in enemyBullets.indices) {
-                    val b = enemyBullets[i]
-                    val dx = sm.phantomX - b.x
-                    val dy = sm.phantomY - b.y
-                    val dSq = dx * dx + dy * dy
-                    if (dSq in 1f..(110f * 110f)) {
-                        val inv = 1f / kotlin.math.sqrt(dSq)
-                        moveX += dx * inv * 180f
-                        moveY += dy * inv * 180f
-                    }
-                }
-                val mLen = hypot(moveX, moveY)
-                if (mLen > 4f) {
-                    sm.phantomX += (moveX / mLen) * 330f * dt
-                    sm.phantomY += (moveY / mLen) * 330f * dt
-                }
-                sm.clampPhantomToLeash(playerX, playerY)
 
                 sm.phantomFireCooldown -= dt
                 if (sm.phantomFireCooldown <= 0f && priorityTarget != null) {

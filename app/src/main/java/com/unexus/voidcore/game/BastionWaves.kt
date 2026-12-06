@@ -23,11 +23,11 @@ data class BastionWaveDef(
  */
 object BastionWaves {
 
-    private val ALL_LANES = intArrayOf(0, 1, 2)
-    private val FLANK_LANES = intArrayOf(0, 2)
-    private val MID_LANE = intArrayOf(1)
+    private val ALL_LANES = intArrayOf(0, 1, 2, 3)
+    private val FLANK_LANES = intArrayOf(0, 3)
+    private val MID_LANE = intArrayOf(1, 2)
     private val TOP_TWO = intArrayOf(0, 1)
-    private val BOT_TWO = intArrayOf(1, 2)
+    private val BOT_TWO = intArrayOf(2, 3)
 
     val waves: List<BastionWaveDef> = listOf(
         // Wave 1 (First Contact): 10x Swarmer staggered in tight pack, followed by 1x Brute trailing behind
