@@ -2645,10 +2645,10 @@ class GameEngine(
                                 val bSpd = if (e.enraged) 330f else 260f
                                 for (k in 0 until count) {
                                     val a = e.spiralPhase + k * (2f * PI.toFloat() / count)
-                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * bSpd, sin(a) * bSpd, 15f + wave, 9f, BossArchetype.CRYO_LEVIATHAN.color))
+                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * bSpd, sin(a) * bSpd, 15f + wave, 9f, color = BossArchetype.CRYO_LEVIATHAN.color))
                                 }
                                 e.spiralPhase += 0.35f
-                                if (dist < 260f) playerSlowTimer = maxOf(playerSlowTimer, if (e.enraged) 2.0f else 1.2f)
+                                if (dist < 260f) dashCooldown = max(dashCooldown, if (e.enraged) 1.2f else 0.6f)
                             }
                         }
                         BossArchetype.GRAVITY_SINGULARITY -> {
@@ -2660,27 +2660,26 @@ class GameEngine(
                                 playerX -= dirX * pull
                                 playerY -= dirY * pull
                             }
-                            e.shootCooldown -= dt
-                            when (e.actionState) {
-                                0 -> if (e.shootCooldown <= 0f) {
-                                    e.actionState = 1
-                                    e.stateTimer = 1.0f // 1.0s red telegraph
-                                    e.targetX = playerX; e.targetY = playerY
-                                    telegraphs.add(TelegraphZone(e.x, e.y, if (e.enraged) 270f else 210f, 1.0f, 1.0f, true))
-                                }
-                                else -> {
-                                    e.stateTimer -= dt
-                                    if (e.stateTimer <= 0f) {
-                                        e.actionState = 0
-                                        e.shootCooldown = if (e.enraged) 1.6f else 3.0f
-                                        if (dist < (if (e.enraged) 270f else 210f)) damagePlayer(28f + wave * 1.4f)
-                                        val ring = if (e.enraged) 18 else 10
-                                        for (k in 0 until ring) {
-                                            val a = k * (2f * PI.toFloat() / ring)
-                                            enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 290f, sin(a) * 290f, 16f + wave, 9f, BossArchetype.GRAVITY_SINGULARITY.color))
-                                        }
+                            if (e.bossAoeTimer > 0f) {
+                                e.bossAoeTimer -= dt
+                                if (e.bossAoeTimer <= 0f) {
+                                    addParticle(Particle(e.bossAoeX, e.bossAoeY, 0f, 0f, e.bossAoeRadius, BossArchetype.GRAVITY_SINGULARITY.color, 0.35f, 0.35f, isRing = true))
+                                    if (hypot(playerX - e.bossAoeX, playerY - e.bossAoeY) <= e.bossAoeRadius + playerRadius) {
+                                        damagePlayer(28f + wave * 1.4f)
+                                    }
+                                    val ring = if (e.enraged) 18 else 10
+                                    for (k in 0 until ring) {
+                                        val a = k * (2f * PI.toFloat() / ring)
+                                        enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 290f, sin(a) * 290f, 16f + wave, 9f, color = BossArchetype.GRAVITY_SINGULARITY.color))
                                     }
                                 }
+                            }
+                            e.shootCooldown -= dt
+                            if (e.shootCooldown <= 0f && e.bossAoeTimer <= 0f) {
+                                e.shootCooldown = if (e.enraged) 1.6f else 3.0f
+                                e.bossAoeX = e.x; e.bossAoeY = e.y
+                                e.bossAoeRadius = if (e.enraged) 270f else 210f
+                                e.bossAoeTimer = 1.0f // 1.0s red telegraph
                             }
                         }
                         BossArchetype.NECRO_SOVEREIGN -> {
@@ -2698,7 +2697,7 @@ class GameEngine(
                                 val spread = if (e.enraged) 5 else 3
                                 for (k in -(spread / 2)..(spread / 2)) {
                                     val a = aim + k * 0.22f
-                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 320f, sin(a) * 320f, 18f + wave, 9f, BossArchetype.NECRO_SOVEREIGN.color))
+                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 320f, sin(a) * 320f, 18f + wave, 9f, color = BossArchetype.NECRO_SOVEREIGN.color))
                                 }
                             }
                         }
@@ -2724,7 +2723,7 @@ class GameEngine(
                                         val baseA = atan2(e.targetY - e.y, e.targetX - e.x)
                                         for (k in 0 until bolts) {
                                             val a = baseA + (k - bolts / 2f) * 0.18f
-                                            enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 440f, sin(a) * 440f, 17f + wave, 8f, BossArchetype.STORM_VALKYRIE.color))
+                                            enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 440f, sin(a) * 440f, 17f + wave, 8f, color = BossArchetype.STORM_VALKYRIE.color))
                                         }
                                     }
                                 }
@@ -2741,8 +2740,7 @@ class GameEngine(
                                 for (z in 0 until zones) {
                                     val zx = playerX + (Random.nextFloat() - 0.5f) * 320f
                                     val zy = playerY + (Random.nextFloat() - 0.5f) * 320f
-                                    telegraphs.add(TelegraphZone(zx, zy, 95f, 1.0f, 1.0f, true))
-                                    meteorStrikes.add(MeteorStrike(zx, zy, 1.0f, 1.0f, 95f, 24f + wave, true, 0f))
+                                    meteors.add(MeteorStrike(zx, zy, 1.0f, 1.0f, 95f, 24f + wave, true))
                                 }
                             }
                         }
@@ -2756,7 +2754,7 @@ class GameEngine(
                                 val count = if (e.enraged) 8 else 4
                                 for (k in 0 until count) {
                                     val a = e.spiralPhase + k * (2f * PI.toFloat() / count)
-                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 350f, sin(a) * 350f, 15f + wave, 7f, BossArchetype.CHRONO_WARDEN.color))
+                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 350f, sin(a) * 350f, 15f + wave, 7f, color = BossArchetype.CHRONO_WARDEN.color))
                                 }
                                 e.spiralPhase += 0.42f
                             }
@@ -2772,7 +2770,7 @@ class GameEngine(
                                 val count = if (e.enraged) 9 else 5
                                 for (k in -(count / 2)..(count / 2)) {
                                     val a = aim + k * 0.16f
-                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 300f, sin(a) * 300f, 16f + wave, 10f, BossArchetype.PLAGUE_HYDRA.color))
+                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 300f, sin(a) * 300f, 16f + wave, 10f, color = BossArchetype.PLAGUE_HYDRA.color))
                                 }
                             }
                         }
@@ -2788,7 +2786,7 @@ class GameEngine(
                                 val aim = atan2(dy, dx)
                                 for (k in 0 until rockets) {
                                     val a = aim + (k - rockets / 2f) * 0.28f
-                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 340f, sin(a) * 340f, 20f + wave, 11f, BossArchetype.IRON_BEHEMOTH.color))
+                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 340f, sin(a) * 340f, 20f + wave, 11f, color = BossArchetype.IRON_BEHEMOTH.color))
                                 }
                             }
                         }
@@ -2814,7 +2812,7 @@ class GameEngine(
                                         for (arm in 0 until arms) {
                                             val a = e.spiralPhase + arm * (2f * PI.toFloat() / arms)
                                             for (s in 1..3) {
-                                                enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * (240f + s * 75f), sin(a) * (240f + s * 75f), 17f + wave, 8f, BossArchetype.ASTRAL_SERAPH.color))
+                                                enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * (240f + s * 75f), sin(a) * (240f + s * 75f), 17f + wave, 8f, color = BossArchetype.ASTRAL_SERAPH.color))
                                             }
                                         }
                                     }
@@ -2832,7 +2830,7 @@ class GameEngine(
                                 val arms = if (e.enraged) 10 else 6
                                 for (k in 0 until arms) {
                                     val a = e.spiralPhase + k * (2f * PI.toFloat() / arms)
-                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 330f, sin(a) * 330f, 20f + wave * 1.2f, 9f, if (e.enraged) 0xFFEF4444.toInt() else BossArchetype.ABYSSAL_GOD.color))
+                                    enemyBullets.add(EnemyBullet(e.x, e.y, cos(a) * 330f, sin(a) * 330f, 20f + wave * 1.2f, 9f, color = if (e.enraged) 0xFFEF4444.toInt() else BossArchetype.ABYSSAL_GOD.color))
                                 }
                                 e.spiralPhase += 0.36f
                             }

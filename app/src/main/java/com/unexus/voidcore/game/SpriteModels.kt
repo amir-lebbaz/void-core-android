@@ -136,7 +136,7 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
             HeroClass.CYBER_VANGUARD -> atlas.vanguardWings
         }
         if (engine.isClassAwakened) {
-            drawAdditiveBloom(canvas, 0f, 0f, 66f, 0xFFFBBF24.toInt(), 0.35f)
+            drawAdditiveBloom(canvas, 0f, 0f, 66f, 0xFFFBBF24.toInt(), 95)
         }
         canvas.save()
         canvas.translate(0f, -bank * 4.5f)

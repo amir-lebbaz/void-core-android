@@ -519,7 +519,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 state = GameState.MENU
                 true
             }
-            GameState.LEVEL_UP, GameState.CHEST_ROULETTE -> true
+            GameState.LEVEL_UP, GameState.CHEST_ROULETTE, GameState.APEX_RELIC -> true
             GameState.MENU -> false
         }
     }
