@@ -12,8 +12,12 @@ import com.unexus.voidcore.game.LocalCoopManager
 import com.unexus.voidcore.game.MysteryWeapon
 import com.unexus.voidcore.game.ProceduralAudio
 import com.unexus.voidcore.game.PropType
+import com.unexus.voidcore.game.ShipSkin
+import com.unexus.voidcore.game.SkillRegistry
 import com.unexus.voidcore.game.UpgradeSystem
 import com.unexus.voidcore.game.WeaponEvolution
+import com.unexus.voidcore.game.WeaponRegistry
+import com.unexus.voidcore.game.ArmoryUpgrade
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -319,5 +323,53 @@ class ExplosionSafetyTest {
         assertTrue("Post-intro 0.8s invulnerability must be granted", engine.invulnTimer >= 0.79f)
 
         audio.release()
+    }
+
+    @Test
+    fun verifyPhase1EconomyBossLocksSixClassesAndSkins() {
+        val context = RuntimeEnvironment.getApplication()
+        val upgrades = UpgradeSystem(context)
+
+        // 1. Exponential cost formula: baseCost * 2.35^(level - 1)
+        assertEquals(150, ArmoryUpgrade.MOVE_SPEED.costForNext(0))
+        assertEquals(353, ArmoryUpgrade.MOVE_SPEED.costForNext(1))
+        assertEquals(829, ArmoryUpgrade.MOVE_SPEED.costForNext(2))
+
+        // Boss 5 earnings (~1000 Shards) can only afford 1-2 early levels, never max out
+        upgrades.addVoidShards(1000)
+        assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // -150
+        assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // -353
+        assertFalse("1000 Shards must not afford Lv3 (829)", upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED))
+
+        // 2. Boss milestone tier locks (Lv 5 requires Boss 8, Lv 7 requires Boss 15)
+        upgrades.addVoidShards(100_000)
+        assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // Lv3
+        assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // Lv4
+        assertFalse("Lv5 must be locked until Boss 8 defeated", upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED))
+        upgrades.recordBossDefeated(8)
+        assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // Lv5
+        assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // Lv6
+        assertFalse("Lv7 must be locked until Boss 15 defeated", upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED))
+        upgrades.recordBossDefeated(15)
+        assertTrue(upgrades.buyArmoryUpgrade(ArmoryUpgrade.MOVE_SPEED)) // Lv7
+
+        // 3. 6-Class strict Weapon & Skill exclusivity
+        assertEquals(6, HeroClass.entries.size)
+        for (cls in HeroClass.entries) {
+            assertEquals(5, WeaponRegistry.forClass(cls).size)
+            assertTrue(SkillRegistry.forClass(cls).all { it.ownerClass == cls })
+        }
+
+        // 4. Vector Skins: Prestige-only cannot be bought without Boss milestone, unlocked at Boss 10 & 15, persisted
+        assertTrue(upgrades.selectOrBuySkin(ShipSkin.GOLDEN_SOVEREIGN))
+        assertTrue(upgrades.selectOrBuySkin(ShipSkin.VOID_MONARCH))
+        val reloaded = UpgradeSystem(context)
+        assertEquals(ShipSkin.VOID_MONARCH, reloaded.selectedSkin)
+        assertEquals(15, reloaded.highestBossDefeated)
+        // Fresh save without Boss 10 cannot buy GOLDEN_SOVEREIGN even with 100k Shards
+        context.getSharedPreferences("void_core_save_v1", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        val fresh = UpgradeSystem(context)
+        fresh.addVoidShards(100_000)
+        assertFalse("Prestige skin must not be purchasable without Boss 10", fresh.selectOrBuySkin(ShipSkin.GOLDEN_SOVEREIGN))
     }
 }

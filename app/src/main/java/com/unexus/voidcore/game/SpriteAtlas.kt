@@ -195,7 +195,7 @@ class SpriteAtlas {
                     fill.shader = metalGrad
                 }
             }
-            HeroClass.VOID_ARCANIST -> {
+            HeroClass.VOID_ARCANIST, HeroClass.CHRONO_WEAVER, HeroClass.CRIMSON_REAPER -> {
                 // Seraphim dual-feathered emerald carrier wings
                 for (dir in -1..1 step 2) {
                     path.reset()
@@ -275,7 +275,7 @@ class SpriteAtlas {
                 path.lineTo(cx - 56f, cy - 40f)
                 path.lineTo(cx + 28f, cy - 46f)
             }
-            HeroClass.VOID_ARCANIST -> {
+            HeroClass.VOID_ARCANIST, HeroClass.CHRONO_WEAVER, HeroClass.CRIMSON_REAPER -> {
                 path.moveTo(cx + 96f, cy)
                 path.lineTo(cx + 42f, cy + 34f)
                 path.lineTo(cx - 52f, cy + 38f)

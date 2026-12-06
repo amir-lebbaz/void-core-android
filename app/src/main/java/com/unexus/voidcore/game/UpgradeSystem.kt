@@ -32,12 +32,17 @@ enum class ShipSkin(
     val nameAr: String,
     val primaryColor: Int,
     val trailColor: Int,
-    val cost: Int
+    val shardCost: Int,
+    val requiredBoss: Int = 0,
+    val isPrestigeOnly: Boolean = false
 ) {
-    CYAN_PLASMA("cyan", "بلازما سماوية", 0xFF06B6D4.toInt(), 0xFF22D3EE.toInt(), 0),
-    SOLAR_GOLD("gold", "ذهب شمسي", 0xFFF59E0B.toInt(), 0xFFFEF08A.toInt(), 350),
-    CRIMSON_VOID("crimson", "فراغ قرمزي", 0xFFEF4444.toInt(), 0xFFFDA4AF.toInt(), 550),
-    EMERALD_MATRIX("emerald", "ماتريكس زمردي", 0xFF10B981.toInt(), 0xFF6EE7B7.toInt(), 750)
+    CORE_CLASSIC("core_classic", "النواة الكلاسيكية", 0xFF06B6D4.toInt(), 0xFF22D3EE.toInt(), 0, 0, false),
+    NEON_PHANTOM("neon_phantom", "شبح النيون", 0xFF22D3EE.toInt(), 0xFF67E8F9.toInt(), 1400, 0, false),
+    CRIMSON_GLITCH("crimson_glitch", "خلل قرمزي", 0xFFEF4444.toInt(), 0xFFFDA4AF.toInt(), 1800, 0, false),
+    CYBER_SAMURAI("cyber_samurai", "ساموراي سيبراني", 0xFFA855F7.toInt(), 0xFFE879F9.toInt(), 2400, 0, false),
+    PLASMA_ANGEL("plasma_angel", "ملاك البلازما", 0xFF38BDF8.toInt(), 0xFFBAE6FD.toInt(), 3200, 0, false),
+    GOLDEN_SOVEREIGN("golden_sovereign", "السيادة الذهبية", 0xFFF59E0B.toInt(), 0xFFFEF08A.toInt(), 0, 10, true),
+    VOID_MONARCH("void_monarch", "ملك الفراغ", 0xFFC084FC.toInt(), 0xFFF43F5E.toInt(), 0, 15, true)
 }
 
 enum class HeroClass(
@@ -46,40 +51,79 @@ enum class HeroClass(
     val descAr: String,
     val unlockWave: Int,
     val unlockGold: Int,
-    val accentColor: Int
+    val accentColor: Int,
+    val requiredBoss: Int = 0,
+    val unlockShards: Int = 0
 ) {
     CYBER_VANGUARD(
         "vanguard",
         "الحارس السيبراني",
         "دبابة واشتباك • +40% صحة ودرع • أسلحة صدمة وصد",
-        0,
-        0,
-        0xFF06B6D4.toInt()
+        0, 0, 0xFF06B6D4.toInt(), 0, 0
     ),
     VOID_ARCANIST(
         "arcanist",
         "ساحر الفراغ",
         "ساحر عناصر • صواريخ أركين وصواعق وثقوب سوداء",
-        0,
-        0,
-        0xFFA855F7.toInt()
+        0, 0, 0xFFA855F7.toInt(), 0, 0
     ),
     PHANTOM_STRIKER(
         "striker",
         "المهاجم الشبح",
         "سفاح سريع • +30% سرعة و+15% حرجة • خناجر وليزر",
-        0,
-        0,
-        0xFF38BDF8.toInt()
+        0, 0, 0xFF38BDF8.toInt(), 0, 0
     ),
     MECH_ARTIFICER(
         "artificer",
         "المهندس الآلي",
         "تقني وأبراج • درونات مزدوجة ومدافع وقنابل",
-        0,
-        0,
-        0xFF10B981.toInt()
+        0, 0, 0xFF10B981.toInt(), 0, 0
+    ),
+    CHRONO_WEAVER(
+        "chrono",
+        "ناسج الزمن",
+        "تحكم زمني وصدى • يجمّد الأعداء والطلقات 85%",
+        0, 0, 0xFF818CF8.toInt(), 5, 1200
+    ),
+    CRIMSON_REAPER(
+        "reaper",
+        "حاصد القرمزي",
+        "مخاطرة وسرقة حياة • ضرر دموي وتجدد بالقتل",
+        0, 0, 0xFFF43F5E.toInt(), 8, 2200
     )
+}
+
+enum class HeroSkill(
+    val id: String,
+    val ownerClass: HeroClass,
+    val nameAr: String,
+    val descAr: String,
+    val cooldownSec: Float,
+    val isRareLocked: Boolean = false,
+    val color: Int
+) {
+    AEGIS_OVERDRIVE("sk_aegis", HeroClass.CYBER_VANGUARD, "درع إيجيس الفائق", "صدمة حماية تدفع الأعداء وتمنح مناعة مؤقتة", 14f, false, 0xFF06B6D4.toInt()),
+    VOID_COLLAPSE("sk_collapse", HeroClass.VOID_ARCANIST, "انهيار الفراغ", "تفجير سحري واسع يبطئ الأعداء المحيطين", 14f, false, 0xFFA855F7.toInt()),
+    SHADOW_BLITZ("sk_blitz", HeroClass.PHANTOM_STRIKER, "وميض الظل", "سلسلة ضربات حرجة خاطفة حولك", 12f, false, 0xFF38BDF8.toInt()),
+    ORBITAL_DROP("sk_orbital", HeroClass.MECH_ARTIFICER, "إنزال مداري", "وابل صواريخ وتجديد الدروع الآلية", 14f, false, 0xFF10B981.toInt()),
+    CHRONO_FREEZE("sk_chrono_freeze", HeroClass.CHRONO_WEAVER, "تجميد الزمن", "يبطئ كل الأعداء وطلقاتهم 85% لمدة 4.0ث", 15f, false, 0xFF818CF8.toInt()),
+    BLOOD_MOON("sk_blood_moon", HeroClass.CRIMSON_REAPER, "قمر الدم", "عاصفة مناجل قرمزية تشفيك مع كل إصابة", 14f, false, 0xFFF43F5E.toInt())
+}
+
+object WeaponRegistry {
+    fun forClass(hc: HeroClass): List<MysteryWeapon> = MysteryWeapon.entries.filter { it.ownerClass == hc }
+}
+
+object SkillRegistry {
+    fun forClass(hc: HeroClass): List<HeroSkill> = HeroSkill.entries.filter { it.ownerClass == hc }
+}
+
+object MetaUpgradeRegistry {
+    fun all(): List<ArmoryUpgrade> = ArmoryUpgrade.entries
+}
+
+object SkinRegistry {
+    fun all(): List<ShipSkin> = ShipSkin.entries
 }
 
 enum class SpaceRelic(
@@ -157,7 +201,21 @@ enum class MysteryWeapon(
     MICRO_MISSILES("m_micromissile", HeroClass.MECH_ARTIFICER, "سرب الصواريخ الدقيقة", "صواريخ متفجرة صغيرة تلاحق التجمعات", 0, 0, 0xFFF59E0B.toInt()),
     LASER_DRONE("m_drone", HeroClass.MECH_ARTIFICER, "درون الليزر القتالي", "درون متطور يطلق أشعة ليزر مساندة", 0, 0, 0xFF34D399.toInt()),
     TESLA_COIL("m_tesla", HeroClass.MECH_ARTIFICER, "برج تسلا الأرضي", "نبضات كهربائية تصعق كل من يقترب", 0, 0, 0xFF22D3EE.toInt()),
-    CLUSTER_GRENADES("m_grenade", HeroClass.MECH_ARTIFICER, "قنابل عنقودية", "قذائف تنفجر في دوائر لهب متتالية", 0, 0, 0xFFFB923C.toInt())
+    CLUSTER_GRENADES("m_grenade", HeroClass.MECH_ARTIFICER, "قنابل عنقودية", "قذائف تنفجر في دوائر لهب متتالية", 0, 0, 0xFFFB923C.toInt()),
+
+    // 5. CHRONO_WEAVER (5 Exclusive Base Weapons)
+    CHRONO_BLADE("c_blade", HeroClass.CHRONO_WEAVER, "نصل الزمن", "ضربة زمنية قاطعة تبطئ الأعداء", 0, 0, 0xFF818CF8.toInt()),
+    STASIS_ORB("c_stasis", HeroClass.CHRONO_WEAVER, "كرة الركود", "حقل تباطؤ مستمر يدمر المقتربين", 0, 0, 0xFF60A5FA.toInt()),
+    ECHO_PULSE("c_echo", HeroClass.CHRONO_WEAVER, "نبض الصدى", "يكرر 40% من الضرر بعد 1.5ث", 0, 0, 0xFFC084FC.toInt()),
+    RIFT_PENDULUM("c_pendulum", HeroClass.CHRONO_WEAVER, "بندول الصدع", "قوس طاقة يقطع ويعود إليك", 0, 0, 0xFF38BDF8.toInt()),
+    TEMPORAL_LANCE("c_lance", HeroClass.CHRONO_WEAVER, "الرمح الزمني", "شعاع فائق السرعة يخترق الصفوف", 0, 0, 0xFFA5B4FC.toInt()),
+
+    // 6. CRIMSON_REAPER (5 Exclusive Base Weapons)
+    BLOOD_SCYTHE("r_scythe", HeroClass.CRIMSON_REAPER, "منجل الدم", "بوميرانغ قرمزي واسع يعود إليك", 0, 0, 0xFFF43F5E.toInt()),
+    CRIMSON_CHAINS("r_chains", HeroClass.CRIMSON_REAPER, "سلاسل القرمزي", "تقيّد الأعداء وتمتص طاقتهم", 0, 0, 0xFFEF4444.toInt()),
+    SOUL_SAW("r_soulsaw", HeroClass.CRIMSON_REAPER, "منشار الأرواح", "شفرات دموية تدور حولك بسرعة", 0, 0, 0xFFFB7185.toInt()),
+    SANGUINE_DARTS("r_darts", HeroClass.CRIMSON_REAPER, "سهام الدم", "رشقة سريعة من السهام القرمزية", 0, 0, 0xFFE11D48.toInt()),
+    HEMORRHAGE_NOVA("r_nova", HeroClass.CRIMSON_REAPER, "نوفا النزيف", "انفجار دموي واسع يسحق المحيطين", 0, 0, 0xFFBE123C.toInt())
 }
 
 enum class WeaponEvolution(
@@ -170,7 +228,9 @@ enum class WeaponEvolution(
     AEGIS_BASTION("evo_bastion", MysteryWeapon.AEGIS_ORBITALS, "titan_plating", "حصن إيجيس المطلق", "تطور الحارس: 8 دروع عاكسة عملاقة"),
     VOID_SUPERNOVA("evo_supernova", MysteryWeapon.SINGULARITY_ORB, "astral_resonance", "المستعر الأعظم", "تطور الساحر: ثقب أسود عملاق يفجر الساحة"),
     PHANTOM_RAIL("evo_voidlaser", MysteryWeapon.RAIL_SNIPER, "lethal_precision", "شعاع الفويد القاتل", "تطور الشبح: شعاع ليزر عريض بحرجة 100%"),
-    MECH_ARMAGEDDON("evo_armageddon", MysteryWeapon.CLUSTER_GRENADES, "overclocked_circuits", "قصف نهاية العالم", "تطور المهندس: عاصفة قذائف مدارية متواصلة")
+    MECH_ARMAGEDDON("evo_armageddon", MysteryWeapon.CLUSTER_GRENADES, "overclocked_circuits", "قصف نهاية العالم", "تطور المهندس: عاصفة قذائف مدارية متواصلة"),
+    CHRONO_PARADOX("evo_chronoparadox", MysteryWeapon.CHRONO_BLADE, "time_dilation", "مفارقة الزمن", "تطور ناسج الزمن: تجميد وضربات صدى مضاعفة"),
+    CRIMSON_ECLIPSE("evo_crimsoneclipse", MysteryWeapon.BLOOD_SCYTHE, "blood_pact", "كسوف الدم", "تطور الحاصد: مناجل قرمزية لا تتوقف")
 }
 
 enum class ArmoryUpgrade(
@@ -182,24 +242,31 @@ enum class ArmoryUpgrade(
     val growth: Double,
     val perLevelText: String
 ) {
-    BASE_DAMAGE("dmg", "الضرر الأساسي", "+10% ضرر لكل مستوى", 10, 40, 1.48, "+10%"),
-    FIRE_RATE("rate", "سرعة الإطلاق", "+8% سرعة إطلاق لكل مستوى", 10, 45, 1.48, "+8%"),
-    MAX_HP("hp", "الصحة القصوى", "+20 صحة قصوى لكل مستوى", 10, 35, 1.42, "+20"),
-    ARMOR("armor", "الدرع الواقي", "+1.5 تقليل ضرر لكل ضربة", 8, 55, 1.52, "+1.5"),
-    MOVE_SPEED("speed", "سرعة الحركة", "+6% سرعة حركة لكل مستوى", 8, 40, 1.45, "+6%"),
-    MAGNET("magnet", "مدى المغناطيس", "+22% مدى جذب الجواهر", 8, 30, 1.40, "+22%"),
-    CRIT_CHANCE("crit_c", "نسبة الحرجة", "+4% فرصة ضربة حرجة", 8, 60, 1.50, "+4%"),
-    CRIT_MULT("crit_m", "مضاعف الحرجة", "+20% ضرر الضربة الحرجة", 8, 65, 1.50, "+20%"),
-    GOLD_MULT("gold_m", "مضاعف الذهب", "+15% ذهب من كل جولة", 8, 70, 1.55, "+15%"),
-    XP_MULT("xp_m", "مضاعف الخبرة", "+12% خبرة مكتسبة", 8, 50, 1.46, "+12%"),
-    COMPANION_DRONE("drone", "الدرون المساعد", "درون يجمع الجواهر ويطلق طلقات مساندة", 3, 240, 2.0, "+1 مستوى"),
-    START_LEVEL("start_lvl", "مستوى البداية", "ابدأ الجولة ببطاقة ترقية إضافية", 3, 180, 2.20, "+1 مستوى"),
-    SECOND_CHANCE("revive", "فرصة ثانية", "إنعاش تلقائي مرة واحدة في الجولة", 1, 600, 1.0, "إنعاش 1x"),
-    SHARD_MULT("shard_m", "مضاعف الشظايا", "+20% شظايا الفراغ من كل مصدر", 5, 65, 1.55, "+20%");
+    BASE_DAMAGE("dmg", "الضرر الأساسي", "+10% ضرر لكل مستوى", 8, 160, 2.35, "+10%"),
+    FIRE_RATE("rate", "سرعة الإطلاق", "+8% سرعة إطلاق لكل مستوى", 8, 160, 2.35, "+8%"),
+    MAX_HP("hp", "الصحة القصوى", "+20 صحة قصوى لكل مستوى", 8, 140, 2.35, "+20"),
+    ARMOR("armor", "الدرع الواقي", "+1.5 تقليل ضرر لكل ضربة", 8, 170, 2.35, "+1.5"),
+    MOVE_SPEED("speed", "سرعة الحركة", "+6% سرعة حركة لكل مستوى", 8, 150, 2.35, "+6%"),
+    MAGNET("magnet", "مدى المغناطيس", "+22% مدى جذب الجواهر", 8, 130, 2.35, "+22%"),
+    CRIT_CHANCE("crit_c", "نسبة الحرجة", "+4% فرصة ضربة حرجة", 8, 175, 2.35, "+4%"),
+    CRIT_MULT("crit_m", "مضاعف الحرجة", "+20% ضرر الضربة الحرجة", 8, 180, 2.35, "+20%"),
+    GOLD_MULT("gold_m", "مضاعف الذهب", "+15% ذهب من كل جولة", 8, 150, 2.35, "+15%"),
+    XP_MULT("xp_m", "مضاعف الخبرة", "+12% خبرة مكتسبة", 8, 145, 2.35, "+12%"),
+    COMPANION_DRONE("drone", "الدرون المساعد", "درون يجمع الجواهر ويطلق طلقات مساندة", 3, 450, 2.35, "+1 مستوى"),
+    START_LEVEL("start_lvl", "مستوى البداية", "ابدأ الجولة ببطاقة ترقية إضافية", 3, 380, 2.35, "+1 مستوى"),
+    SECOND_CHANCE("revive", "فرصة ثانية", "إنعاش تلقائي مرة واحدة في الجولة", 1, 900, 2.35, "إنعاش 1x"),
+    SHARD_MULT("shard_m", "مضاعف الشظايا", "+20% شظايا الفراغ من كل مصدر", 6, 200, 2.35, "+20%");
+
+    fun requiredBossForLevel(nextLevel: Int): Int = when {
+        nextLevel >= 7 -> 15
+        nextLevel >= 5 -> 8
+        else -> 0
+    }
 
     fun costForNext(currentLevel: Int): Int {
         if (currentLevel >= maxLevel) return Int.MAX_VALUE
-        return (baseCost * growth.pow(currentLevel.toDouble())).roundToInt()
+        // nextLevel = currentLevel + 1 -> baseCost * (2.35 ^ (nextLevel - 1))
+        return (baseCost * 2.35.pow(currentLevel.toDouble())).roundToInt()
     }
 }
 
@@ -288,18 +355,20 @@ class UpgradeSystem(context: Context) {
         private set
     var totalBarrelsExploded: Int = 0
         private set
+    var highestBossDefeated: Int = 0
+        private set
 
     var selectedClass: HeroClass = HeroClass.CYBER_VANGUARD
         private set
     var selectedDifficulty: DifficultyTier = DifficultyTier.NORMAL
         private set
-    var selectedSkin: ShipSkin = ShipSkin.CYAN_PLASMA
+    var selectedSkin: ShipSkin = ShipSkin.CORE_CLASSIC
         private set
 
     private val armoryLevels = mutableMapOf<String, Int>()
     private val unlockedWeapons = MysteryWeapon.entries.map { it.id }.toMutableSet()
-    private val unlockedClasses = HeroClass.entries.map { it.id }.toMutableSet()
-    private val unlockedSkins = mutableSetOf(ShipSkin.CYAN_PLASMA.id)
+    private val unlockedClasses = HeroClass.entries.filter { it.requiredBoss == 0 && it.unlockShards == 0 }.map { it.id }.toMutableSet()
+    private val unlockedSkins = mutableSetOf(ShipSkin.CORE_CLASSIC.id)
     private val unlockedRelics = mutableSetOf<String>()
     val equippedRelics = mutableListOf<SpaceRelic>()
     private val unlockedAchievements = mutableSetOf<String>()
@@ -412,14 +481,26 @@ class UpgradeSystem(context: Context) {
         return 1f + maxOf(bossBonus, typeBonus)
     }
 
+    fun recordBossDefeated(bossNumber: Int) {
+        if (bossNumber > highestBossDefeated) {
+            highestBossDefeated = bossNumber
+        }
+        for (skin in ShipSkin.entries) {
+            if (skin.isPrestigeOnly && highestBossDefeated >= skin.requiredBoss) {
+                unlockedSkins.add(skin.id)
+            }
+        }
+        save()
+    }
+
     fun buyClassWithShards(hc: HeroClass): Boolean {
         if (unlockedClasses.contains(hc.id)) {
             selectedClass = hc
             save()
             return true
         }
-        val cost = (hc.unlockWave * 35).coerceAtLeast(100)
-        if (!spendVoidShards(cost)) return false
+        if (highestBossDefeated < hc.requiredBoss) return false
+        if (!spendVoidShards(hc.unlockShards)) return false
         unlockedClasses.add(hc.id)
         selectedClass = hc
         save()
@@ -542,28 +623,30 @@ class UpgradeSystem(context: Context) {
     }
 
     fun selectOrBuySkin(skin: ShipSkin): Boolean {
+        if (skin.isPrestigeOnly && highestBossDefeated >= skin.requiredBoss) {
+            unlockedSkins.add(skin.id)
+        }
         if (isSkinUnlocked(skin)) {
             selectedSkin = skin
             save()
             return true
         }
-        if (gold >= skin.cost) {
-            gold -= skin.cost
-            unlockedSkins.add(skin.id)
-            selectedSkin = skin
-            save()
-            return true
-        }
-        return false
+        if (skin.isPrestigeOnly) return false
+        if (!spendVoidShards(skin.shardCost)) return false
+        unlockedSkins.add(skin.id)
+        selectedSkin = skin
+        save()
+        return true
     }
 
     fun buyArmoryUpgrade(upgrade: ArmoryUpgrade): Boolean {
         val cur = getArmoryLevel(upgrade)
         if (cur >= upgrade.maxLevel) return false
+        val nextLevel = cur + 1
+        if (highestBossDefeated < upgrade.requiredBossForLevel(nextLevel)) return false
         val cost = upgrade.costForNext(cur)
-        if (gold < cost) return false
-        gold -= cost
-        armoryLevels[upgrade.id] = cur + 1
+        if (!spendVoidShards(cost)) return false
+        armoryLevels[upgrade.id] = nextLevel
         save()
         return true
     }
@@ -636,7 +719,9 @@ class UpgradeSystem(context: Context) {
         if (isBossRush && bossesSlain >= 3) tryUnlockAchievement(Achievement.BOSS_RUSH_3)
 
         for (hc in HeroClass.entries) {
-            if (waveReached >= hc.unlockWave) unlockedClasses.add(hc.id)
+            if (hc.requiredBoss == 0 && hc.unlockShards == 0 && waveReached >= hc.unlockWave) {
+                unlockedClasses.add(hc.id)
+            }
         }
 
         val newlyUnlocked = mutableListOf<MysteryWeapon>()
@@ -659,7 +744,9 @@ class UpgradeSystem(context: Context) {
         }
 
         for (hc in HeroClass.entries) {
-            if (waveReached >= hc.unlockWave) unlockedClasses.add(hc.id)
+            if (hc.requiredBoss == 0 && hc.unlockShards == 0 && waveReached >= hc.unlockWave) {
+                unlockedClasses.add(hc.id)
+            }
         }
         val newlyUnlocked = mutableListOf<MysteryWeapon>()
         for (w in MysteryWeapon.entries) {
@@ -732,7 +819,21 @@ class UpgradeSystem(context: Context) {
             InRunUpgrade("scrap_salvage", "تجميع الخردة", "+1 مقذوف لكل رشقة", Rarity.LEGENDARY, "🔩", HeroClass.MECH_ARTIFICER),
             InRunUpgrade("nano_repair", "إصلاح النانو", "تجدد صحة +3/ث • صحة قصوى +25", Rarity.COMMON, "🔧", HeroClass.MECH_ARTIFICER),
             InRunUpgrade("artificer_boom", "رؤوس متفجرة", "انفجار الأعداء عند الموت", Rarity.LEGENDARY, "💣", HeroClass.MECH_ARTIFICER),
-            InRunUpgrade("artificer_gold", "حاصد المعادن", "الذهب +25% + 8 عملات", Rarity.COMMON, "🪙", HeroClass.MECH_ARTIFICER)
+            InRunUpgrade("artificer_gold", "حاصد المعادن", "الذهب +25% + 8 عملات", Rarity.COMMON, "🪙", HeroClass.MECH_ARTIFICER),
+
+            // CHRONO_WEAVER
+            InRunUpgrade("time_dilation", "تمدد الزمن", "سرعة الإطلاق وتقليص التبريد +22%", Rarity.RARE, "⏳", HeroClass.CHRONO_WEAVER),
+            InRunUpgrade("echo_resonance", "رنين الصدى", "نطاق الصدى والانفجارات +25%", Rarity.LEGENDARY, "🌀", HeroClass.CHRONO_WEAVER),
+            InRunUpgrade("paradox_shield", "درع المفارقة", "درع طاقة متجدد كل 10ث", Rarity.LEGENDARY, "🛡️", HeroClass.CHRONO_WEAVER),
+            InRunUpgrade("chrono_haste", "تسارع زمني", "سرعة الحركة +18% • الضرر +16%", Rarity.COMMON, "⚡", HeroClass.CHRONO_WEAVER),
+            InRunUpgrade("stasis_mastery", "إتقان الركود", "تبطيء الأعداء 45% عند الإصابة", Rarity.RARE, "❄️", HeroClass.CHRONO_WEAVER),
+
+            // CRIMSON_REAPER
+            InRunUpgrade("blood_pact", "ميثاق الدم", "الضرر +35% مقابل -10% صحة قصوى", Rarity.LEGENDARY, "🩸", HeroClass.CRIMSON_REAPER),
+            InRunUpgrade("crimson_drain", "نزيف القرمزي", "شفاء +5 صحة عند كل قتل", Rarity.RARE, "❤️", HeroClass.CRIMSON_REAPER),
+            InRunUpgrade("berserk_threshold", "جنون القرمزي", "+30% سرعة إطلاق تحت 50% صحة", Rarity.RARE, "🔥", HeroClass.CRIMSON_REAPER),
+            InRunUpgrade("sanguine_frenzy", "هيجان دموي", "الحرجة +12% • ضرر الحرجة +30%", Rarity.COMMON, "💥", HeroClass.CRIMSON_REAPER),
+            InRunUpgrade("reaper_scythe_edge", "حد المنجل", "الضرر +22% • الاختراق +1", Rarity.COMMON, "⚔️", HeroClass.CRIMSON_REAPER)
         )
 
         val basePassives = allClassPassives.filter { it.ownerClass == playerClass }
@@ -897,6 +998,7 @@ class UpgradeSystem(context: Context) {
         root.put("totalRuns", totalRuns)
         root.put("lifetimeKills", totalLifetimeKills)
         root.put("barrelsExploded", totalBarrelsExploded)
+        root.put("highestBossDefeated", highestBossDefeated)
         root.put("selectedClass", selectedClass.id)
         root.put("selectedDiff", selectedDifficulty.id)
         root.put("selectedSkin", selectedSkin.id)
@@ -973,6 +1075,7 @@ class UpgradeSystem(context: Context) {
             totalRuns = root.optInt("totalRuns", 0)
             totalLifetimeKills = root.optInt("lifetimeKills", 0)
             totalBarrelsExploded = root.optInt("barrelsExploded", 0)
+            highestBossDefeated = root.optInt("highestBossDefeated", 0)
             completedDailyKey = root.optString("completedDaily", "")
 
             val selId = root.optString("selectedClass", HeroClass.CYBER_VANGUARD.id)
@@ -986,8 +1089,8 @@ class UpgradeSystem(context: Context) {
             val diffId = root.optString("selectedDiff", DifficultyTier.NORMAL.id)
             selectedDifficulty = DifficultyTier.entries.firstOrNull { it.id == diffId } ?: DifficultyTier.NORMAL
 
-            val skinId = root.optString("selectedSkin", ShipSkin.CYAN_PLASMA.id)
-            selectedSkin = ShipSkin.entries.firstOrNull { it.id == skinId } ?: ShipSkin.CYAN_PLASMA
+            val skinId = root.optString("selectedSkin", ShipSkin.CORE_CLASSIC.id)
+            selectedSkin = ShipSkin.entries.firstOrNull { it.id == skinId } ?: ShipSkin.CORE_CLASSIC
 
             val armoryObj = root.optJSONObject("armory")
             if (armoryObj != null) {

@@ -418,12 +418,14 @@ class GameEngine(
 
     // Player 1 state
     var playerClass: HeroClass = HeroClass.CYBER_VANGUARD
-    var playerSkin: ShipSkin = ShipSkin.CYAN_PLASMA
+    var playerSkin: ShipSkin = ShipSkin.CORE_CLASSIC
     var isClassAwakened: Boolean = false
     var ultimateLevel: Int = 0
     var ultimateCooldown: Float = 0f
     var ultimateMaxCooldown: Float = 14f
     var ultimateActiveTimer: Float = 0f
+    var chronoFreezeTimer: Float = 0f
+    var bloodMoonTimer: Float = 0f
     var cloneDamageLevel: Int = 1
     val shadowClones = ArrayList<ShadowClone>(2)
     var aoeScaleMult: Float = 1f
@@ -740,7 +742,20 @@ class GameEngine(
                 moveSpeed *= 1.06f
                 activeWeapons[MysteryWeapon.AUTO_TURRET] = 1
             }
+            HeroClass.CHRONO_WEAVER -> {
+                fireRate *= 1.15f
+                moveSpeed *= 1.08f
+                activeWeapons[MysteryWeapon.CHRONO_BLADE] = 1
+            }
+            HeroClass.CRIMSON_REAPER -> {
+                damage *= 1.20f
+                lifesteal = true
+                maxHp *= 0.90f
+                activeWeapons[MysteryWeapon.BLOOD_SCYTHE] = 1
+            }
         }
+        chronoFreezeTimer = 0f
+        bloodMoonTimer = 0f
         isClassAwakened = false
         ultimateLevel = 0
         ultimateCooldown = 0f
@@ -1043,6 +1058,35 @@ class GameEngine(
                     goldMult *= 1.25f
                     spawnGoldRing(8)
                 }
+                // Chrono Weaver
+                "time_dilation" -> fireRate *= 1.22f
+                "echo_resonance" -> aoeScaleMult *= 1.25f
+                "paradox_shield" -> {
+                    hasRegenShield = true
+                    shieldActive = true
+                    shieldCooldown = 0f
+                }
+                "chrono_haste" -> {
+                    moveSpeed *= 1.18f
+                    damage *= 1.16f
+                }
+                "stasis_mastery" -> frostSlow = true
+                // Crimson Reaper
+                "blood_pact" -> {
+                    damage *= 1.35f
+                    maxHp = max(40f, maxHp * 0.90f)
+                    hp = min(hp, maxHp)
+                }
+                "crimson_drain" -> lifesteal = true
+                "berserk_threshold" -> fireRate *= 1.24f
+                "sanguine_frenzy" -> {
+                    critChance = (critChance + 0.12f).coerceAtMost(0.90f)
+                    critMultiplier += 0.30f
+                }
+                "reaper_scythe_edge" -> {
+                    damage *= 1.22f
+                    pierce += 1
+                }
             }
         }
 
@@ -1137,6 +1181,8 @@ class GameEngine(
         }
         if (ultimateCooldown > 0f) ultimateCooldown = max(0f, ultimateCooldown - dt)
         if (ultimateActiveTimer > 0f) ultimateActiveTimer = max(0f, ultimateActiveTimer - dt)
+        if (chronoFreezeTimer > 0f) chronoFreezeTimer = max(0f, chronoFreezeTimer - dt)
+        if (bloodMoonTimer > 0f) bloodMoonTimer = max(0f, bloodMoonTimer - dt)
 
         // Relic: Quantum Magnet (global gold pull every 6s)
         if (activeRelics.contains(SpaceRelic.QUANTUM_MAGNET)) {
@@ -1590,6 +1636,7 @@ class GameEngine(
             max(kills + 80, computeBossKillMilestone(bossKillMilestoneIndex))
         }
         if (!isDemoMode) {
+            upgrades.recordBossDefeated(bossesSlainThisRun)
             if (!tookDamageDuringBossPhase) {
                 upgrades.tryUnlockAchievement(Achievement.FLAWLESS_BOSS)?.let { showAchievementToast(it) }
             }
@@ -2269,6 +2316,75 @@ class GameEngine(
                 }
             }
         }
+
+        // CHRONO_WEAVER & CRIMSON_REAPER Exclusive Weapons
+        val chronoBladeLvl = activeWeapons[MysteryWeapon.CHRONO_BLADE] ?: 0
+        val bloodScytheLvl = activeWeapons[MysteryWeapon.BLOOD_SCYTHE] ?: 0
+        val stasisLvl = activeWeapons[MysteryWeapon.STASIS_ORB] ?: 0
+        val echoLvl = activeWeapons[MysteryWeapon.ECHO_PULSE] ?: 0
+        val pendulumLvl = activeWeapons[MysteryWeapon.RIFT_PENDULUM] ?: 0
+        val temporalLvl = activeWeapons[MysteryWeapon.TEMPORAL_LANCE] ?: 0
+        val chainsLvl = activeWeapons[MysteryWeapon.CRIMSON_CHAINS] ?: 0
+        val soulSawLvl = activeWeapons[MysteryWeapon.SOUL_SAW] ?: 0
+        val dartsLvl = activeWeapons[MysteryWeapon.SANGUINE_DARTS] ?: 0
+        val hemoNovaLvl = activeWeapons[MysteryWeapon.HEMORRHAGE_NOVA] ?: 0
+
+        if (chronoBladeLvl > 0 || bloodScytheLvl > 0 || soulSawLvl > 0) {
+            val activeLvl = maxOf(chronoBladeLvl, bloodScytheLvl, soulSawLvl)
+            val count = 2 + activeLvl
+            val orbitR = 112f * aoeScaleMult
+            val col = if (bloodScytheLvl > 0 || soulSawLvl > 0) 0xFFF43F5E.toInt() else 0xFF818CF8.toInt()
+            for (i in 0 until count) {
+                val a = bladeAngle + (2f * PI.toFloat() / count) * i
+                val bx = playerX + cos(a) * orbitR
+                val by = playerY + sin(a) * orbitR
+                for (e in enemies) {
+                    if (!e.isDead && hypot(e.x - bx, e.y - by) <= e.radius + 26f) {
+                        if (auraTickTimer <= 0f) {
+                            damageEnemy(e, effDmg * (0.95f + activeLvl * 0.25f), false, 0f, 0f, if (bloodScytheLvl > 0) "منجل الدم" else "نصل الزمن")
+                            if (chronoBladeLvl > 0) e.slowTimer = max(e.slowTimer, 1.5f)
+                            if (bloodScytheLvl > 0) healPlayer(1.5f)
+                        }
+                    }
+                }
+                if (auraTickTimer <= 0f) addParticle(Particle(bx, by, 0f, 0f, 18f, col, 0.12f, 0.12f, isRing = true))
+            }
+        }
+
+        if ((stasisLvl > 0 || hemoNovaLvl > 0) && auraTickTimer <= 0f) {
+            val r = (165f + maxOf(stasisLvl, hemoNovaLvl) * 20f) * aoeScaleMult
+            val col = if (hemoNovaLvl > 0) 0xFFF43F5E.toInt() else 0xFF60A5FA.toInt()
+            addParticle(Particle(playerX, playerY, 0f, 0f, r, col, 0.25f, 0.25f, isRing = true))
+            for (e in enemies) {
+                if (!e.isDead && hypot(e.x - playerX, e.y - playerY) <= r + e.radius) {
+                    if (stasisLvl > 0) e.slowTimer = max(e.slowTimer, 1.8f)
+                    damageEnemy(e, effDmg * (0.65f + maxOf(stasisLvl, hemoNovaLvl) * 0.2f), false, 0f, 0f, if (hemoNovaLvl > 0) "نوفا النزيف" else "كرة الركود")
+                }
+            }
+        }
+
+        val burstLvl = maxOf(echoLvl, pendulumLvl, temporalLvl, chainsLvl, dartsLvl)
+        if (burstLvl > 0 && fireCooldown <= 0.05f && enemies.isNotEmpty()) {
+            val target = findBestTarget(650f)
+            if (target != null) {
+                val baseA = atan2(target.y - playerY, target.x - playerX)
+                val shots = 1 + (burstLvl / 2)
+                val pCol = if (chainsLvl > 0 || dartsLvl > 0) 0xFFF43F5E.toInt() else 0xFF818CF8.toInt()
+                for (s in 0 until shots) {
+                    val a = baseA + (s - shots / 2f) * 0.18f
+                    projectiles.add(
+                        Projectile(
+                            x = playerX, y = playerY,
+                            vx = cos(a) * projSpeed * 1.15f, vy = sin(a) * projSpeed * 1.15f,
+                            damage = effDmg * (1.1f + burstLvl * 0.2f),
+                            radius = 8f, pierceLeft = if (temporalLvl > 0) 3 else 1, ricochetLeft = if (pendulumLvl > 0) 2 else 0,
+                            isCrit = Random.nextFloat() < critChance, color = pCol,
+                            weaponTag = if (chainsLvl > 0 || dartsLvl > 0) "سهام الدم" else "الرمح الزمني"
+                        )
+                    )
+                }
+            }
+        }
     }
 
     private fun updateShadowClones(dt: Float) {
@@ -2353,6 +2469,31 @@ class GameEngine(
                     meteors.add(MeteorStrike(playerX + cos(a) * d, playerY + sin(a) * d, 0.35f, 0.35f, 165f, ultDmg * 0.85f, true))
                 }
             }
+            HeroClass.CHRONO_WEAVER -> {
+                chronoFreezeTimer = 4.0f
+                ultimateActiveTimer = 4.0f
+                val r = 520f * aoeScaleMult
+                addParticle(Particle(playerX, playerY, 0f, 0f, r, 0xFF818CF8.toInt(), 0.5f, 0.5f, isRing = true))
+                for (e in enemies) {
+                    if (!e.isDead && hypot(e.x - playerX, e.y - playerY) <= r) {
+                        e.slowTimer = max(e.slowTimer, 4.0f)
+                        damageEnemy(e, ultDmg * 0.9f, true, 0f, 0f, "تجميد الزمن")
+                    }
+                }
+            }
+            HeroClass.CRIMSON_REAPER -> {
+                bloodMoonTimer = 3.0f
+                val r = 460f * aoeScaleMult
+                addParticle(Particle(playerX, playerY, 0f, 0f, r, 0xFFF43F5E.toInt(), 0.45f, 0.45f, isRing = true))
+                var hitCount = 0
+                for (e in enemies) {
+                    if (!e.isDead && hypot(e.x - playerX, e.y - playerY) <= r) {
+                        hitCount++
+                        damageEnemy(e, ultDmg * 1.15f, true, 0f, 0f, "قمر الدم")
+                    }
+                }
+                if (hitCount > 0) healPlayer(min(maxHp * 0.45f, hitCount * 4f))
+            }
         }
         audio.playNova()
         return true
@@ -2369,6 +2510,8 @@ class GameEngine(
             HeroClass.VOID_ARCANIST -> "مهارة الثقب الأسود الأعظم"
             HeroClass.PHANTOM_STRIKER -> "مهارة وميض الزمن"
             HeroClass.MECH_ARTIFICER -> "مهارة القصف المداري"
+            HeroClass.CHRONO_WEAVER -> "مهارة تجميد الزمن"
+            HeroClass.CRIMSON_REAPER -> "مهارة قمر الدم"
         }
         val ultDesc = if (ultimateLevel == 0) {
             "فتح زر المهارة القصوى الخاصة بفئتك"
@@ -2445,7 +2588,8 @@ class GameEngine(
             val dist = max(0.01f, hypot(dx, dy))
             val dirX = dx / dist
             val dirY = dy / dist
-            val effSpeed = e.speed * (if (e.slowTimer > 0f) 0.65f else 1f)
+            val freezeFactor = if (chronoFreezeTimer > 0f) 0.15f else 1f
+            val effSpeed = e.speed * (if (e.slowTimer > 0f) 0.65f else 1f) * freezeFactor
 
             when (e.type) {
                 EnemyType.TREASURE_DRONE -> {
@@ -3551,11 +3695,12 @@ class GameEngine(
     }
 
     private fun updateEnemyBullets(dt: Float) {
+        val bulletDt = if (chronoFreezeTimer > 0f) dt * 0.15f else dt
         for (i in enemyBullets.indices.reversed()) {
             val b = enemyBullets[i]
-            b.life -= dt
-            b.x += b.vx * dt
-            b.y += b.vy * dt
+            b.life -= bulletDt
+            b.x += b.vx * bulletDt
+            b.y += b.vy * bulletDt
             if (b.life <= 0f) {
                 enemyBullets.removeAt(i)
                 continue

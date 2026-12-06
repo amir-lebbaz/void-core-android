@@ -749,8 +749,8 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         val tabY = topY + 74f
         val tabW = (w - 72f) / 5f
-        val labels = arrayOf("تطويرات", "أسلحة", "آثار (${upgrades.equippedRelics.size}/3)", "أبطال", "مظهر")
-        val cols = intArrayOf(0xFF06B6D4.toInt(), 0xFFA855F7.toInt(), 0xFF10B981.toInt(), 0xFF38BDF8.toInt(), 0xFFF59E0B.toInt())
+        val labels = arrayOf("الفئات", "الأسلحة", "المهارات", "الترقيات", "المظاهر")
+        val cols = intArrayOf(0xFF38BDF8.toInt(), 0xFFA855F7.toInt(), 0xFF10B981.toInt(), 0xFF06B6D4.toInt(), 0xFFF59E0B.toInt())
         for (t in 0 until 5) {
             val tx = w - 24f - (t + 1) * tabW - t * 6f
             val active = armoryTab == t
@@ -774,7 +774,102 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         when (armoryTab) {
             0 -> {
-                val items = ArmoryUpgrade.entries
+                val heroes = HeroClass.entries
+                modalMaxScroll = max(0f, heroes.size * (itemH + gap) - (listBottom - listTop) + 20f)
+                modalScrollY = modalScrollY.coerceIn(0f, modalMaxScroll)
+                for (i in heroes.indices) {
+                    val hc = heroes[i]
+                    val cy = listTop + i * (itemH + gap) - modalScrollY
+                    if (cy + itemH < listTop || cy > listBottom) continue
+                    val unlocked = upgrades.isClassUnlocked(hc)
+                    val selected = upgrades.selectedClass == hc
+                    val bossOk = upgrades.highestBossDefeated >= hc.requiredBoss
+                    val canBuy = unlocked || (bossOk && upgrades.voidShards >= hc.unlockShards)
+
+                    renderer.buildChamferedRect(panelPath, cardLeft, cy, cardLeft + cardW, cy + itemH, 16f)
+                    uiFill.color = if (selected) 0xDD10263A.toInt() else 0xDC0B1222.toInt()
+                    canvas.drawPath(panelPath, uiFill)
+                    uiStroke.color = if (unlocked) hc.accentColor else 0xFF475569.toInt()
+                    uiStroke.strokeWidth = if (selected) 3.6f else 2.2f
+                    canvas.drawPath(panelPath, uiStroke)
+
+                    renderer.drawShadowedText(canvas, if (unlocked) hc.nameAr else "🔒 ${hc.nameAr}", cardLeft + cardW - 28f, cy + 46f, 25f, hc.accentColor, align = Paint.Align.RIGHT)
+                    uiSubText.color = 0xFFCBD5E1.toInt()
+                    uiSubText.textSize = 18f
+                    uiSubText.textAlign = Paint.Align.RIGHT
+                    canvas.drawText(hc.descAr, cardLeft + cardW - 28f, cy + 88f, uiSubText)
+                    uiSubText.textAlign = Paint.Align.CENTER
+
+                    val lbl = when {
+                        selected -> "✓ مختار"
+                        unlocked -> "اختيار"
+                        !bossOk -> "🔒 زعيم ${hc.requiredBoss}"
+                        else -> "فتح 🔮${hc.unlockShards}"
+                    }
+                    drawChamferedButton(
+                        canvas, cardLeft + 16f, cy + 30f, 162f, 72f, lbl,
+                        if (selected) 0xFF10B981.toInt() else if (canBuy) hc.accentColor else 0xFF1E293B.toInt(),
+                        hc.accentColor, ACT_BUY_HERO_SHARDS, i, 20f,
+                        if (canBuy) 0xFF050811.toInt() else 0xFF64748B.toInt()
+                    )
+                }
+            }
+            1 -> {
+                val weapons = WeaponRegistry.forClass(upgrades.selectedClass)
+                modalMaxScroll = max(0f, weapons.size * (itemH + gap) - (listBottom - listTop) + 20f)
+                modalScrollY = modalScrollY.coerceIn(0f, modalMaxScroll)
+
+                for (i in weapons.indices) {
+                    val mw = weapons[i]
+                    val cy = listTop + i * (itemH + gap) - modalScrollY
+                    if (cy + itemH < listTop || cy > listBottom) continue
+
+                    renderer.buildChamferedRect(panelPath, cardLeft, cy, cardLeft + cardW, cy + itemH, 16f)
+                    uiFill.color = 0xDD13203B.toInt()
+                    canvas.drawPath(panelPath, uiFill)
+                    uiStroke.color = mw.color
+                    uiStroke.strokeWidth = 2.5f
+                    canvas.drawPath(panelPath, uiStroke)
+
+                    val iconCx = cardLeft + cardW - 44f
+                    val iconCy = cy + itemH * 0.5f
+                    renderer.models.drawWeaponIcon(canvas, mw, iconCx, iconCy, 24f, true)
+
+                    renderer.drawShadowedText(canvas, "${mw.nameAr} (${mw.ownerClass.nameAr})", cardLeft + cardW - 84f, cy + 44f, 22f, mw.color, align = Paint.Align.RIGHT)
+                    uiSubText.color = 0xFFCBD5E1.toInt()
+                    uiSubText.textSize = 18f
+                    uiSubText.textAlign = Paint.Align.RIGHT
+                    canvas.drawText(mw.descAr, cardLeft + cardW - 84f, cy + 84f, uiSubText)
+                    uiSubText.textAlign = Paint.Align.CENTER
+                    drawChamferedPill(canvas, cardLeft + 18f, cy + 38f, 138f, 54f, "حصري ✓", 0xFF0F2922.toInt(), 0xFF10B981.toInt(), 18f)
+                }
+            }
+            2 -> {
+                val skills = SkillRegistry.forClass(upgrades.selectedClass)
+                modalMaxScroll = max(0f, skills.size * (itemH + gap) - (listBottom - listTop) + 20f)
+                modalScrollY = modalScrollY.coerceIn(0f, modalMaxScroll)
+                for (i in skills.indices) {
+                    val sk = skills[i]
+                    val cy = listTop + i * (itemH + gap) - modalScrollY
+                    if (cy + itemH < listTop || cy > listBottom) continue
+                    renderer.buildChamferedRect(panelPath, cardLeft, cy, cardLeft + cardW, cy + itemH, 16f)
+                    uiFill.color = 0xDC0B1222.toInt()
+                    canvas.drawPath(panelPath, uiFill)
+                    uiStroke.color = sk.color
+                    uiStroke.strokeWidth = 2.4f
+                    canvas.drawPath(panelPath, uiStroke)
+
+                    renderer.drawShadowedText(canvas, "${sk.nameAr} • تبريد ${sk.cooldownSec.toInt()}ث", cardLeft + cardW - 28f, cy + 46f, 24f, sk.color, align = Paint.Align.RIGHT)
+                    uiSubText.color = 0xFFCBD5E1.toInt()
+                    uiSubText.textSize = 18f
+                    uiSubText.textAlign = Paint.Align.RIGHT
+                    canvas.drawText(sk.descAr, cardLeft + cardW - 28f, cy + 88f, uiSubText)
+                    uiSubText.textAlign = Paint.Align.CENTER
+                    drawChamferedPill(canvas, cardLeft + 18f, cy + 38f, 138f, 54f, if (sk.isRareLocked) "🔒 نادر" else "ألتيمت ✓", 0xFF0F2922.toInt(), sk.color, 18f)
+                }
+            }
+            3 -> {
+                val items = MetaUpgradeRegistry.all()
                 modalMaxScroll = max(0f, items.size * (itemH + gap) - (listBottom - listTop) + 20f)
                 modalScrollY = modalScrollY.coerceIn(0f, modalMaxScroll)
 
@@ -785,8 +880,10 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
                     val lvl = upgrades.getArmoryLevel(up)
                     val isMax = lvl >= up.maxLevel
+                    val reqBoss = up.requiredBossForLevel(lvl + 1)
+                    val bossLocked = !isMax && upgrades.highestBossDefeated < reqBoss
                     val cost = up.costForNext(lvl)
-                    val canAfford = !isMax && upgrades.gold >= cost
+                    val canAfford = !isMax && !bossLocked && upgrades.voidShards >= cost
 
                     renderer.buildChamferedRect(panelPath, cardLeft, cy, cardLeft + cardW, cy + itemH, 16f)
                     uiFill.color = 0xDC0B1222.toInt()
@@ -810,165 +907,29 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                     canvas.drawText("لكل مستوى: ${up.perLevelText}", cardLeft + cardW - 84f, cy + 108f, uiSubText)
                     uiSubText.textAlign = Paint.Align.CENTER
 
-                    val btnLabel = if (isMax) "مكتمل" else "🪙 $cost"
+                    val btnLabel = when {
+                        isMax -> "مكتمل"
+                        bossLocked -> "🔒 زعيم $reqBoss"
+                        else -> "🔮 $cost"
+                    }
                     val btnBg = when {
                         isMax -> 0xFF10B981.toInt()
-                        canAfford -> 0xFFF59E0B.toInt()
+                        canAfford -> 0xFFA855F7.toInt()
                         else -> 0xFF1E293B.toInt()
                     }
                     val btnTxtColor = if (canAfford || isMax) 0xFF050811.toInt() else 0xFF64748B.toInt()
-                    drawChamferedButton(canvas, cardLeft + 16f, cy + 30f, 148f, 72f, btnLabel, btnBg, btnBg, ACT_BUY_ARMORY, i, 22f, btnTxtColor)
-                }
-            }
-            1 -> {
-                val weapons = MysteryWeapon.entries
-                modalMaxScroll = max(0f, weapons.size * (itemH + gap) - (listBottom - listTop) + 20f)
-                modalScrollY = modalScrollY.coerceIn(0f, modalMaxScroll)
-
-                for (i in weapons.indices) {
-                    val mw = weapons[i]
-                    val cy = listTop + i * (itemH + gap) - modalScrollY
-                    if (cy + itemH < listTop || cy > listBottom) continue
-
-                    val unlocked = upgrades.isWeaponUnlocked(mw)
-                    renderer.buildChamferedRect(panelPath, cardLeft, cy, cardLeft + cardW, cy + itemH, 16f)
-                    uiFill.color = if (unlocked) 0xDD13203B.toInt() else 0xDD0B1222.toInt()
-                    canvas.drawPath(panelPath, uiFill)
-                    uiStroke.color = if (unlocked) mw.color else 0xFF475569.toInt()
-                    uiStroke.strokeWidth = 2.5f
-                    canvas.drawPath(panelPath, uiStroke)
-
-                    val iconCx = cardLeft + cardW - 44f
-                    val iconCy = cy + itemH * 0.5f
-                    if (unlocked) renderer.models.drawAdditiveBloom(canvas, iconCx, iconCy, 36f, mw.color, 130)
-                    uiFill.color = 0xFF1E293B.toInt()
-                    canvas.drawCircle(iconCx, iconCy, 28f, uiFill)
-                    renderer.models.drawWeaponIcon(canvas, mw, iconCx, iconCy, 24f, unlocked)
-
-                    if (unlocked) {
-                        renderer.drawShadowedText(canvas, "✓ ${mw.nameAr}", cardLeft + cardW - 84f, cy + 46f, 25f, mw.color, align = Paint.Align.RIGHT)
-                        uiSubText.color = 0xFFE2E8F0.toInt()
-                        uiSubText.textSize = 19f
-                        uiSubText.textAlign = Paint.Align.RIGHT
-                        canvas.drawText(mw.descAr, cardLeft + cardW - 84f, cy + 86f, uiSubText)
-                        uiSubText.textAlign = Paint.Align.CENTER
-                    } else {
-                        renderer.drawShadowedText(canvas, "??? سلاح سري مغلق", cardLeft + cardW - 84f, cy + 46f, 25f, 0xFF94A3B8.toInt(), align = Paint.Align.RIGHT)
-                        uiSubText.color = 0xFFF59E0B.toInt()
-                        uiSubText.textSize = 19f
-                        uiSubText.textAlign = Paint.Align.RIGHT
-                        canvas.drawText("يفتح تلقائياً في الموجة ${mw.unlockWave}", cardLeft + cardW - 84f, cy + 86f, uiSubText)
-                        uiSubText.textAlign = Paint.Align.CENTER
-
-                        val canBuy = upgrades.gold >= mw.unlockGold
-                        drawChamferedButton(
-                            canvas, cardLeft + 16f, cy + 30f, 155f, 72f,
-                            "فتح 🪙${mw.unlockGold}",
-                            if (canBuy) 0xFFA855F7.toInt() else 0xFF1E293B.toInt(),
-                            0xFFA855F7.toInt(), ACT_BUY_WEAPON, i, 20f,
-                            if (canBuy) Color.WHITE else 0xFF64748B.toInt()
-                        )
-                    }
-                }
-            }
-            2 -> {
-                val relics = SpaceRelic.entries
-                modalMaxScroll = max(0f, relics.size * (itemH + gap) - (listBottom - listTop) + 20f)
-                modalScrollY = modalScrollY.coerceIn(0f, modalMaxScroll)
-
-                for (i in relics.indices) {
-                    val rel = relics[i]
-                    val cy = listTop + i * (itemH + gap) - modalScrollY
-                    if (cy + itemH < listTop || cy > listBottom) continue
-
-                    val owned = upgrades.isRelicUnlocked(rel)
-                    val equipped = upgrades.isRelicEquipped(rel)
-
-                    renderer.buildChamferedRect(panelPath, cardLeft, cy, cardLeft + cardW, cy + itemH, 16f)
-                    uiFill.color = if (equipped) 0xDD10263A.toInt() else 0xDC0B1222.toInt()
-                    canvas.drawPath(panelPath, uiFill)
-                    uiStroke.color = if (equipped) rel.color else if (owned) 0xFF64748B.toInt() else 0xFF334155.toInt()
-                    uiStroke.strokeWidth = if (equipped) 3.5f else 2f
-                    canvas.drawPath(panelPath, uiStroke)
-
-                    renderer.models.drawAdditiveBloom(canvas, cardLeft + cardW - 44f, cy + itemH * 0.5f, 34f, rel.color, if (owned) 190 else 70)
-                    uiFill.color = rel.color
-                    canvas.drawCircle(cardLeft + cardW - 44f, cy + itemH * 0.5f, 16f, uiFill)
-
-                    renderer.drawShadowedText(canvas, rel.nameAr, cardLeft + cardW - 82f, cy + 46f, 25f, Color.WHITE, align = Paint.Align.RIGHT)
-                    uiSubText.color = 0xFFCBD5E1.toInt()
-                    uiSubText.textSize = 18f
-                    uiSubText.textAlign = Paint.Align.RIGHT
-                    canvas.drawText(rel.descAr, cardLeft + cardW - 82f, cy + 86f, uiSubText)
-                    uiSubText.textAlign = Paint.Align.CENTER
-
-                    val btnLbl = when {
-                        equipped -> "✓ مجهز"
-                        owned -> "تجهيز"
-                        else -> "شراء 🪙${rel.cost}"
-                    }
-                    val btnCol = when {
-                        equipped -> 0xFF10B981.toInt()
-                        owned -> 0xFF38BDF8.toInt()
-                        upgrades.gold >= rel.cost -> 0xFFF59E0B.toInt()
-                        else -> 0xFF1E293B.toInt()
-                    }
-                    drawChamferedButton(
-                        canvas, cardLeft + 16f, cy + 30f, 152f, 72f, btnLbl,
-                        btnCol, rel.color, ACT_TOGGLE_RELIC, i, 20f,
-                        if (owned || upgrades.gold >= rel.cost) 0xFF050811.toInt() else 0xFF94A3B8.toInt()
-                    )
-                }
-            }
-            3 -> {
-                val heroes = HeroClass.entries
-                modalMaxScroll = max(0f, heroes.size * (itemH + gap) - (listBottom - listTop) + 20f)
-                modalScrollY = modalScrollY.coerceIn(0f, modalMaxScroll)
-                for (i in heroes.indices) {
-                    val hc = heroes[i]
-                    val cy = listTop + i * (itemH + gap) - modalScrollY
-                    if (cy + itemH < listTop || cy > listBottom) continue
-                    val unlocked = upgrades.isClassUnlocked(hc)
-                    val selected = upgrades.selectedClass == hc
-                    val shardCost = (hc.unlockWave * 35).coerceAtLeast(100)
-
-                    renderer.buildChamferedRect(panelPath, cardLeft, cy, cardLeft + cardW, cy + itemH, 16f)
-                    uiFill.color = if (selected) 0xDD10263A.toInt() else 0xDC0B1222.toInt()
-                    canvas.drawPath(panelPath, uiFill)
-                    uiStroke.color = if (unlocked) hc.accentColor else 0xFF475569.toInt()
-                    uiStroke.strokeWidth = if (selected) 3.6f else 2.2f
-                    canvas.drawPath(panelPath, uiStroke)
-
-                    renderer.drawShadowedText(canvas, if (unlocked) hc.nameAr else "🔒 ${hc.nameAr}", cardLeft + cardW - 28f, cy + 46f, 25f, hc.accentColor, align = Paint.Align.RIGHT)
-                    uiSubText.color = 0xFFCBD5E1.toInt()
-                    uiSubText.textSize = 18f
-                    uiSubText.textAlign = Paint.Align.RIGHT
-                    canvas.drawText(hc.descAr, cardLeft + cardW - 28f, cy + 88f, uiSubText)
-                    uiSubText.textAlign = Paint.Align.CENTER
-
-                    val lbl = when {
-                        selected -> "✓ مختار"
-                        unlocked -> "اختيار"
-                        else -> "فتح 🔮$shardCost"
-                    }
-                    val canBuy = unlocked || upgrades.voidShards >= shardCost
-                    drawChamferedButton(
-                        canvas, cardLeft + 16f, cy + 30f, 162f, 72f, lbl,
-                        if (selected) 0xFF10B981.toInt() else if (canBuy) hc.accentColor else 0xFF1E293B.toInt(),
-                        hc.accentColor, ACT_BUY_HERO_SHARDS, i, 20f,
-                        if (canBuy) 0xFF050811.toInt() else 0xFF64748B.toInt()
-                    )
+                    drawChamferedButton(canvas, cardLeft + 16f, cy + 30f, 158f, 72f, btnLabel, btnBg, btnBg, ACT_BUY_ARMORY, i, 20f, btnTxtColor)
                 }
             }
             else -> {
-                val skins = ShipSkin.entries
+                val skins = SkinRegistry.all()
                 modalMaxScroll = max(0f, skins.size * (itemH + gap) - (listBottom - listTop) + 20f)
                 modalScrollY = modalScrollY.coerceIn(0f, modalMaxScroll)
                 for (i in skins.indices) {
                     val skin = skins[i]
                     val cy = listTop + i * (itemH + gap) - modalScrollY
                     if (cy + itemH < listTop || cy > listBottom) continue
-                    val unlocked = upgrades.isSkinUnlocked(skin)
+                    val unlocked = upgrades.isSkinUnlocked(skin) || (skin.isPrestigeOnly && upgrades.highestBossDefeated >= skin.requiredBoss)
                     val selected = upgrades.selectedSkin == skin
 
                     renderer.buildChamferedRect(panelPath, cardLeft, cy, cardLeft + cardW, cy + itemH, 16f)
@@ -982,17 +943,26 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                     uiFill.color = skin.primaryColor
                     canvas.drawCircle(cardLeft + cardW - 48f, cy + itemH * 0.5f, 20f, uiFill)
 
-                    renderer.drawShadowedText(canvas, skin.nameAr, cardLeft + cardW - 88f, cy + 56f, 26f, Color.WHITE, align = Paint.Align.RIGHT)
+                    renderer.drawShadowedText(canvas, skin.nameAr, cardLeft + cardW - 88f, cy + 52f, 25f, Color.WHITE, align = Paint.Align.RIGHT)
+                    val subLbl = if (skin.isPrestigeOnly) "إنجاز برستيج: اهزم الزعيم ${skin.requiredBoss}" else if (skin.shardCost == 0) "مظهر مجاني" else "شراء بشظايا الفراغ"
+                    uiSubText.color = 0xFF94A3B8.toInt()
+                    uiSubText.textSize = 18f
+                    uiSubText.textAlign = Paint.Align.RIGHT
+                    canvas.drawText(subLbl, cardLeft + cardW - 88f, cy + 88f, uiSubText)
+                    uiSubText.textAlign = Paint.Align.CENTER
 
                     val lbl = when {
                         selected -> "✓ مفعل"
                         unlocked -> "تفعيل"
-                        else -> "شراء 🪙${skin.cost}"
+                        skin.isPrestigeOnly -> "🏆 زعيم ${skin.requiredBoss}"
+                        else -> "🔮 ${skin.shardCost}"
                     }
+                    val canAct = selected || unlocked || (!skin.isPrestigeOnly && upgrades.voidShards >= skin.shardCost)
                     drawChamferedButton(
-                        canvas, cardLeft + 16f, cy + 30f, 155f, 72f, lbl,
-                        if (selected) 0xFF10B981.toInt() else skin.primaryColor,
-                        skin.primaryColor, ACT_SELECT_SKIN, i, 21f, 0xFF050811.toInt()
+                        canvas, cardLeft + 16f, cy + 30f, 162f, 72f, lbl,
+                        if (selected) 0xFF10B981.toInt() else if (canAct) skin.primaryColor else 0xFF1E293B.toInt(),
+                        skin.primaryColor, ACT_SELECT_SKIN, i, 20f,
+                        if (canAct) 0xFF050811.toInt() else 0xFF64748B.toInt()
                     )
                 }
             }

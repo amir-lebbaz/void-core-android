@@ -247,12 +247,19 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             }
         }
 
-        // Holographic Dash Afterimage Ghosts
+        // Holographic Dash Afterimage Ghosts (Skin-Reactive, Zero Allocations)
+        val skinPrimary = engine.playerSkin.primaryColor
+        val skinTrail = engine.playerSkin.trailColor
+        val skinSides = when (engine.playerSkin) {
+            ShipSkin.CYBER_SAMURAI, ShipSkin.GOLDEN_SOVEREIGN -> 4
+            ShipSkin.VOID_MONARCH -> 6
+            else -> 3
+        }
         for (ghost in engine.afterimages) {
             val frac = (ghost.life / ghost.maxLife).coerceIn(0f, 1f)
-            models.drawAdditiveBloom(canvas, ghost.x, ghost.y, 34f, engine.playerSkin.primaryColor, (frac * 185).toInt())
-            fillPaint.color = Color.argb((frac * 150).toInt(), 125, 211, 252)
-            drawPolygon(canvas, ghost.x, ghost.y, 23f, 3, ghost.angle, fillPaint)
+            models.drawAdditiveBloom(canvas, ghost.x, ghost.y, 34f, skinPrimary, (frac * 185).toInt())
+            fillPaint.color = Color.argb((frac * 155).toInt(), Color.red(skinTrail), Color.green(skinTrail), Color.blue(skinTrail))
+            drawPolygon(canvas, ghost.x, ghost.y, 23f, skinSides, ghost.angle, fillPaint)
         }
 
         // Spinning Metallic Debris Gibs

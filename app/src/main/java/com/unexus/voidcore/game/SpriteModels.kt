@@ -131,9 +131,9 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
         val bank = engine.bankAmount
         val wingBmp = when (engine.playerClass) {
             HeroClass.PHANTOM_STRIKER -> atlas.phantomWings
-            HeroClass.VOID_ARCANIST -> atlas.valkyrieWings
+            HeroClass.VOID_ARCANIST, HeroClass.CHRONO_WEAVER -> atlas.valkyrieWings
             HeroClass.MECH_ARTIFICER -> atlas.titanWings
-            HeroClass.CYBER_VANGUARD -> atlas.vanguardWings
+            HeroClass.CYBER_VANGUARD, HeroClass.CRIMSON_REAPER -> atlas.vanguardWings
         }
         if (engine.isClassAwakened) {
             drawAdditiveBloom(canvas, 0f, 0f, 66f, 0xFFFBBF24.toInt(), 95)
@@ -148,12 +148,57 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
         // Shaded Multi-Faceted Chassis Layer
         val chassisBmp = when (engine.playerClass) {
             HeroClass.PHANTOM_STRIKER -> atlas.phantomChassis
-            HeroClass.VOID_ARCANIST -> atlas.valkyrieChassis
+            HeroClass.VOID_ARCANIST, HeroClass.CHRONO_WEAVER -> atlas.valkyrieChassis
             HeroClass.MECH_ARTIFICER -> atlas.titanChassis
-            HeroClass.CYBER_VANGUARD -> atlas.vanguardChassis
+            HeroClass.CYBER_VANGUARD, HeroClass.CRIMSON_REAPER -> atlas.vanguardChassis
         }
         rectA.set(-34f, -34f, 34f, 34f)
         canvas.drawBitmap(chassisBmp, null, rectA, activePaint)
+
+        // Vector Skin Custom Geometry Overlay (Zero Allocations)
+        if (!flash) {
+            stroke.color = engine.playerSkin.primaryColor
+            stroke.strokeWidth = 2.4f
+            when (engine.playerSkin) {
+                ShipSkin.CORE_CLASSIC -> Unit
+                ShipSkin.NEON_PHANTOM -> {
+                    canvas.drawCircle(0f, 0f, 24f + sin(timeSec * 8f) * 2f, stroke)
+                }
+                ShipSkin.CRIMSON_GLITCH -> {
+                    val j = if (((timeSec * 18f).toInt() % 3) == 0) 3.5f else 0f
+                    pathA.reset()
+                    pathA.moveTo(24f + j, 0f); pathA.lineTo(-14f, 18f - j); pathA.lineTo(-20f, 0f); pathA.lineTo(-14f, -18f + j); pathA.close()
+                    canvas.drawPath(pathA, stroke)
+                }
+                ShipSkin.CYBER_SAMURAI -> {
+                    pathA.reset()
+                    pathA.moveTo(30f, 0f); pathA.lineTo(0f, 16f); pathA.lineTo(-22f, 0f); pathA.lineTo(0f, -16f); pathA.close()
+                    canvas.drawPath(pathA, stroke)
+                }
+                ShipSkin.PLASMA_ANGEL -> {
+                    rectA.set(-28f, -28f, 28f, 28f)
+                    canvas.drawArc(rectA, -135f, 90f, false, stroke)
+                    canvas.drawArc(rectA, 45f, 90f, false, stroke)
+                }
+                ShipSkin.GOLDEN_SOVEREIGN -> {
+                    drawAdditiveBloom(canvas, 0f, 0f, 52f, 0xFFF59E0B.toInt(), 110)
+                    pathA.reset()
+                    for (k in 0 until 6) {
+                        val a = k * (PI.toFloat() / 3f) + timeSec * 1.4f
+                        val px = cos(a) * 26f; val py = sin(a) * 26f
+                        if (k == 0) pathA.moveTo(px, py) else pathA.lineTo(px, py)
+                    }
+                    pathA.close()
+                    canvas.drawPath(pathA, stroke)
+                }
+                ShipSkin.VOID_MONARCH -> {
+                    drawAdditiveBloom(canvas, 0f, 0f, 56f, 0xFFC084FC.toInt(), 120)
+                    canvas.drawCircle(0f, 0f, 26f, stroke)
+                    stroke.color = 0xFFF43F5E.toInt()
+                    canvas.drawCircle(0f, 0f, 19f, stroke)
+                }
+            }
+        }
 
         // Emissive Skin-Tinted Cockpit Visor & Energy Core
         if (!flash) {
