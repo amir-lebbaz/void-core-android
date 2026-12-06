@@ -630,8 +630,8 @@ class ExplosionSafetyTest {
         val totalZoom = scale1440 * camZoom
         val sx = 1440f * 0.5f + (wx - camX) * totalZoom
         val sy = 3120f * 0.5f + (wy - camY) * totalZoom
-        assertEquals(wx, com.unexus.voidcore.game.VectorRenderer.screenToWorldX(sx, 1440f, 3120f, camX, camZoom), 0.01f)
-        assertEquals(wy, com.unexus.voidcore.game.VectorRenderer.screenToWorldY(sy, 1440f, 3120f, camY, camZoom), 0.01f)
+        assertEquals(wx, com.unexus.voidcore.game.VectorRenderer.screenToWorldX(sx, 1440f, camX, scale1440, camZoom), 0.01f)
+        assertEquals(wy, com.unexus.voidcore.game.VectorRenderer.screenToWorldY(sy, 3120f, camY, scale1440, camZoom), 0.01f)
 
         // 2. Complete 35-Entry Codex + Zero-P2W Lore Persistence
         assertEquals(35, upgrades.codexLoreTotalCount())
