@@ -68,9 +68,8 @@ class V84ProceduralUiTest {
         prefs.edit().clear().commit()
 
         val up = UpgradeSystem(context)
-        up.addGold(2500)
+        up.recordRunEnd(earnedGold = 2500, waveReached = 42, kills = 100)
         up.addVoidShards(120)
-        up.recordBestWave(42)
 
         val code = up.exportSaveCode()
         assertTrue(code.startsWith("VC1."))
