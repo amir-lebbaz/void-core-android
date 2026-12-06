@@ -82,6 +82,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         private const val ACT_BUY_HERO_SHARDS = 43
         private const val ACT_JOIN_DISCOVERED_ROOM = 44
         private const val ACT_PICK_APEX_RELIC = 45
+        private const val ACT_TOGGLE_PERF_MODE = 46
     }
 
     private val audio = ProceduralAudio(context)
@@ -359,6 +360,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         Choreographer.getInstance().removeFrameCallback(this)
         coop.stop()
         audio.release()
+        renderer.release()
     }
 
     private fun isScrollableModalState(): Boolean {
@@ -1356,7 +1358,9 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         drawChamferedButton(canvas, btnL, top + 306f, btnW, 78f, "متابعة القتال", 0xFF06B6D4.toInt(), Color.WHITE, ACT_RESUME_GAME, textSize = 27f, textColor = 0xFF050811.toInt())
         drawChamferedButton(canvas, btnL, top + 402f, btnW, 66f, if (audio.isMuted) "الصوت: مكتوم 🔇" else "الصوت: مفعل 🔊", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_TOGGLE_MUTE, textSize = 23f)
         drawChamferedButton(canvas, btnL, top + 482f, btnW, 66f, if (audio.isMusicEnabled) "الموسيقى: مفعلة 🎵" else "الموسيقى: معطلة 🔕", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_TOGGLE_MUSIC, textSize = 23f)
-        drawChamferedButton(canvas, btnL, top + 562f, btnW, 66f, if (audio.isHapticsEnabled) "الاهتزاز: مفعل 📳" else "الاهتزاز: معطل 📴", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_TOGGLE_HAPTICS, textSize = 23f)
+        val halfBtnW = (btnW - 12f) * 0.5f
+        drawChamferedButton(canvas, btnL, top + 562f, halfBtnW, 66f, if (audio.isHapticsEnabled) "الاهتزاز: مفعل 📳" else "الاهتزاز: معطل 📴", 0xFF152238.toInt(), 0xFF38BDF8.toInt(), ACT_TOGGLE_HAPTICS, textSize = 19f)
+        drawChamferedButton(canvas, btnL + halfBtnW + 12f, top + 562f, halfBtnW, 66f, if (upgrades.performanceMode) "الأداء: سريع ⚡" else "الأداء: فائق ✨", 0xFF152238.toInt(), if (upgrades.performanceMode) 0xFF10B981.toInt() else 0xFFA855F7.toInt(), ACT_TOGGLE_PERF_MODE, textSize = 19f)
         drawChamferedButton(canvas, btnL, top + 654f, btnW, 66f, "إنهاء الجولة", 0xFF7F1D1D.toInt(), 0xFFEF4444.toInt(), ACT_END_RUN, textSize = 23f)
     }
 
@@ -1484,6 +1488,10 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             ACT_TOGGLE_MUTE -> audio.toggleMute()
             ACT_TOGGLE_MUSIC -> audio.toggleMusic()
             ACT_TOGGLE_HAPTICS -> audio.toggleHaptics()
+            ACT_TOGGLE_PERF_MODE -> {
+                audio.hapticTick()
+                upgrades.togglePerformanceMode()
+            }
             ACT_PREV_CLASS -> {
                 val size = HeroClass.entries.size
                 previewClassIdx = (previewClassIdx - 1 + size) % size

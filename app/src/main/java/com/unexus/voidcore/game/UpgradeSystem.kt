@@ -62,12 +62,12 @@ enum class ShipSkin(
 ) {
     CORE_CLASSIC("core_classic", "النواة الكلاسيكية", 0xFF06B6D4.toInt(), 0xFF22D3EE.toInt(), 0, 0, false),
     NEON_PHANTOM("neon_phantom", "شبح النيون", 0xFF22D3EE.toInt(), 0xFF67E8F9.toInt(), 1400, 0, false),
-    CRIMSON_GLITCH("crimson_glitch", "خلل قرمزي", 0xFFEF4444.toInt(), 0xFFFDA4AF.toInt(), 1800, 0, false),
-    CYBER_SAMURAI("cyber_samurai", "ساموراي سيبراني", 0xFFA855F7.toInt(), 0xFFE879F9.toInt(), 2400, 0, false),
+    CRIMSON_GLITCH("crimson_glitch", "خلل بنفسجي", 0xFFA855F7.toInt(), 0xFFBAE6FD.toInt(), 1800, 0, false),
+    CYBER_SAMURAI("cyber_samurai", "ساموراي سيبراني", 0xFF818CF8.toInt(), 0xFFE879F9.toInt(), 2400, 0, false),
     PLASMA_ANGEL("plasma_angel", "ملاك البلازما", 0xFF38BDF8.toInt(), 0xFFBAE6FD.toInt(), 3200, 0, false),
-    GOLDEN_SOVEREIGN("golden_sovereign", "السيادة الذهبية", 0xFFF59E0B.toInt(), 0xFFFEF08A.toInt(), 0, 10, true),
-    VOID_MONARCH("void_monarch", "ملك الفراغ", 0xFFC084FC.toInt(), 0xFFF43F5E.toInt(), 0, 15, true),
-    UNMATCHED_TITAN("unmatched_titan", "سيد منقطع النظير", 0xFFFF2A2A.toInt(), 0xFFFACC15.toInt(), 0, 99, true)
+    GOLDEN_SOVEREIGN("golden_sovereign", "السيادة الذهبية", 0xFFFACC15.toInt(), 0xFFFEF08A.toInt(), 0, 10, true),
+    VOID_MONARCH("void_monarch", "ملك الفراغ", 0xFFC084FC.toInt(), 0xFF38BDF8.toInt(), 0, 15, true),
+    UNMATCHED_TITAN("unmatched_titan", "سيد منقطع النظير", 0xFFFACC15.toInt(), 0xFF38BDF8.toInt(), 0, 99, true)
 }
 
 enum class HeroClass(
@@ -112,9 +112,9 @@ enum class HeroClass(
     ),
     CRIMSON_REAPER(
         "reaper",
-        "حاصد القرمزي",
-        "مخاطرة وسرقة حياة • ضرر دموي وتجدد بالقتل",
-        0, 0, 0xFFF43F5E.toInt(), 8, 2200
+        "حاصد الأثير",
+        "مخاطرة وسرقة حياة • ضرر طاقي وتجدد بالقتل",
+        0, 0, 0xFFC084FC.toInt(), 8, 2200
     )
 }
 
@@ -132,7 +132,7 @@ enum class HeroSkill(
     SHADOW_BLITZ("sk_blitz", HeroClass.PHANTOM_STRIKER, "وميض الظل", "سلسلة ضربات حرجة خاطفة حولك", 12f, false, 0xFF38BDF8.toInt()),
     ORBITAL_DROP("sk_orbital", HeroClass.MECH_ARTIFICER, "إنزال مداري", "وابل صواريخ وتجديد الدروع الآلية", 14f, false, 0xFF10B981.toInt()),
     CHRONO_FREEZE("sk_chrono_freeze", HeroClass.CHRONO_WEAVER, "تجميد الزمن", "يبطئ كل الأعداء وطلقاتهم 85% لمدة 4.0ث", 15f, false, 0xFF818CF8.toInt()),
-    BLOOD_MOON("sk_blood_moon", HeroClass.CRIMSON_REAPER, "قمر الدم", "عاصفة مناجل قرمزية تشفيك مع كل إصابة", 14f, false, 0xFFF43F5E.toInt())
+    BLOOD_MOON("sk_blood_moon", HeroClass.CRIMSON_REAPER, "قمر الأثير", "عاصفة مناجل بنفسجية تشفيك مع كل إصابة", 14f, false, 0xFFC084FC.toInt())
 }
 
 object WeaponRegistry {
@@ -158,10 +158,10 @@ enum class SpaceRelic(
     val cost: Int,
     val color: Int
 ) {
-    VAMPIRE_FANG("relic_vamp", "ناب مصاص الدماء", "فرصة سرقة حياة إضافية عند القتل (+3 صحة)", 400, 0xFFEF4444.toInt()),
+    VAMPIRE_FANG("relic_vamp", "ناب مصاص الدماء", "فرصة سرقة حياة إضافية عند القتل (+3 صحة)", 400, 0xFF10B981.toInt()),
     CHRONO_DILATOR("relic_slowmo", "مُبطّئ الزمن", "يبطئ الأعداء القريبين عند انخفاض صحتك تحت 35%", 450, 0xFF38BDF8.toInt()),
     ECHO_CORE("relic_echo", "نواة الصدى", "فرصة 20% لإطلاق مقذوف مزدوج إضافي مجاناً", 550, 0xFFA855F7.toInt()),
-    BERSERK_CHIP("relic_rage", "شريحة الغضب", "+40% ضرر عندما تقل صحتك عن 40%", 500, 0xFFFB923C.toInt()),
+    BERSERK_CHIP("relic_rage", "شريحة الغضب", "+40% ضرر عندما تقل صحتك عن 40%", 500, 0xFFFACC15.toInt()),
     QUANTUM_MAGNET("relic_qmag", "مغناطيس الكم", "يجذب كل عملات الذهب في الساحة كل 6 ثوانٍ", 480, 0xFF06B6D4.toInt()),
     CHAOS_SHIELD("relic_chaos", "درع الفوضى", "انفجار صاعق واسع عند انكسار الدرع الطاقي", 520, 0xFFC084FC.toInt()),
     COMBO_ENGINE("relic_combo", "محرك الكومبو", "مدة بقاء عداد الكومبو أطول بمرتين (2x)", 420, 0xFFFACC15.toInt()),
@@ -219,14 +219,14 @@ enum class MysteryWeapon(
     SHURIKEN_FAN("s_shuriken", HeroClass.PHANTOM_STRIKER, "مروحة الشوريكن", "نجوم نينجا حادة تنطلق في 5 اتجاهات", 0, 0, 0xFF22D3EE.toInt()),
     SHADOW_KUNAI("s_kunai", HeroClass.PHANTOM_STRIKER, "كوناي الظل المرتد", "خناجر ترتد بين الأعداء بدقة قاتلة", 0, 0, 0xFF818CF8.toInt()),
     RAIL_SNIPER("s_railsniper", HeroClass.PHANTOM_STRIKER, "قناص الليزر الفائق", "شعاع فوري عالي الحرجة يخترق الجميع", 0, 0, 0xFFF59E0B.toInt()),
-    RAZOR_WHIP("s_whip", HeroClass.PHANTOM_STRIKER, "سوط الشفرات", "ضربات قاطعة يميناً ويساراً بمدى واسع", 0, 0, 0xFFF43F5E.toInt()),
+    RAZOR_WHIP("s_whip", HeroClass.PHANTOM_STRIKER, "سوط الشفرات", "ضربات قاطعة يميناً ويساراً بمدى واسع", 0, 0, 0xFF38BDF8.toInt()),
 
     // 4. MECH_ARTIFICER (5 Exclusive Weapons)
     AUTO_TURRET("m_turret", HeroClass.MECH_ARTIFICER, "منصة المدفع الآلي", "تطلق وابلاً مستمراً من طلقات البلازما", 0, 0, 0xFF10B981.toInt()),
-    MICRO_MISSILES("m_micromissile", HeroClass.MECH_ARTIFICER, "سرب الصواريخ الدقيقة", "صواريخ متفجرة صغيرة تلاحق التجمعات", 0, 0, 0xFFF59E0B.toInt()),
+    MICRO_MISSILES("m_micromissile", HeroClass.MECH_ARTIFICER, "سرب الصواريخ الدقيقة", "صواريخ متفجرة صغيرة تلاحق التجمعات", 0, 0, 0xFFFACC15.toInt()),
     LASER_DRONE("m_drone", HeroClass.MECH_ARTIFICER, "درون الليزر القتالي", "درون متطور يطلق أشعة ليزر مساندة", 0, 0, 0xFF34D399.toInt()),
     TESLA_COIL("m_tesla", HeroClass.MECH_ARTIFICER, "برج تسلا الأرضي", "نبضات كهربائية تصعق كل من يقترب", 0, 0, 0xFF22D3EE.toInt()),
-    CLUSTER_GRENADES("m_grenade", HeroClass.MECH_ARTIFICER, "قنابل عنقودية", "قذائف تنفجر في دوائر لهب متتالية", 0, 0, 0xFFFB923C.toInt()),
+    CLUSTER_GRENADES("m_grenade", HeroClass.MECH_ARTIFICER, "قنابل عنقودية", "قذائف تنفجر في دوائر طاقة متتالية", 0, 0, 0xFF06B6D4.toInt()),
 
     // 5. CHRONO_WEAVER (5 Exclusive Base Weapons)
     CHRONO_BLADE("c_blade", HeroClass.CHRONO_WEAVER, "نصل الزمن", "ضربة زمنية قاطعة تبطئ الأعداء", 0, 0, 0xFF818CF8.toInt()),
@@ -236,11 +236,11 @@ enum class MysteryWeapon(
     TEMPORAL_LANCE("c_lance", HeroClass.CHRONO_WEAVER, "الرمح الزمني", "شعاع فائق السرعة يخترق الصفوف", 0, 0, 0xFFA5B4FC.toInt()),
 
     // 6. CRIMSON_REAPER (5 Exclusive Base Weapons)
-    BLOOD_SCYTHE("r_scythe", HeroClass.CRIMSON_REAPER, "منجل الدم", "بوميرانغ قرمزي واسع يعود إليك", 0, 0, 0xFFF43F5E.toInt()),
-    CRIMSON_CHAINS("r_chains", HeroClass.CRIMSON_REAPER, "سلاسل القرمزي", "تقيّد الأعداء وتمتص طاقتهم", 0, 0, 0xFFEF4444.toInt()),
-    SOUL_SAW("r_soulsaw", HeroClass.CRIMSON_REAPER, "منشار الأرواح", "شفرات دموية تدور حولك بسرعة", 0, 0, 0xFFFB7185.toInt()),
-    SANGUINE_DARTS("r_darts", HeroClass.CRIMSON_REAPER, "سهام الدم", "رشقة سريعة من السهام القرمزية", 0, 0, 0xFFE11D48.toInt()),
-    HEMORRHAGE_NOVA("r_nova", HeroClass.CRIMSON_REAPER, "نوفا النزيف", "انفجار دموي واسع يسحق المحيطين", 0, 0, 0xFFBE123C.toInt())
+    BLOOD_SCYTHE("r_scythe", HeroClass.CRIMSON_REAPER, "منجل الأثير", "بوميرانغ بنفسجي واسع يعود إليك", 0, 0, 0xFFC084FC.toInt()),
+    CRIMSON_CHAINS("r_chains", HeroClass.CRIMSON_REAPER, "سلاسل الأثير", "تقيّد الأعداء وتمتص طاقتهم", 0, 0, 0xFFA855F7.toInt()),
+    SOUL_SAW("r_soulsaw", HeroClass.CRIMSON_REAPER, "منشار الأرواح", "شفرات طاقية تدور حولك بسرعة", 0, 0, 0xFF818CF8.toInt()),
+    SANGUINE_DARTS("r_darts", HeroClass.CRIMSON_REAPER, "سهام الفراغ", "رشقة سريعة من السهام الجليدية", 0, 0, 0xFF38BDF8.toInt()),
+    HEMORRHAGE_NOVA("r_nova", HeroClass.CRIMSON_REAPER, "نوفا الأثير", "انفجار طاقي واسع يسحق المحيطين", 0, 0, 0xFF60A5FA.toInt())
 }
 
 enum class WeaponEvolution(
@@ -412,6 +412,14 @@ class UpgradeSystem(context: Context) {
         private set
     var unmatchedCleared: Boolean = false
         private set
+    var performanceMode: Boolean = false
+        private set
+
+    fun togglePerformanceMode(): Boolean {
+        performanceMode = !performanceMode
+        save()
+        return performanceMode
+    }
 
     var selectedClass: HeroClass = HeroClass.CYBER_VANGUARD
         private set
@@ -1124,6 +1132,7 @@ class UpgradeSystem(context: Context) {
         root.put("highestChapterCleared", highestChapterCleared)
         root.put("endlessUnlocked", endlessUnlocked)
         root.put("unmatchedCleared", unmatchedCleared)
+        root.put("performanceMode", performanceMode)
         root.put("selectedChapter", selectedChapter.id)
         root.put("selectedClass", selectedClass.id)
         root.put("selectedDiff", selectedDifficulty.id)
@@ -1213,6 +1222,7 @@ class UpgradeSystem(context: Context) {
             highestChapterCleared = root.optInt("highestChapterCleared", 0)
             endlessUnlocked = root.optBoolean("endlessUnlocked", false)
             unmatchedCleared = root.optBoolean("unmatchedCleared", false)
+            performanceMode = root.optBoolean("performanceMode", false)
             val chId = root.optString("selectedChapter", GameChapter.SECTOR_BREACH.id)
             selectedChapter = GameChapter.entries.firstOrNull { it.id == chId } ?: GameChapter.SECTOR_BREACH
             completedDailyKey = root.optString("completedDaily", "")

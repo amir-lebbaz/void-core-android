@@ -17,6 +17,7 @@ import com.unexus.voidcore.game.ProceduralAudio
 import com.unexus.voidcore.game.PropType
 import com.unexus.voidcore.game.ShipSkin
 import com.unexus.voidcore.game.SkillRegistry
+import com.unexus.voidcore.game.SpriteCache
 import com.unexus.voidcore.game.UpgradeSystem
 import com.unexus.voidcore.game.WeaponEvolution
 import com.unexus.voidcore.game.WeaponRegistry
@@ -427,6 +428,66 @@ class ExplosionSafetyTest {
             ApexRelicOption(ApexRelicType.CURSED_DEAL, "Blood Fury", "", "🩸", 0xFFEF4444.toInt(), cursedDeal = CursedDealType.BLOOD_FURY)
         )
         assertTrue(engine.bloodFuryActive)
+        audio.release()
+    }
+
+    @Test
+    fun verifyV75SpriteCacheDecalsHitStopZoomAndTicker() {
+        val context = RuntimeEnvironment.getApplication()
+        val upgrades = UpgradeSystem(context)
+        val audio = ProceduralAudio(context)
+        val engine = GameEngine(upgrades, audio)
+        engine.startNewRun()
+
+        // 1. SpriteCache pre-bakes all skins, enemies, bosses, and XP orbs cleanly
+        val cache = SpriteCache()
+        cache.ensureBaked()
+        assertTrue(cache.memoryBudgetBytes() > 0L)
+        assertEquals(SpriteCache.SKIN_SIZE, cache.getSkinBitmap(ShipSkin.CORE_CLASSIC).width)
+        assertEquals(SpriteCache.BOSS_SIZE, cache.getBossBitmap(BossArchetype.JUGGERNAUT).width)
+        cache.release()
+        assertEquals(0L, cache.memoryBudgetBytes())
+
+        // 2. Pooled 24-slot floor decal ring buffer never exceeds capacity 24 & fades over 4.0s
+        assertEquals(24, engine.scorchDecals.size)
+        for (i in 0 until 40) {
+            engine.addScorch(i * 10f, i * 10f, 30f, 0xFF06B6D4.toInt())
+        }
+        assertEquals(24, engine.scorchDecals.size)
+        assertTrue(engine.scorchDecals.all { it.active })
+        for (t in 0 until 90) { // 4.5s at 0.05s
+            engine.update(0.05f)
+        }
+        assertTrue("Decals must expire after 4.0s", engine.scorchDecals.none { it.active })
+
+        // 3. Hit-stop timer decays cleanly without freezing simulation permanently
+        engine.hitStopTimer = 0.032f
+        val timeBefore = engine.elapsedRunTime
+        engine.update(0.05f) // consumes hitStop
+        assertTrue(engine.hitStopTimer <= 0f)
+        engine.update(0.05f) // simulation resumes
+        assertTrue(engine.elapsedRunTime > timeBefore)
+
+        // 4. Boss camera zoom target transitions cleanly (0.90f during Boss Phase, 1.0f otherwise)
+        assertEquals(1.0f, engine.targetCameraZoom, 0.001f)
+        engine.isBossPhaseActive = true
+        engine.update(0.05f)
+        assertEquals(0.90f, engine.targetCameraZoom, 0.001f)
+        assertTrue(engine.cameraZoom < 1.0f)
+        engine.isBossPhaseActive = false
+        engine.update(0.05f)
+        assertEquals(1.0f, engine.targetCameraZoom, 0.001f)
+
+        // 5. Notification ticker queue caps at 4 and expires after 2.2s
+        for (i in 0 until 8) {
+            engine.pushTicker("Alert $i", 0xFF06B6D4.toInt(), 2.2f)
+        }
+        assertEquals(4, engine.tickerQueue.size)
+        assertTrue(engine.tickerQueue.all { it.active })
+        for (t in 0 until 50) { // 2.5s at 0.05s
+            engine.update(0.05f)
+        }
+        assertTrue("Tickers must expire after 2.2s", engine.tickerQueue.none { it.active })
         audio.release()
     }
 }

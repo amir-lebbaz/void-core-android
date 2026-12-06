@@ -194,7 +194,7 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
                 ShipSkin.VOID_MONARCH -> {
                     drawAdditiveBloom(canvas, 0f, 0f, 56f, 0xFFC084FC.toInt(), 120)
                     canvas.drawCircle(0f, 0f, 26f, stroke)
-                    stroke.color = 0xFFF43F5E.toInt()
+                    stroke.color = 0xFF38BDF8.toInt()
                     canvas.drawCircle(0f, 0f, 19f, stroke)
                 }
                 ShipSkin.UNMATCHED_TITAN -> {
@@ -208,7 +208,7 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
                     }
                     pathA.close()
                     canvas.drawPath(pathA, stroke)
-                    stroke.color = 0xFFEF4444.toInt()
+                    stroke.color = 0xFF22D3EE.toInt()
                     canvas.drawCircle(0f, 0f, 22f, stroke)
                 }
             }

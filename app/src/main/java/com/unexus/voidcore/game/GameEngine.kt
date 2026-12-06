@@ -366,12 +366,21 @@ class GridRipple(
 )
 
 class ScorchDecal(
-    val x: Float,
-    val y: Float,
-    val radius: Float,
-    val color: Int,
-    var life: Float = 4.2f,
-    val maxLife: Float = 4.2f
+    var x: Float = 0f,
+    var y: Float = 0f,
+    var radius: Float = 0f,
+    var color: Int = 0,
+    var life: Float = 0f,
+    var maxLife: Float = 4.0f,
+    var active: Boolean = false
+)
+
+class TickerNotification(
+    var text: String = "",
+    var color: Int = 0xFF06B6D4.toInt(),
+    var life: Float = 0f,
+    var maxLife: Float = 2.2f,
+    var active: Boolean = false
 )
 
 class LightningArc(
@@ -400,7 +409,8 @@ class GameEngine(
         const val MAX_PROJECTILES = 140
         const val MAX_PICKUPS = 160
         const val MAX_FLOATING_TEXTS = 48
-        const val MAX_SCORCHES = 36
+        const val MAX_SCORCHES = 24
+        const val MAX_TICKERS = 4
         const val MAX_BARRELS_PER_TICK = 3
     }
 
@@ -413,6 +423,8 @@ class GameEngine(
     var camY = 0f
     var camKickX = 0f
     var camKickY = 0f
+    var cameraZoom = 1.0f
+    var targetCameraZoom = 1.0f
     var shakeIntensity = 0f
     var hitStopTimer = 0f
     var damageVignetteTimer = 0f
@@ -675,7 +687,10 @@ class GameEngine(
     val debrisGibs = ArrayList<DebrisGib>(MAX_GIBS + 4)
     val afterimages = ArrayList<Afterimage>(16)
     val gridRipples = ArrayList<GridRipple>(12)
-    val scorchDecals = ArrayList<ScorchDecal>(MAX_SCORCHES + 4)
+    val scorchDecals = Array(MAX_SCORCHES) { ScorchDecal() }
+    private var scorchCursor = 0
+    val tickerQueue = Array(MAX_TICKERS) { TickerNotification() }
+    private var tickerCursor = 0
     val thrusterTrail = ArrayDeque<Pair<Float, Float>>(24)
     val lightningArcs = ArrayList<LightningArc>(16)
     val railBeams = ArrayList<RailBeam>(8)
@@ -756,6 +771,8 @@ class GameEngine(
         camY = 0f
         camKickX = 0f
         camKickY = 0f
+        cameraZoom = 1.0f
+        targetCameraZoom = 1.0f
         shakeIntensity = 0f
         hitStopTimer = 0f
         damageVignetteTimer = 0f
@@ -934,7 +951,10 @@ class GameEngine(
         debrisGibs.clear()
         afterimages.clear()
         gridRipples.clear()
-        scorchDecals.clear()
+        for (i in scorchDecals.indices) scorchDecals[i].active = false
+        scorchCursor = 0
+        for (i in tickerQueue.indices) tickerQueue[i].active = false
+        tickerCursor = 0
         thrusterTrail.clear()
         lightningArcs.clear()
         railBeams.clear()
@@ -948,14 +968,14 @@ class GameEngine(
         val title = when {
             bossRush -> "وضع تحدي الزعماء!"
             isDailyChallengeRun -> "تحدي اليوم!"
-            else -> "الموجة 1"
+            else -> currentChapter.nameAr
         }
         val bannerSub = when {
             bossRush -> "اختر 5 ترقيات وواجه الزعماء متتالين!"
             isDailyChallengeRun -> upgrades.getDailyChallenge().titleAr
-            else -> "${playerClass.nameAr} • ${upgrades.selectedDifficulty.nameAr}"
+            else -> "${playerClass.nameAr} • ${currentDifficulty.nameAr}"
         }
-        showBanner(title, bannerSub, playerSkin.primaryColor, 2.4f)
+        showBanner(title, bannerSub, currentChapter.gridColor, 2.0f)
 
         if (!coopClient && !isDemoMode) {
             pendingStartLevels = upgrades.startingBonusLevels() + (if (bossRush) 5 else 0)
@@ -1020,6 +1040,8 @@ class GameEngine(
         if (dashDisabledByCurse || dashCooldown > 0f || dashActiveTimer > 0f) return false
         dashCooldown = dashMaxCooldown
         dashActiveTimer = 0.18f
+        squashX = 1.28f
+        squashY = 0.76f
         invulnTimer = max(invulnTimer, 0.32f)
         afterimageSpawnTimer = 0f
         fireTrailSpawnTimer = 0f
@@ -1052,7 +1074,7 @@ class GameEngine(
     fun applyInRunUpgrade(up: InRunUpgrade) {
         if (up.evolution != null) {
             evolvedWeapons.add(up.evolution)
-            showBanner("تطور أسطوري!", up.evolution.nameAr, 0xFFF59E0B.toInt(), 2.6f)
+            pushTicker("تطور أسطوري: ${up.evolution.nameAr}", 0xFFFACC15.toInt(), 2.4f)
             if (!isDemoMode) {
                 upgrades.markEvolutionDiscovered(up.evolution)
                 upgrades.tryUnlockAchievement(Achievement.FIRST_EVO)?.let { showAchievementToast(it) }
@@ -1228,6 +1250,19 @@ class GameEngine(
         }
         if (bannerTimer > 0f) bannerTimer -= dt
         if (achToastTimer > 0f) achToastTimer -= dt
+        for (i in tickerQueue.indices) {
+            val t = tickerQueue[i]
+            if (t.active) {
+                t.life -= dt
+                if (t.life <= 0f) t.active = false
+            }
+        }
+        val squashLerp = min(1f, 12f * dt)
+        squashX += (1f - squashX) * squashLerp
+        squashY += (1f - squashY) * squashLerp
+        targetCameraZoom = if (isBossPhaseActive || bossIntroTimer > 0f) 0.90f else 1.0f
+        val zoomLerp = 1f - kotlin.math.exp(-4.5f * dt)
+        cameraZoom += (targetCameraZoom - cameraZoom) * zoomLerp
         if (!justFinishedBossIntro && invulnTimer > 0f) invulnTimer -= dt
         if (playerHitFlash > 0f) playerHitFlash -= dt
         if (cannonRecoil > 0f) cannonRecoil = max(0f, cannonRecoil - simDt * 6.5f)
@@ -1332,7 +1367,7 @@ class GameEngine(
                 1 -> {
                     val a = Random.nextFloat() * 2f * PI.toFloat()
                     overchargeZone = OverchargeZone(playerX + cos(a) * 180f, playerY + sin(a) * 180f)
-                    showBanner("منطقة الشحن الفائق!", "قف داخل الدائرة الزرقاء لمضاعفة قوتك!", 0xFF06B6D4.toInt(), 2.4f)
+                    pushTicker("منطقة الشحن الفائق! قف داخل الدائرة الزرقاء", 0xFF06B6D4.toInt())
                 }
                 2 -> {
                     for (i in 0 until 5) {
@@ -1340,13 +1375,13 @@ class GameEngine(
                         val d = 90f + Random.nextFloat() * 280f
                         hazardMeteors.add(HazardMeteor(playerX + cos(a) * d, playerY + sin(a) * d))
                     }
-                    showBanner("عاصفة النيازك!", "احذر الدوائر الحمراء على الأرض!", 0xFFFB923C.toInt(), 2.4f)
+                    pushTicker("عاصفة النيازك! احذر الدوائر الحمراء", 0xFFFF7A00.toInt())
                 }
                 else -> {
                     ionStormTimer = 8.0f
                     ionStrikeTick = 0.2f
                     dashCooldown = 0f
-                    showBanner("عاصفة أيونية!", "صواعق مساندة وشحن اندفاع فوري!", 0xFF38BDF8.toInt(), 2.4f)
+                    pushTicker("عاصفة أيونية! شحن اندفاع فوري", 0xFF38BDF8.toInt())
                 }
             }
         }
@@ -1433,7 +1468,7 @@ class GameEngine(
                     p2ReviveProgress = 0f
                     p2InvulnTimer = 1.8f
                     audio.playLevelUp()
-                    showBanner("تم إنعاش الشريك!", "عودة للقتال بـ 50% صحة!", 0xFF10B981.toInt(), 1.8f)
+                    pushTicker("تم إنعاش الشريك! (50% صحة)", 0xFF10B981.toInt())
                 }
             } else {
                 p2ReviveProgress = max(0f, p2ReviveProgress - dt * 0.35f)
@@ -1451,7 +1486,7 @@ class GameEngine(
                     p1ReviveProgress = 0f
                     invulnTimer = 1.8f
                     audio.playLevelUp()
-                    showBanner("تم إنعاش المضيف!", "عودة للقتال بـ 50% صحة!", 0xFF06B6D4.toInt(), 1.8f)
+                    pushTicker("تم إنعاش المضيف! (50% صحة)", 0xFF06B6D4.toInt())
                 }
             } else {
                 p1ReviveProgress = max(0f, p1ReviveProgress - dt * 0.35f)
@@ -1635,7 +1670,7 @@ class GameEngine(
             if (p1Downed) {
                 triggerCoopGameOver()
             } else {
-                showBanner("سقط الشريك!", "اقترب منه 3 ثوانٍ لإنعاشه!", 0xFFEF4444.toInt(), 2.2f)
+                pushTicker("سقط الشريك! اقترب 3ث لإنعاشه", 0xFFFF2A4B.toInt())
             }
         }
     }
@@ -1901,7 +1936,7 @@ class GameEngine(
                 BossArchetype.ASTRAL_SERAPH -> "ملاك النجوم — أشعة سماوية متقاطعة!"
                 BossArchetype.ABYSSAL_GOD -> "إله الهاوية — دوامات فراغ وليزرات مميتة!"
             }
-            showBanner("زعيم عملاق: ${archetype.nameAr}!", subText, archetype.color, 3.2f)
+            showBanner("زعيم عملاق: ${archetype.nameAr}!", subText, archetype.color, 1.3f)
             if (!isDemoMode) {
                 bossIntroTimer = 1.3f
                 bossIntroName = archetype.nameAr
@@ -1959,7 +1994,7 @@ class GameEngine(
             }
             showBanner(eraBanner, "تم تقاعد أعداء الحقبة السابقة نهائياً!", 0xFFF59E0B.toInt(), 2.0f)
         } else {
-            showBanner("تم القضاء على الزعيم!", "الهدف التالي: $nextBossKillMilestone قتلة", 0xFF10B981.toInt(), 2.5f)
+            pushTicker("تم القضاء على الزعيم • التالي: $nextBossKillMilestone قتلة", 0xFF10B981.toInt())
         }
     }
 
@@ -1976,29 +2011,24 @@ class GameEngine(
             if (bonus > 0) {
                 runGold += bonus
                 audio.playChest()
-                showBanner("تم إنجاز تحدي اليوم!", "+$bonus 🪙 مكافأة يومية!", 0xFFF59E0B.toInt(), 3.2f)
+                pushTicker("تحدي اليوم مكتمل! +$bonus 🪙", 0xFFFACC15.toInt())
             }
         }
 
         val unlocked = if (isDemoMode) emptyList() else upgrades.checkWaveUnlock(wave)
         if (unlocked.isNotEmpty()) {
             audio.playUnlock()
-            showBanner(
-                "سلاح سري جديد!",
-                unlocked.joinToString(" • ") { it.nameAr },
-                0xFFF59E0B.toInt(),
-                3.2f
-            )
+            pushTicker("سلاح سري: ${unlocked.joinToString(" • ") { it.nameAr }}", 0xFFFACC15.toInt())
         }
 
         if (isBossRushRun) {
             enterBossPhase()
         } else if (unlocked.isEmpty()) {
             if (biomeIndex != prevBiome) {
-                val bName = if (biomeIndex == 1) "منطقة الحمم القرمزية" else "أعماق الفراغ الكوني"
-                showBanner("بيئة جديدة!", bName, 0xFFA855F7.toInt(), 2.8f)
+                val bName = if (biomeIndex == 1) "أعماق السديم" else "أعماق الفراغ الكوني"
+                pushTicker("بيئة جديدة: $bName", 0xFFA855F7.toInt())
             } else {
-                showBanner("الموجة $wave", "تشتد المعركة!", 0xFF06B6D4.toInt(), 2.0f)
+                pushTicker("الموجة $wave — تشتد المعركة!", 0xFF06B6D4.toInt())
             }
         }
     }
@@ -2053,7 +2083,7 @@ class GameEngine(
         if (!treasureSpawnedThisWave && wave % 4 == 0) {
             treasureSpawnedThisWave = true
             spawnEnemy(EnemyType.TREASURE_DRONE)
-            showBanner("درون الكنز!", "دمّره قبل هروبه!", 0xFFFACC15.toInt(), 2.5f)
+            pushTicker("درون الكنز! دمّره قبل هروبه", 0xFFFACC15.toInt())
         }
 
         val rawInterval = when {
@@ -2099,7 +2129,7 @@ class GameEngine(
                 if (prop.type == PropType.GIANT_MAGNET) {
                     for (pk in pickups) pk.magnetized = true
                     audio.playUnlock()
-                    showBanner("مغناطيس عملاق!", "جذب جميع الجواهر والذهب!", 0xFF06B6D4.toInt(), 1.6f)
+                    pushTicker("مغناطيس عملاق! جذب كل الجواهر", 0xFF06B6D4.toInt())
                 } else if (prop.type == PropType.EMP_BOMB) {
                     addRipple(prop.x, prop.y, 480f)
                     addParticle(Particle(prop.x, prop.y, 0f, 0f, 380f, 0xFF38BDF8.toInt(), 0.45f, 0.45f, isRing = true))
@@ -2108,7 +2138,7 @@ class GameEngine(
                         e.slowTimer = 4.0f
                     }
                     audio.playNova()
-                    showBanner("قنبلة كهرومغناطيسية!", "تجميد جميع الأعداء 4 ثوانٍ!", 0xFF38BDF8.toInt(), 1.8f)
+                    pushTicker("قنبلة كهرومغناطيسية! تجميد الأعداء 4ث", 0xFF38BDF8.toInt())
                 }
             }
         }
@@ -2212,7 +2242,7 @@ class GameEngine(
             }
         }
         if (!isDemoMode && isNormalMob && introducedEnemyTypes.add(type)) {
-            showBanner("عدو جديد: ${type.nameAr}", type.tipAr, type.color, 2.5f)
+            pushTicker("عدو جديد: ${type.nameAr} — ${type.tipAr}", type.color)
         }
         enemies.add(e)
     }
@@ -2639,7 +2669,7 @@ class GameEngine(
             val activeLvl = maxOf(chronoBladeLvl, bloodScytheLvl, soulSawLvl)
             val count = 2 + activeLvl
             val orbitR = 112f * aoeScaleMult
-            val col = if (bloodScytheLvl > 0 || soulSawLvl > 0) 0xFFF43F5E.toInt() else 0xFF818CF8.toInt()
+            val col = if (bloodScytheLvl > 0 || soulSawLvl > 0) 0xFFC084FC.toInt() else 0xFF818CF8.toInt()
             for (i in 0 until count) {
                 val a = bladeAngle + (2f * PI.toFloat() / count) * i
                 val bx = playerX + cos(a) * orbitR
@@ -2659,7 +2689,7 @@ class GameEngine(
 
         if ((stasisLvl > 0 || hemoNovaLvl > 0) && auraTickTimer <= 0f) {
             val r = (165f + maxOf(stasisLvl, hemoNovaLvl) * 20f) * aoeScaleMult
-            val col = if (hemoNovaLvl > 0) 0xFFF43F5E.toInt() else 0xFF60A5FA.toInt()
+            val col = if (hemoNovaLvl > 0) 0xFFA855F7.toInt() else 0xFF60A5FA.toInt()
             addParticle(Particle(playerX, playerY, 0f, 0f, r, col, 0.25f, 0.25f, isRing = true))
             for (e in enemies) {
                 if (!e.isDead && hypot(e.x - playerX, e.y - playerY) <= r + e.radius) {
@@ -2675,7 +2705,7 @@ class GameEngine(
             if (target != null) {
                 val baseA = atan2(target.y - playerY, target.x - playerX)
                 val shots = 1 + (burstLvl / 2)
-                val pCol = if (chainsLvl > 0 || dartsLvl > 0) 0xFFF43F5E.toInt() else 0xFF818CF8.toInt()
+                val pCol = if (chainsLvl > 0 || dartsLvl > 0) 0xFF38BDF8.toInt() else 0xFF818CF8.toInt()
                 for (s in 0 until shots) {
                     val a = baseA + (s - shots / 2f) * 0.18f
                     projectiles.add(
@@ -2733,7 +2763,9 @@ class GameEngine(
         if (ultimateLevel <= 0 || ultimateCooldown > 0f) return false
         ultimateCooldown = max(6f, ultimateMaxCooldown - (ultimateLevel - 1) * 1.5f)
         ultimateActiveTimer = 2.5f
+        hitStopTimer = 0.030f
         shakeIntensity = 14f
+        audio.hapticHeavy()
         val ultDmg = damage * (5.5f + ultimateLevel * 1.8f)
 
         when (playerClass) {
@@ -2790,7 +2822,7 @@ class GameEngine(
             HeroClass.CRIMSON_REAPER -> {
                 bloodMoonTimer = 3.0f
                 val r = 460f * aoeScaleMult
-                addParticle(Particle(playerX, playerY, 0f, 0f, r, 0xFFF43F5E.toInt(), 0.45f, 0.45f, isRing = true))
+                addParticle(Particle(playerX, playerY, 0f, 0f, r, 0xFFC084FC.toInt(), 0.45f, 0.45f, isRing = true))
                 var hitCount = 0
                 for (e in enemies) {
                     if (!e.isDead && hypot(e.x - playerX, e.y - playerY) <= r) {
@@ -2849,12 +2881,12 @@ class GameEngine(
                 } else {
                     cloneDamageLevel++
                 }
-                showBanner("نسخة مساعدة!", "${shadowClones.size} نسخة تقاتل معك الآن!", 0xFF38BDF8.toInt(), 2.4f)
+                pushTicker("نسخة مساعدة (${shadowClones.size}) تقاتل معك!", 0xFF38BDF8.toInt())
             }
             ApexRelicType.CLASS_ULTIMATE -> {
                 ultimateLevel++
                 ultimateCooldown = 0f
-                showBanner(opt.titleAr, "زر المهارة القصوى جاهز بالأسفل!", 0xFFA855F7.toInt(), 2.4f)
+                pushTicker("${opt.titleAr} — جاهزة بالأسفل!", 0xFFA855F7.toInt())
             }
             ApexRelicType.CURSED_DEAL -> {
                 val deal = opt.cursedDeal ?: CursedDealType.GLASS_CANNON
@@ -2879,7 +2911,7 @@ class GameEngine(
                         healthDropsDisabledByCurse = true
                     }
                 }
-                showBanner(deal.titleAr, deal.descAr, 0xFFEF4444.toInt(), 2.6f)
+                pushTicker("${deal.titleAr}: ${deal.descAr}", 0xFFFF2A4B.toInt(), 2.5f)
             }
         }
         audio.playLevelUp()
@@ -3272,11 +3304,12 @@ class GameEngine(
                     }
                     if (!e.enraged && e.hp <= e.maxHp * 0.5f) {
                         e.enraged = true
-                        hitStopTimer = 0.025f
-                        shakeIntensity = 14f
+                        hitStopTimer = 0.030f
+                        audio.hapticHeavy()
+                        shakeIntensity = 16f
                         addRipple(e.x, e.y, 380f)
-                        addParticle(Particle(e.x, e.y, 0f, 0f, 240f, 0xFFEF4444.toInt(), 0.40f, 0.40f, isRing = true))
-                        showBanner("غضب الزعيم!", "المرحلة الثانية!", 0xFFEF4444.toInt(), 1.8f)
+                        addParticle(Particle(e.x, e.y, 0f, 0f, 240f, 0xFFFF2A4B.toInt(), 0.40f, 0.40f, isRing = true))
+                        pushTicker("غضب الزعيم! المرحلة الثانية!", 0xFFFF2A4B.toInt())
                     }
                     val rageSpeed = if (e.enraged) effSpeed * 1.28f else effSpeed
                     val archetype = e.bossArchetype ?: BossArchetype.VOID_WEAVER
@@ -3986,11 +4019,14 @@ class GameEngine(
                 overdriveTimer = 5.0f
                 audio.playLevelUp()
                 addRipple(playerX, playerY, 320f)
-                showBanner("وضع الحمّى الذهبي!", "سرعة إطلاق 2x وذهب مضاعف!", 0xFFF59E0B.toInt(), 2.2f)
+                pushTicker("وضع الحمّى الذهبي! سرعة 2x", 0xFFFACC15.toInt())
             }
         }
 
-        if (wasCrit || e.isBoss) {
+        if (e.isBoss) {
+            hitStopTimer = 0.032f
+            audio.hapticHeavy()
+        } else if (wasCrit) {
             hitStopTimer = 0.025f
         }
 
@@ -4173,13 +4209,13 @@ class GameEngine(
                 invulnTimer = 2.0f
                 addParticle(Particle(playerX, playerY, 0f, 0f, 260f, 0xFFF59E0B.toInt(), 0.45f, 0.45f, isRing = true))
                 addRipple(playerX, playerY, 340f)
-                showBanner("فرصة ثانية!", "تم إنعاش النواة!", 0xFFF59E0B.toInt(), 2.2f)
+                pushTicker("فرصة ثانية! تم إنعاش النواة", 0xFFFACC15.toInt())
                 audio.playLevelUp()
             } else if (isCoopActive && isCoopHost && !p2Downed) {
                 hp = 0f
                 p1Downed = true
                 p1ReviveProgress = 0f
-                showBanner("سقط المضيف!", "الشريك يستطيع إنعاشك خلال 3ث!", 0xFFEF4444.toInt(), 2.2f)
+                pushTicker("سقط المضيف! الشريك يستطيع إنعاشك", 0xFFFF2A4B.toInt())
             } else {
                 hp = 0f
                 isBossPhaseActive = false
@@ -4307,9 +4343,12 @@ class GameEngine(
             gridRipples[i].life -= dt
             if (gridRipples[i].life <= 0f) gridRipples.removeAt(i)
         }
-        for (i in scorchDecals.indices.reversed()) {
-            scorchDecals[i].life -= dt
-            if (scorchDecals[i].life <= 0f) scorchDecals.removeAt(i)
+        for (i in scorchDecals.indices) {
+            val d = scorchDecals[i]
+            if (d.active) {
+                d.life -= dt
+                if (d.life <= 0f) d.active = false
+            }
         }
         for (i in lightningArcs.indices.reversed()) {
             lightningArcs[i].life -= dt
@@ -4331,9 +4370,17 @@ class GameEngine(
         gridRipples.add(GridRipple(x, y, maxR))
     }
 
-    private fun addScorch(x: Float, y: Float, radius: Float, color: Int) {
-        if (scorchDecals.size >= MAX_SCORCHES) scorchDecals.removeAt(0)
-        scorchDecals.add(ScorchDecal(x, y, radius, color))
+    fun addScorch(x: Float, y: Float, radius: Float, color: Int) {
+        if (upgrades.performanceMode) return
+        val slot = scorchDecals[scorchCursor]
+        scorchCursor = (scorchCursor + 1) % MAX_SCORCHES
+        slot.x = x
+        slot.y = y
+        slot.radius = radius
+        slot.color = color
+        slot.maxLife = 4.0f
+        slot.life = 4.0f
+        slot.active = true
     }
 
     private fun addPickup(pk: Pickup) {
@@ -4351,7 +4398,8 @@ class GameEngine(
     }
 
     private fun spawnParticles(x: Float, y: Float, color: Int, count: Int, maxSpeed: Float) {
-        for (i in 0 until count) {
+        val effCount = if (upgrades.performanceMode) max(1, count / 2) else count
+        for (i in 0 until effCount) {
             val a = Random.nextFloat() * 2f * PI.toFloat()
             val spd = 40f + Random.nextFloat() * maxSpeed
             val life = 0.25f + Random.nextFloat() * 0.30f
@@ -4387,6 +4435,16 @@ class GameEngine(
             val a = (2f * PI.toFloat() / count) * i
             pickups.add(Pickup(playerX + cos(a) * 95f, playerY + sin(a) * 95f, isGold = true, value = 5))
         }
+    }
+
+    fun pushTicker(text: String, color: Int = 0xFF06B6D4.toInt(), duration: Float = 2.2f) {
+        val slot = tickerQueue[tickerCursor]
+        tickerCursor = (tickerCursor + 1) % MAX_TICKERS
+        slot.text = text
+        slot.color = color
+        slot.maxLife = duration
+        slot.life = duration
+        slot.active = true
     }
 
     private fun showBanner(title: String, sub: String, color: Int, duration: Float) {
