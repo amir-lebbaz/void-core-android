@@ -4,8 +4,11 @@ import com.unexus.voidcore.game.ApexRelicOption
 import com.unexus.voidcore.game.ApexRelicType
 import com.unexus.voidcore.game.ArenaProp
 import com.unexus.voidcore.game.BossArchetype
+import com.unexus.voidcore.game.CursedDealType
+import com.unexus.voidcore.game.DifficultyTier
 import com.unexus.voidcore.game.Enemy
 import com.unexus.voidcore.game.EnemyType
+import com.unexus.voidcore.game.GameChapter
 import com.unexus.voidcore.game.GameEngine
 import com.unexus.voidcore.game.HeroClass
 import com.unexus.voidcore.game.LocalCoopManager
