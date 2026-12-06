@@ -86,9 +86,9 @@ class ExplosionSafetyTest {
         engine.hp = 999_999f
         engine.damage = 0f // Zero damage so Boss stays alive for 5+ minutes
 
-        // Trigger Boss 1 at 100 kills milestone
-        assertEquals(100, engine.nextBossKillMilestone)
-        engine.kills = 100
+        // Trigger Boss 1 at Chapter 1's 80 kills milestone
+        assertEquals(80, engine.nextBossKillMilestone)
+        engine.kills = 80
         engine.update(0.05f)
         val lockedWave = engine.wave
 
@@ -278,8 +278,9 @@ class ExplosionSafetyTest {
         val engine = GameEngine(upgrades, audio)
         engine.startNewRun()
 
-        // 1. Era Retirement: 20 Era enemies (4 per Era), strictly filtered by currentEra
+        // 1. Era Retirement: 20 Era enemies (4 per Era), strictly filtered by currentEra in Endless rotation
         assertEquals(20, EnemyType.entries.count { it.era in 1..5 })
+        engine.currentChapter = GameChapter.ENDLESS
         for (era in 1..5) {
             engine.bossesSlainThisRun = (era - 1) * 3
             assertEquals(era, engine.currentEra)
@@ -288,6 +289,7 @@ class ExplosionSafetyTest {
                 assertEquals("Era $era must only spawn Era $era enemies", era, picked.era)
             }
         }
+        engine.currentChapter = GameChapter.SECTOR_BREACH
 
         // 2. 45-Enemy Cap
         engine.bossesSlainThisRun = 0
