@@ -46,8 +46,12 @@ class BastionRenderer {
     private val tempRect = RectF()
     private val panelPath = Path()
 
-    // Cached Boss adapter for ProceduralEntityRenderer (zero allocation)
-    private val tempBossAdapter = Enemy(0, EnemyType.MEGA_BOSS, 0f, 0f, 1f, 1f, 0f, 58f)
+    // Cached Boss adapters for ProceduralEntityRenderer (zero per-frame allocation)
+    private val bossAdapters = java.util.EnumMap<BossArchetype, Enemy>(BossArchetype::class.java).apply {
+        for (arch in BossArchetype.entries) {
+            put(arch, Enemy(0, EnemyType.MEGA_BOSS, 0f, 0f, 1f, 1f, 0f, 58f).apply { bossArchetype = arch })
+        }
+    }
 
     fun release() {
         spriteCache.release()
@@ -172,16 +176,14 @@ class BastionRenderer {
             val ex = e.x * scaleX
             val ey = e.y
             if (e.isBoss && e.bossArchetype != null) {
-                tempBossAdapter.id = e.id
-                tempBossAdapter.type = e.type
-                tempBossAdapter.bossArchetype = e.bossArchetype
-                tempBossAdapter.x = ex
-                tempBossAdapter.y = ey
-                tempBossAdapter.radius = e.radius
-                tempBossAdapter.angle = Math.PI.toFloat()
-                tempBossAdapter.hitFlash = e.hitFlash
-                tempBossAdapter.enraged = e.hp < e.maxHp * 0.5f
-                entityRenderer.drawBoss(canvas, tempBossAdapter, timeSec)
+                val adapter = bossAdapters[e.bossArchetype]!!
+                adapter.x = ex
+                adapter.y = ey
+                adapter.radius = e.radius
+                adapter.angle = Math.PI.toFloat()
+                adapter.hitFlash = e.hitFlash
+                adapter.enraged = e.hp < e.maxHp * 0.5f
+                entityRenderer.drawBoss(canvas, adapter, timeSec)
             } else {
                 val bmp = spriteCache.getEnemyBitmap(e.type)
                 val r = e.radius * 1.45f

@@ -521,7 +521,7 @@ class ProceduralAudio(context: Context) {
     }
 
     fun playMortar() = safePlay(sfxNova, 0.70f, 2, 0.78f)
-    fun playTesla() = safePlay(sfxLaser, 0.65f, 2, 1.35f)
+    fun playTesla() = safePlay(sfxRailgun, 0.60f, 2, 1.45f)
     fun playBarricadeHit() = safePlay(sfxHit, 0.55f, 1, 0.72f)
 
     fun playDash() {

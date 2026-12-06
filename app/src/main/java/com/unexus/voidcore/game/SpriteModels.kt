@@ -197,7 +197,7 @@ class SpriteModels(val atlas: SpriteAtlas = SpriteAtlas()) {
                     stroke.color = 0xFF38BDF8.toInt()
                     canvas.drawCircle(0f, 0f, 19f, stroke)
                 }
-                ShipSkin.UNMATCHED_TITAN -> {
+                ShipSkin.UNMATCHED_TITAN, ShipSkin.BASTION_SOVEREIGN -> {
                     drawAdditiveBloom(canvas, 0f, 0f, 64f, 0xFFFACC15.toInt(), 145)
                     pathA.reset()
                     for (k in 0 until 8) {
