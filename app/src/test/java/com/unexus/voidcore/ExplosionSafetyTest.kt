@@ -248,11 +248,11 @@ class ExplosionSafetyTest {
         engine.startNewRun()
         assertEquals(15, BossArchetype.entries.size)
 
-        // Test Apex Relics: Shadow Clone, Ultimate, Awakening
+        // Test Apex Relics: AI Phantom Tier Upgrade, Ultimate, Awakening
         engine.applyApexRelic(ApexRelicOption(ApexRelicType.SUMMON_CLONE, "Clone", "Desc", "👥", 0xFF8B5CF6.toInt()))
-        assertEquals(1, engine.shadowClones.size)
+        assertEquals(2, engine.supportManager.phantomTier)
         engine.applyApexRelic(ApexRelicOption(ApexRelicType.SUMMON_CLONE, "Clone 2", "Desc", "👥", 0xFF8B5CF6.toInt()))
-        assertEquals(2, engine.shadowClones.size)
+        assertEquals(3, engine.supportManager.phantomTier)
 
         engine.applyApexRelic(ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, "Ult", "Desc", "⚡", 0xFFF59E0B.toInt()))
         assertEquals(1, engine.ultimateLevel)
@@ -372,7 +372,7 @@ class ExplosionSafetyTest {
         // 3. 6-Class strict Weapon & Skill exclusivity
         assertEquals(6, HeroClass.entries.size)
         for (cls in HeroClass.entries) {
-            assertEquals(5, WeaponRegistry.forClass(cls).size)
+            assertEquals(6, WeaponRegistry.forClass(cls).size)
             assertTrue(SkillRegistry.forClass(cls).all { it.ownerClass == cls })
         }
 

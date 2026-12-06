@@ -150,7 +150,7 @@ class V82FeaturesTest {
 
         // 1. Plasma Torrent +25% Armor Melt vulnerability
         engine.startNewRun()
-        val e1 = Enemy(201, EnemyType.BRUTE, 120f, 0f, 1f, 500f, 0f, 30f)
+        val e1 = Enemy(201, EnemyType.BRUTE, 120f, 0f, 500f, 500f, 0f, 30f)
         engine.enemies.add(e1)
         val dmgMethod = GameEngine::class.java.getDeclaredMethod(
             "damageEnemy", Enemy::class.java, Float::class.java, Boolean::class.java,
