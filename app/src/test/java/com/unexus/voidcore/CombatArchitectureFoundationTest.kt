@@ -2,6 +2,7 @@ package com.unexus.voidcore
 
 import com.unexus.voidcore.game.CombatArchetype
 import com.unexus.voidcore.game.CombatFoundationCatalog
+import com.unexus.voidcore.game.CombatFoundationCatalog
 import com.unexus.voidcore.game.CombatPrimitivesEngine
 import com.unexus.voidcore.game.DeliveryPrimitive
 import com.unexus.voidcore.game.Enemy
@@ -136,6 +137,7 @@ class CombatArchitectureFoundationTest {
             ownedWeaponIds = ownedWeapons,
             ownedSkillIds = ownedSkills,
             completedEvolutionIds = completedEvos,
+            evolutionsCatalog = CombatFoundationCatalog.starterEvolutions,
             rng = Random(42)
         )
         assertEquals(3, firstDraft.size)

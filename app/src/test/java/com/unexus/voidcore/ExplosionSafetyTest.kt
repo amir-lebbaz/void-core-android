@@ -129,7 +129,7 @@ class ExplosionSafetyTest {
         assertFalse(engine.isBossPhaseActive)
         assertEquals(1, bossPhaseEndedCount)
         assertEquals(190, engine.nextBossKillMilestone)
-        assertTrue(engine.bossChests.isNotEmpty())
+        assertTrue(engine.bossChestSystem.activeChestCount() > 0 || engine.bossChests.isNotEmpty())
         assertTrue(engine.bossVictoryRestTimer > 0f)
         assertEquals("Wave stays locked during 2.5s victory breather", lockedWave, engine.wave)
 

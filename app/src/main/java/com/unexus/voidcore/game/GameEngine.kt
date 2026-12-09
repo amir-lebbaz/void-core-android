@@ -4601,6 +4601,7 @@ class GameEngine(
         return best
     }
 
+    @JvmName("damageEnemy")
     internal fun damageEnemy(
         e: Enemy,
         amount: Float,
