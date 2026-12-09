@@ -152,7 +152,7 @@ class CombatArchitectureFoundationTest {
 
         // Synergy partner weighting (4x) + SYNERGY badge when partner is owned
         ownedWeapons.add("arcane_missiles")
-        assertTrue(draftEngine.isSynergyPartnerForOwned("frost_spire", ownedWeapons, ownedSkills))
+        assertTrue(draftEngine.isSynergyPartnerForOwned("frost_spire", ownedWeapons, ownedSkills, CombatFoundationCatalog.starterEvolutions))
 
         // Reroll consumes the 1 charge per level-up
         draftEngine.resetForLevelUp()

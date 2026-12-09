@@ -79,7 +79,7 @@ class SkillCatalogAndExecutionTest {
             isHijacked = true
         }
         val lowBoss = Enemy(9502, EnemyType.MEGA_BOSS, engine.playerX + 80f, engine.playerY, 5000f, 500f, 0f, 56f) // 10% HP!
-        val lowStandard = Enemy(9503, EnemyType.SWARMER, engine.playerX + 200f, engine.playerY, 100f, 10f, 0f, 18f) // 10% HP!
+        val lowStandard = Enemy(9503, EnemyType.SWARMER, engine.playerX + 200f, engine.playerY, 10f, 100f, 0f, 18f) // 10% HP!
         engine.enemies.add(hijacked)
         engine.enemies.add(lowBoss)
         engine.enemies.add(lowStandard)

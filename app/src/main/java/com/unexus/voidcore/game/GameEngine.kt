@@ -2312,10 +2312,6 @@ class GameEngine(
 
     private fun resolveBossPhase() {
         if (!isBossPhaseActive) return
-        if (bossChestSystem.autoCollectOnWaveTransition() > 0 && !isDemoMode) {
-            runGold += 100 + wave * 20
-            onBossChestRewardOpened?.invoke(bossChestSystem.rollFiveRewardOptions(this))
-        }
         magnetizeAllPickups()
         isBossPhaseActive = false
         bossVictoryRestTimer = 2.5f
@@ -2364,6 +2360,11 @@ class GameEngine(
         wave++
         bossSpawnedThisWave = false
         treasureSpawnedThisWave = false
+        if (bossChestSystem.autoCollectOnWaveTransition() > 0 && !isDemoMode) {
+            bossChests.clear()
+            runGold += 100 + wave * 20
+            onBossChestRewardOpened?.invoke(bossChestSystem.rollFiveRewardOptions(this))
+        }
         magnetizeAllPickups()
 
         if (isDailyChallengeRun && wave >= 10 && !dailyRewardClaimedThisRun) {
@@ -4861,7 +4862,11 @@ class GameEngine(
             if (!isDemoMode) upgrades.addVoidShards(15)
             shakeIntensity = 18f
             addRipple(e.x, e.y, 420f)
-            bossChestSystem.spawnChest(e.x, e.y, e)
+            if (bossChestSystem.spawnChest(e.x, e.y, e)) {
+                val safeX = e.x.coerceIn(BossChestSystem.ARENA_MIN_BOUND + BossChestSystem.SAFE_MARGIN, BossChestSystem.ARENA_MAX_BOUND - BossChestSystem.SAFE_MARGIN)
+                val safeY = e.y.coerceIn(BossChestSystem.ARENA_MIN_BOUND + BossChestSystem.SAFE_MARGIN, BossChestSystem.ARENA_MAX_BOUND - BossChestSystem.SAFE_MARGIN)
+                bossChests.add(BossChest(safeX, safeY))
+            }
             val coinBurst = if (e.type == EnemyType.MEGA_BOSS) 16 else 9
             for (c in 0 until coinBurst) {
                 val ca = Random.nextFloat() * 2f * PI.toFloat()
@@ -5206,6 +5211,7 @@ class GameEngine(
             canOpenModal = canOpenChestModal
         )
         if (chestOpened) {
+            bossChests.clear()
             audio.playChest()
             val jackpot = 100 + wave * 20
             runGold += jackpot
