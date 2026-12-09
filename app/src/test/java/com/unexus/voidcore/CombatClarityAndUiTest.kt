@@ -3,7 +3,10 @@ package com.unexus.voidcore
 import com.unexus.voidcore.game.Enemy
 import com.unexus.voidcore.game.EnemyType
 import com.unexus.voidcore.game.GameEngine
+import com.unexus.voidcore.game.LightningArc
 import com.unexus.voidcore.game.ProceduralAudio
+import com.unexus.voidcore.game.Projectile
+import com.unexus.voidcore.game.TacticalSupportType
 import com.unexus.voidcore.game.UiMetrics
 import com.unexus.voidcore.game.UpgradeSystem
 import org.junit.Assert.assertEquals
@@ -26,7 +29,7 @@ class CombatClarityAndUiTest {
 
         val upgrades = UpgradeSystem(context)
         val audio = ProceduralAudio(context)
-        val engine = GameEngine(context, upgrades, audio)
+        val engine = GameEngine(upgrades, audio)
         engine.startNewRun()
         engine.shieldActive = false
         engine.invulnTimer = 0f
@@ -56,7 +59,7 @@ class CombatClarityAndUiTest {
 
         val upgrades = UpgradeSystem(context)
         val audio = ProceduralAudio(context)
-        val engine = GameEngine(context, upgrades, audio)
+        val engine = GameEngine(upgrades, audio)
         engine.startNewRun()
         engine.shieldActive = false
         engine.invulnTimer = 0f
@@ -88,7 +91,7 @@ class CombatClarityAndUiTest {
 
         val upgrades = UpgradeSystem(context)
         val audio = ProceduralAudio(context)
-        val engine = GameEngine(context, upgrades, audio)
+        val engine = GameEngine(upgrades, audio)
         var gameOverCalled = false
         engine.onGameOver = { _, _, _, _ -> gameOverCalled = true }
 
@@ -155,7 +158,7 @@ class CombatClarityAndUiTest {
         val context = RuntimeEnvironment.getApplication()
         val upgrades = UpgradeSystem(context)
         val audio = ProceduralAudio(context)
-        val engine = GameEngine(context, upgrades, audio)
+        val engine = GameEngine(upgrades, audio)
         engine.startNewRun()
         engine.invulnTimer = 0f
         val startHp = engine.hp
@@ -173,7 +176,7 @@ class CombatClarityAndUiTest {
             Projectile(
                 x = hijacked.x, y = hijacked.y,
                 vx = 10f, vy = 0f,
-                damage = 50f, radius = 14f, life = 1f,
+                damage = 50f, radius = 14f,
                 pierceLeft = 0, ricochetLeft = 0,
                 isCrit = false, color = 0xFF00E5FF.toInt()
             )
@@ -189,9 +192,9 @@ class CombatClarityAndUiTest {
     fun aiPhantomMeleeInvulnAndZeroGcBuffers() {
         val context = RuntimeEnvironment.getApplication()
         val upgrades = UpgradeSystem(context)
-        upgrades.equippedSupport = TacticalSupportType.AI_PHANTOM
+        upgrades.selectedSupport = TacticalSupportType.AI_PHANTOM
         val audio = ProceduralAudio(context)
-        val engine = GameEngine(context, upgrades, audio)
+        val engine = GameEngine(upgrades, audio)
         engine.startNewRun()
         assertTrue(engine.supportManager.phantomActive)
 
