@@ -183,11 +183,13 @@ class ExplosionSafetyTest {
             maxedDraft.none { it.weapon != null && (fullWeapons[it.weapon] ?: 0) >= 5 }
         )
 
-        // 3 Weapons (Lv 1) + 3 Passives (Lv 1) -> must never offer a 4th weapon or 4th passive
+        // 5 Weapons (Lv 1, MAX_ACTIVE_WEAPONS) + 3 Passives (Lv 1) -> must never offer a 6th weapon or 4th passive
         val partialFullWeapons = mapOf(
             MysteryWeapon.PLASMA_BROADSWORD to 1,
             MysteryWeapon.AEGIS_ORBITALS to 1,
-            MysteryWeapon.KINETIC_SHOTGUN to 1
+            MysteryWeapon.KINETIC_SHOTGUN to 1,
+            MysteryWeapon.ARCANE_MISSILES to 1,
+            MysteryWeapon.CHAIN_LIGHTNING to 1
         )
         val partialFullPassives = mapOf(
             "titan_plating" to 1,
@@ -207,8 +209,8 @@ class ExplosionSafetyTest {
             assertEquals(3, cards.size)
             for (c in cards) {
                 if (c.weapon != null) {
-                    assertTrue("Must not offer a 4th weapon", partialFullWeapons.containsKey(c.weapon))
-                } else if (c.evolution == null && !c.id.startsWith("fallback_")) {
+                    assertTrue("Must not offer a 6th weapon", partialFullWeapons.containsKey(c.weapon))
+                } else if (c.evolution == null && c.branchChoice == null && c.protocol == null && c.fusionMatch == null && !c.id.startsWith("fallback_")) {
                     assertTrue("Must not offer a 4th passive", partialFullPassives.containsKey(c.id))
                 }
             }
