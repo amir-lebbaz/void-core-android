@@ -2042,7 +2042,8 @@ class GameEngine(
                     if (header[34].isNotEmpty()) clientP2BuildTags.addAll(header[34].split("+"))
 
                     val choiceIds = if (header[35].isNotEmpty()) header[35].split("+") else emptyList()
-                    coopP2PendingChoiceIds = choiceIds
+                    coopP2PendingChoiceIds.clear()
+                    coopP2PendingChoiceIds.addAll(choiceIds)
                     if (header.size >= 38) {
                         currentChapter = GameChapter.entries.getOrElse(header[36].toIntOrNull() ?: 0) { GameChapter.SECTOR_BREACH }
                         currentDifficulty = DifficultyTier.entries.getOrElse(header[37].toIntOrNull() ?: 0) { DifficultyTier.STANDARD }
@@ -4963,7 +4964,7 @@ class GameEngine(
         logSlot.damage = mitigated.toInt()
         logSlot.sourceX = sourceX
         logSlot.sourceY = sourceY
-        logSlot.timeSec = totalTimeSec
+        logSlot.timeSec = elapsedRunTime
         damageLogCursor = (damageLogCursor + 1) % 3
         if (damageLogCount < 3) damageLogCount++
 
@@ -5073,7 +5074,10 @@ class GameEngine(
                         coopModalType = 2
                         coopP1Picked = false
                         coopP2Picked = false
-                        coopP2PendingChoiceIds = listOf("SUMMON_CLONE", "CLASS_ULTIMATE", "CURSED_DEAL")
+                        coopP2PendingChoiceIds.clear()
+                        coopP2PendingChoiceIds.add("SUMMON_CLONE")
+                        coopP2PendingChoiceIds.add("CLASS_ULTIMATE")
+                        coopP2PendingChoiceIds.add("CURSED_DEAL")
                     }
                     onApexCoreOpened?.invoke(buildApexRelicOptions())
                 }
@@ -5777,14 +5781,14 @@ class GameEngine(
                 WeaponFusion.CRYO_CLUSTER_BARRAGE -> {
                     for (k in -1..1) {
                         val a = baseA + k * 0.25f
-                        projectiles.add(Projectile(playerX, playerY, cos(a) * 680f, sin(a) * 680f, damage * 1.9f, 10f, 2, 0, true, fus.color, isHoming = true, weaponTag = fus.nameAr))
+                        projectiles.add(Projectile(playerX, playerY, cos(a) * 680f, sin(a) * 680f, damage * 1.9f, 10f, 2, 0, true, isHoming = true, color = fus.color, weaponTag = fus.nameAr))
                     }
                     tgt.slowTimer = max(tgt.slowTimer, 2.5f)
                 }
                 WeaponFusion.TESLA_CHAKRAM -> {
                     for (k in 0 until 2) {
                         val a = baseA + k * 3.14159f
-                        projectiles.add(Projectile(playerX, playerY, cos(a) * 620f, sin(a) * 620f, damage * 2.1f, 12f, 4, 1, true, fus.color, weaponTag = fus.nameAr))
+                        projectiles.add(Projectile(playerX, playerY, cos(a) * 620f, sin(a) * 620f, damage * 2.1f, 12f, 4, 1, true, color = fus.color, weaponTag = fus.nameAr))
                     }
                 }
                 WeaponFusion.NOVA_BREACHER -> {
@@ -5806,7 +5810,7 @@ class GameEngine(
                         val sx = playerX + cos(a) * 110f
                         val sy = playerY + sin(a) * 110f
                         val sa = atan2(tgt.y - sy, tgt.x - sx)
-                        projectiles.add(Projectile(sx, sy, cos(sa) * 780f, sin(sa) * 780f, damage * 1.4f, 7f, 1.8f, 2, 0, false, fus.color, weaponTag = fus.nameAr))
+                        projectiles.add(Projectile(sx, sy, cos(sa) * 780f, sin(sa) * 780f, damage * 1.4f, 7f, 2, 0, false, life = 1.8f, color = fus.color, weaponTag = fus.nameAr))
                     }
                 }
             }
