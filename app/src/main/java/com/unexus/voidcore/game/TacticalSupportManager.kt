@@ -163,6 +163,13 @@ class TacticalSupportManager {
         summonWarpOutTimer = 0f
     }
 
+    fun resetCooldownsOnly() {
+        phantomRebootTimer = 0f
+        phantomPeelCooldown = 0f
+        hijackCooldown = 0f
+        summonCooldown = 0f
+    }
+
     fun upgradePhantomTier(): Boolean {
         if (phantomTier >= PHANTOM_MAX_TIER) return false
         phantomTier++

@@ -247,6 +247,7 @@ class Enemy(
     var hijackAttackCooldown: Float = 0f
     var armorMeltTimer: Float = 0f
     var armorMeltDps: Float = 0f
+    var chestSpawned: Boolean = false
 }
 
 class SoulWisp(
@@ -695,6 +696,16 @@ class GameEngine(
     val supportManager = TacticalSupportManager()
     val fusionSystem = WeaponFusionSystem()
     val protocolSystem = ProtocolSystem()
+    val primitivesEngine = CombatPrimitivesEngine()
+    val skillExecutionEngine = SkillExecutionEngine()
+    val synergyDraftEngine = SynergyDraftEngine()
+    val bossChestSystem = BossChestSystem()
+    var onBossChestRewardOpened: ((List<BossChestSystem.BossChestRewardOption>) -> Unit)? = null
+    var hyperOverdriveTimer: Float = 0f
+    private val catalogWeaponLevels = IntArray(40)
+    private val catalogWeaponCooldowns = FloatArray(40)
+    private val evolvedWeaponLevels = IntArray(50)
+    private val evolvedWeaponCooldowns = FloatArray(50)
 
     // v8.7 Anti-Instant-Death Telemetry, Shield Gate & 0.90s Kill-Cam Freeze (Zero-GC)
     class DamageLogEntry(
@@ -1006,6 +1017,19 @@ class GameEngine(
 
         fusionSystem.reset()
         protocolSystem.reset()
+        primitivesEngine.reset()
+        skillExecutionEngine.reset()
+        synergyDraftEngine.resetForLevelUp()
+        bossChestSystem.reset()
+        hyperOverdriveTimer = 0f
+        for (i in catalogWeaponLevels.indices) {
+            catalogWeaponLevels[i] = 0
+            catalogWeaponCooldowns[i] = 0f
+        }
+        for (i in evolvedWeaponLevels.indices) {
+            evolvedWeaponLevels[i] = 0
+            evolvedWeaponCooldowns[i] = 0f
+        }
         shieldGateCooldown = 0f
         killCamTimer = 0f
         damageLogCursor = 0
@@ -1013,37 +1037,10 @@ class GameEngine(
         for (i in damageArcs.indices) damageArcs[i].life = 0f
         for (i in playerDmgTexts.indices) playerDmgTexts[i].life = 0f
         // Unified VOID CORE UNIT: any unlocked base weapon can be equipped regardless of Chassis Skin
+        // Chassis Skin is cosmetic only; combat identity comes from Dynamic Core Shift & drafted build.
         val startWep = upgrades.selectedStartWeapon
         activeWeapons[startWep] = 1
         fusionSystem.recordAffinity(WeaponFusionSystem.affinityForWeapon(startWep))
-
-        // Chassis Skin flavor passives (preserved without locking weapons)
-        when (playerClass) {
-            HeroClass.CYBER_VANGUARD -> {
-                maxHp *= 1.15f
-                armor += 2.0f
-            }
-            HeroClass.VOID_ARCANIST -> {
-                aoeScaleMult = 1.12f
-            }
-            HeroClass.PHANTOM_STRIKER -> {
-                moveSpeed *= 1.12f
-                critChance += 0.08f
-                dashMaxCooldown = 2.1f
-            }
-            HeroClass.MECH_ARTIFICER -> {
-                droneLevel = max(droneLevel, 2)
-                hasSecondDrone = true
-            }
-            HeroClass.CHRONO_WEAVER -> {
-                fireRate *= 1.08f
-                moveSpeed *= 1.06f
-            }
-            HeroClass.CRIMSON_REAPER -> {
-                damage *= 1.10f
-                lifesteal = true
-            }
-        }
         chronoFreezeTimer = 0f
         bloodMoonTimer = 0f
         isClassAwakened = false
@@ -1295,6 +1292,8 @@ class GameEngine(
         addRipple(playerX, playerY, 220f)
         addParticle(Particle(playerX, playerY, 0f, 0f, 130f, playerSkin.primaryColor, 0.25f, 0.25f, isRing = true))
         protocolSystem.spawnRift(playerX, playerY)
+        primitivesEngine.onPlayerDash(this)
+        skillExecutionEngine.onDash(this, playerX, playerY)
         for (e in enemies) {
             val dx = e.x - playerX
             val dy = e.y - playerY
@@ -1552,6 +1551,34 @@ class GameEngine(
         if (mechOverclockTimer > 0f) mechOverclockTimer = max(0f, mechOverclockTimer - simDt)
         if (reaperFrenzyTimer > 0f) reaperFrenzyTimer = max(0f, reaperFrenzyTimer - simDt)
         updateClassMechanics(simDt)
+        primitivesEngine.update(simDt, this)
+        skillExecutionEngine.update(simDt, this)
+        if (hyperOverdriveTimer > 0f) hyperOverdriveTimer = max(0f, hyperOverdriveTimer - simDt)
+        val overRate = if (hyperOverdriveTimer > 0f) 1.65f else 1.0f
+        val catalogList = WeaponCatalog.allWeapons
+        val catCount = min(catalogList.size, catalogWeaponLevels.size)
+        for (ci in 0 until catCount) {
+            val lvl = catalogWeaponLevels[ci]
+            if (lvl <= 0) continue
+            catalogWeaponCooldowns[ci] -= simDt * overRate
+            if (catalogWeaponCooldowns[ci] <= 0f) {
+                val wDef = catalogList[ci]
+                catalogWeaponCooldowns[ci] = (wDef.baseCooldown / (1f + (lvl - 1) * 0.08f)).coerceAtLeast(0.16f)
+                primitivesEngine.fireWeapon(wDef, lvl, this, damage)
+            }
+        }
+        val evoList = EvolutionCatalog.evolvedWeapons
+        val evoCount = min(evoList.size, evolvedWeaponLevels.size)
+        for (ei in 0 until evoCount) {
+            val lvl = evolvedWeaponLevels[ei]
+            if (lvl <= 0) continue
+            evolvedWeaponCooldowns[ei] -= simDt * overRate
+            if (evolvedWeaponCooldowns[ei] <= 0f) {
+                val eDef = evoList[ei]
+                evolvedWeaponCooldowns[ei] = (eDef.baseCooldown / (1f + (lvl - 1) * 0.08f)).coerceAtLeast(0.14f)
+                primitivesEngine.fireWeapon(eDef, lvl, this, damage)
+            }
+        }
         for (i in tickerQueue.indices) {
             val t = tickerQueue[i]
             if (t.active) {
@@ -1891,29 +1918,9 @@ class GameEngine(
         p2UltCooldown = 0f
         p2Multishot = 1
         p2Pierce = 0
-        // Unified VOID CORE UNIT: open starting weapon + light Chassis Skin flavor
+        // Unified VOID CORE UNIT: open starting weapon + cosmetic Chassis Skin only
         val startWep = upgrades.selectedStartWeapon
         p2ActiveWeapons[startWep] = 1
-        when (p2Class) {
-            HeroClass.CYBER_VANGUARD -> {
-                p2MaxHp *= 1.15f; p2Armor += 2.0f
-            }
-            HeroClass.VOID_ARCANIST -> {
-                p2Damage *= 1.06f
-            }
-            HeroClass.PHANTOM_STRIKER -> {
-                p2MoveSpeed *= 1.12f; p2CritChance += 0.08f; p2DashMaxCooldown = 2.1f
-            }
-            HeroClass.MECH_ARTIFICER -> {
-                p2MoveSpeed *= 1.05f
-            }
-            HeroClass.CHRONO_WEAVER -> {
-                p2FireRate *= 1.08f; p2MoveSpeed *= 1.06f
-            }
-            HeroClass.CRIMSON_REAPER -> {
-                p2Damage *= 1.10f
-            }
-        }
         p2Hp = p2MaxHp
     }
 
@@ -2171,6 +2178,18 @@ class GameEngine(
                         sm2.phantomTargetX = sf[14].toFloatOrNull() ?: sm2.phantomTargetX
                         sm2.phantomTargetY = sf[15].toFloatOrNull() ?: sm2.phantomTargetY
                     }
+                    if (sf.size >= 19) {
+                        val hasChest = sf[16] == "1"
+                        val cs = bossChestSystem.slots[0]
+                        if (hasChest) {
+                            cs.active = true
+                            cs.opened = false
+                            cs.x = sf[17].toFloatOrNull() ?: cs.x
+                            cs.y = sf[18].toFloatOrNull() ?: cs.y
+                        } else {
+                            cs.active = false
+                        }
+                    }
                 }
             }
             // Client camera follows P2!
@@ -2293,6 +2312,11 @@ class GameEngine(
 
     private fun resolveBossPhase() {
         if (!isBossPhaseActive) return
+        if (bossChestSystem.autoCollectOnWaveTransition() > 0 && !isDemoMode) {
+            runGold += 100 + wave * 20
+            onBossChestRewardOpened?.invoke(bossChestSystem.rollFiveRewardOptions(this))
+        }
+        magnetizeAllPickups()
         isBossPhaseActive = false
         bossVictoryRestTimer = 2.5f
         waveTimer = 0f
@@ -2340,6 +2364,7 @@ class GameEngine(
         wave++
         bossSpawnedThisWave = false
         treasureSpawnedThisWave = false
+        magnetizeAllPickups()
 
         if (isDailyChallengeRun && wave >= 10 && !dailyRewardClaimedThisRun) {
             dailyRewardClaimedThisRun = true
@@ -4576,7 +4601,7 @@ class GameEngine(
         return best
     }
 
-    private fun damageEnemy(
+    internal fun damageEnemy(
         e: Enemy,
         amount: Float,
         isCrit: Boolean,
@@ -4633,6 +4658,8 @@ class GameEngine(
         e.y += knockY * knockScale * 0.06f
 
         if (isCrit) audio.hapticCrit() else audio.playHit()
+        primitivesEngine.onEnemyHit(this, e, isCrit)
+        skillExecutionEngine.onHit(this, e)
 
         if (e.hp <= 0f) {
             e.isDead = true
@@ -4670,6 +4697,8 @@ class GameEngine(
             }
         }
         addScorch(e.x, e.y, e.radius * 1.15f, e.type.color)
+        primitivesEngine.onEnemyKilled(this, e.x, e.y)
+        skillExecutionEngine.onKill(this, e)
 
         comboCount++
         if (comboCount > maxCombo) maxCombo = comboCount
@@ -4831,7 +4860,7 @@ class GameEngine(
             if (!isDemoMode) upgrades.addVoidShards(15)
             shakeIntensity = 18f
             addRipple(e.x, e.y, 420f)
-            bossChests.add(BossChest(e.x, e.y))
+            bossChestSystem.spawnChest(e.x, e.y, e)
             val coinBurst = if (e.type == EnemyType.MEGA_BOSS) 16 else 9
             for (c in 0 until coinBurst) {
                 val ca = Random.nextFloat() * 2f * PI.toFloat()
@@ -4935,6 +4964,7 @@ class GameEngine(
         }
 
         if (shieldActive) {
+            primitivesEngine.onPlayerDamageOrShield(this)
             shieldActive = false
             shieldCooldown = 12f
             invulnTimer = 0.55f
@@ -5013,6 +5043,8 @@ class GameEngine(
         }
 
         hp -= mitigated
+        primitivesEngine.onPlayerDamageOrShield(this)
+        skillExecutionEngine.onDamageOrShield(this, mitigated)
         invulnTimer = 0.45f
         playerHitFlash = 0.10f
         damageVignetteTimer = 0.38f
@@ -5058,7 +5090,139 @@ class GameEngine(
         }
     }
 
+    fun equipOrUpgradeCatalogWeapon(def: WeaponDef, levelsToAdd: Int = 1) {
+        val all = WeaponCatalog.allWeapons
+        for (i in all.indices) {
+            if (all[i].id == def.id && i < catalogWeaponLevels.size) {
+                catalogWeaponLevels[i] = (catalogWeaponLevels[i] + levelsToAdd).coerceAtMost(5)
+                fusionSystem.recordAffinity(
+                    when (def.archetype) {
+                        CombatArchetype.STORM -> CoreShiftAffinity.STORM_ARC
+                        CombatArchetype.VOID, CombatArchetype.PLASMA -> CoreShiftAffinity.VOID_PLASMA
+                        CombatArchetype.KINETIC -> CoreShiftAffinity.BALLISTIC_MISSILE
+                        CombatArchetype.PHANTOM -> CoreShiftAffinity.PHANTOM_TACTICAL
+                    }
+                )
+                return
+            }
+        }
+    }
+
+    fun triggerHyperOverdrive(duration: Float) {
+        hyperOverdriveTimer = max(hyperOverdriveTimer, duration)
+    }
+
+    fun equipSkillFromCatalog(skill: SkillDef): Boolean {
+        val equipped = skillExecutionEngine.equipSkill(skill)
+        if (equipped) {
+            fusionSystem.recordAffinity(
+                when (skill.archetype) {
+                    CombatArchetype.STORM -> CoreShiftAffinity.STORM_ARC
+                    CombatArchetype.VOID, CombatArchetype.PLASMA -> CoreShiftAffinity.VOID_PLASMA
+                    CombatArchetype.KINETIC -> CoreShiftAffinity.BALLISTIC_MISSILE
+                    CombatArchetype.PHANTOM -> CoreShiftAffinity.PHANTOM_TACTICAL
+                }
+            )
+        }
+        return equipped
+    }
+
+    fun findFirstReadyCatalogEvolution(): EvolutionDef? {
+        val allW = WeaponCatalog.allWeapons
+        val evos = EvolutionCatalog.allEvolutions
+        for (i in evos.indices) {
+            val evo = evos[i]
+            val resIdx = EvolutionCatalog.evolvedWeaponIndex(evo.resultWeaponId)
+            if (resIdx in evolvedWeaponLevels.indices && evolvedWeaponLevels[resIdx] > 0) continue
+            var lvlA = 0
+            var lvlB = 0
+            for (wi in allW.indices) {
+                if (wi >= catalogWeaponLevels.size) break
+                if (allW[wi].id == evo.partnerAId) lvlA = catalogWeaponLevels[wi]
+                if (allW[wi].id == evo.partnerBId) lvlB = catalogWeaponLevels[wi]
+            }
+            if (evo.kind == EvolutionKind.FUSION_SLOT_FREEING) {
+                if (lvlA >= 2 && lvlB >= 2) return evo
+            } else {
+                if (lvlA >= 3 && skillExecutionEngine.hasSkill(evo.partnerBId)) return evo
+            }
+        }
+        return null
+    }
+
+    fun applyCatalogEvolution(evo: EvolutionDef) {
+        val allW = WeaponCatalog.allWeapons
+        for (wi in allW.indices) {
+            if (wi >= catalogWeaponLevels.size) break
+            if (allW[wi].id == evo.partnerAId) catalogWeaponLevels[wi] = 0
+            if (evo.kind == EvolutionKind.FUSION_SLOT_FREEING && allW[wi].id == evo.partnerBId) {
+                catalogWeaponLevels[wi] = 0
+            }
+        }
+        val resIdx = EvolutionCatalog.evolvedWeaponIndex(evo.resultWeaponId)
+        if (resIdx in evolvedWeaponLevels.indices) {
+            evolvedWeaponLevels[resIdx] = max(1, evolvedWeaponLevels[resIdx])
+        }
+        val aff = when (evo.archetype) {
+            CombatArchetype.STORM -> CoreShiftAffinity.STORM_ARC
+            CombatArchetype.VOID, CombatArchetype.PLASMA -> CoreShiftAffinity.VOID_PLASMA
+            CombatArchetype.KINETIC -> CoreShiftAffinity.BALLISTIC_MISSILE
+            CombatArchetype.PHANTOM -> CoreShiftAffinity.PHANTOM_TACTICAL
+        }
+        // 2x Dynamic Core Shift resonance for evolved weapons
+        fusionSystem.recordAffinity(aff)
+        fusionSystem.recordAffinity(aff)
+    }
+
+    fun magnetizeAllPickups() {
+        for (pi in pickups.indices) {
+            pickups[pi].magnetized = true
+        }
+    }
+
+    fun activeCatalogWeaponCount(): Int {
+        var c = activeWeapons.size
+        for (i in catalogWeaponLevels.indices) if (catalogWeaponLevels[i] > 0) c++
+        return c
+    }
+
+    fun activeEvolvedWeaponCount(): Int {
+        var c = 0
+        for (i in evolvedWeaponLevels.indices) if (evolvedWeaponLevels[i] > 0) c++
+        return c
+    }
+
     private fun updatePickups(dt: Float) {
+        val canOpenChestModal = killCamTimer <= 0f && coopModalType == 0
+        val chestOpened = bossChestSystem.update(
+            dt = dt,
+            playerX = playerX,
+            playerY = playerY,
+            p2X = p2X,
+            p2Y = p2Y,
+            p2Valid = isCoopActive && isCoopHost && !p2Downed,
+            playerRadius = playerRadius,
+            canOpenModal = canOpenChestModal
+        )
+        if (chestOpened) {
+            audio.playChest()
+            val jackpot = 100 + wave * 20
+            runGold += jackpot
+            if (!isDemoMode) {
+                upgrades.addMissionProgress(0, 0, jackpot)
+                if (isCoopActive && isCoopHost) {
+                    coopModalType = 2
+                    coopP1Picked = false
+                    coopP2Picked = false
+                    coopP2PendingChoiceIds.clear()
+                    coopP2PendingChoiceIds.add("SUMMON_CLONE")
+                    coopP2PendingChoiceIds.add("CLASS_ULTIMATE")
+                    coopP2PendingChoiceIds.add("CURSED_DEAL")
+                }
+                onBossChestRewardOpened?.invoke(bossChestSystem.rollFiveRewardOptions(this))
+                onApexCoreOpened?.invoke(buildApexRelicOptions())
+            }
+        }
         for (i in bossChests.indices.reversed()) {
             val chest = bossChests[i]
             chest.pulsePhase += dt * 4f

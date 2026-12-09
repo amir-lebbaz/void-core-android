@@ -133,7 +133,16 @@ enum class WeaponFusion(
         "fus_prism_array", "مصفوفة الأقمار المنشورية",
         "دمج الدرون والفراغ: 3 أقمار تشكل مثلث ليزر دوار يقطع الساحة",
         CoreShiftAffinity.PHANTOM, 0xFF00FF9C.toInt()
-    )
+    );
+
+    fun toEvolutionCatalogId(): String = when (this) {
+        MAGNETAR_TEMPEST -> "EV13_MAGNETAR_TEMPEST"
+        CRYO_CLUSTER_BARRAGE -> "EV10_CRYO_CLUSTER_BARRAGE"
+        TESLA_CHAKRAM -> "EV04_TESLA_CHAKRAM"
+        NOVA_BREACHER -> "EV01_NOVA_BREACHER"
+        ORBITAL_HYPER_STRIKE -> "EV19_ORBITAL_HYPER_STRIKE"
+        PRISM_SATELLITE_ARRAY -> "EV16_PRISM_SATELLITE_ARRAY"
+    }
 }
 
 data class FusionRecipeMatch(

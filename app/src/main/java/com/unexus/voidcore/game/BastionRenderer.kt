@@ -271,12 +271,12 @@ class BastionRenderer {
             canvas.drawCircle(dx, dy, 5f, fillPaint)
         }
 
-        // Garrisoned Game 1 Hero Balcony (Hero PFP)
+        // Garrisoned VOID CORE UNIT Balcony (Chassis Skin PFP + Unified Core Halo)
         val heroX = vw * 0.5f
         val heroY = barY + 188f
-        tempRect.set(heroX - 24f, heroY - 24f, heroX + 24f, heroY + 24f)
+        tempRect.set(heroX - 26f, heroY - 26f, heroX + 26f, heroY + 26f)
         canvas.drawBitmap(spriteCache.getHeroPortrait(engine.garrisonClass), null, tempRect, bitmapPaint)
-        PortraitRenderer.drawLivePortraitOverlay(canvas, strokePaint, heroX, heroY, 24f, engine.garrisonClass.accentColor, timeSec)
+        PortraitRenderer.drawLivePortraitOverlay(canvas, strokePaint, heroX, heroY, 26f, 0xFF00E5FF.toInt(), timeSec)
 
         // Central Commander Pulse Cannon (oriented upward)
         val cx = engine.commanderX

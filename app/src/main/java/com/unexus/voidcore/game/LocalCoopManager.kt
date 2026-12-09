@@ -691,7 +691,19 @@ class LocalCoopManager(private val context: Context) {
         sb.append((sm.phantomAngle * 100f).toInt()).append(',')
         sb.append(if (sm.phantomPeelFlash > 0f) 1 else 0).append(',')
         sb.append(if (sm.phantomHasSniperLock) 1 else 0).append(',')
-        sb.append(sm.phantomTargetX.toInt()).append(',').append(sm.phantomTargetY.toInt())
+        sb.append(sm.phantomTargetX.toInt()).append(',').append(sm.phantomTargetY.toInt()).append(',')
+        val chestSlot = engine.bossChestSystem.slots.firstOrNull { it.active && !it.opened }
+        if (chestSlot != null) {
+            sb.append("1,").append(chestSlot.x.toInt()).append(',').append(chestSlot.y.toInt())
+        } else {
+            sb.append("0,0,0")
+        }
+        val se = engine.skillExecutionEngine
+        sb.append(',').append(if (se.phaseMirrorReady) 1 else 0)
+        sb.append(',').append(if (se.bubbles[0].active) 1 else 0)
+        sb.append(',').append(if (se.decoys[0].active) 1 else 0)
+        sb.append(',').append(if (se.deflectFlashTimer > 0f) 1 else 0)
+        sb.append(',').append(engine.activeEvolvedWeaponCount())
         return sb.toString()
     }
 

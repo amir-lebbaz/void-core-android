@@ -53,7 +53,18 @@ enum class TacticalProtocol(
         "proto_synergy_overdrive", "اندفاع التآزر التكتيكي",
         "تفعيل الدعم التكتيكي يطلق وابلاً متزامناً من جميع أسلحتك فوراً",
         CoreShiftAffinity.VOID, 0xFF00FF9C.toInt()
-    )
+    );
+
+    fun toSkillId(): String = when (this) {
+        DEFLECT_DASH -> "SK01_DEFLECT_DASH"
+        SLIPSTREAM_RIFT -> "SK02_SLIPSTREAM_RIFT"
+        CORPSE_MINELAYER -> "SK09_CORPSE_MINELAYER"
+        OVERCLOCK_HARVEST -> "SK26_OVERCLOCK_HARVEST"
+        RICOCHET_MATRIX -> "SK17_RICOCHET_MATRIX"
+        PHASE_MIRROR -> "SK33_PHASE_MIRROR"
+        CHAIN_EXECUTION -> "SK24_MERCY_THRESHOLD"
+        SYNERGY_OVERDRIVE -> "SK31_SYNERGY_OVERDRIVE"
+    }
 }
 
 class SlipstreamRift {

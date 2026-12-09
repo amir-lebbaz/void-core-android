@@ -156,6 +156,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private var chestGold = 0
     private var chestAnimTimer = 0f
     private var apexRelicOptions: List<ApexRelicOption> = emptyList()
+    private var bossChestRewardOptions: List<BossChestSystem.BossChestRewardOption> = emptyList()
     private var coopClientClassIdx = 0
     private var coopClientSkinIdx = 0
     private var selectedRushBossIdx = -1 // -1 = 15-Boss Gauntlet, 0..14 = Single Boss Trial
@@ -232,6 +233,9 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             state = GameState.CHEST_ROULETTE
         }
 
+        engine.onBossChestRewardOpened = { opts ->
+            bossChestRewardOptions = opts
+        }
         engine.onApexCoreOpened = { opts ->
             apexRelicOptions = opts
             joyActive = false
@@ -952,15 +956,17 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
 
         val tabY = topY + 74f
         val tabW = (w - 72f) / 5f
-        val labels = arrayOf("الفئات", "الأسلحة", "المهارات", "الترقيات", "المظاهر")
+        val tabH = max(56f, uiMetrics.hudBtnHeight * 0.65f)
+        val tabTxt = max(uiMetrics.minTextPx * 0.85f, 20f)
+        val labels = arrayOf("الهيكل", "الأسلحة", "المهارات", "الترقيات", "المظاهر")
         val cols = intArrayOf(0xFF38BDF8.toInt(), 0xFFA855F7.toInt(), 0xFF10B981.toInt(), 0xFF06B6D4.toInt(), 0xFFF59E0B.toInt())
         for (t in 0 until 5) {
             val tx = w - 24f - (t + 1) * tabW - t * 6f
             val active = armoryTab == t
             drawChamferedButton(
-                canvas, tx, tabY, tabW, 54f, labels[t],
+                canvas, tx, tabY, tabW, tabH, labels[t],
                 if (active) cols[t] else 0xDD0F172A.toInt(),
-                cols[t], ACT_SET_ARMORY_TAB, t, 15f,
+                cols[t], ACT_SET_ARMORY_TAB, t, tabTxt,
                 if (active) 0xFF050811.toInt() else Color.WHITE
             )
         }
@@ -1197,28 +1203,30 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         val tabY = topY + 68f
         val tabGap = 8f
         val tabW = (w - 48f - tabGap * 3f) / 4f
+        val tabH = max(54f, uiMetrics.hudBtnHeight * 0.65f)
+        val tabTxt = max(uiMetrics.minTextPx * 0.85f, 20f)
         drawChamferedButton(
-            canvas, 24f + (tabW + tabGap) * 3f, tabY, tabW, 48f, "الأبطال (${HeroClass.entries.size})",
+            canvas, 24f + (tabW + tabGap) * 3f, tabY, tabW, tabH, "النواة والمظاهر",
             if (codexTab == 0) 0xFF22D3EE.toInt() else 0xDD0F172A.toInt(),
-            0xFF22D3EE.toInt(), ACT_SET_CODEX_TAB, 0, 14f,
+            0xFF22D3EE.toInt(), ACT_SET_CODEX_TAB, 0, tabTxt,
             if (codexTab == 0) 0xFF050811.toInt() else Color.WHITE
         )
         drawChamferedButton(
-            canvas, 24f + (tabW + tabGap) * 2f, tabY, tabW, 48f, "الزعماء (${BossArchetype.entries.size})",
+            canvas, 24f + (tabW + tabGap) * 2f, tabY, tabW, tabH, "الزعماء 15",
             if (codexTab == 2) 0xFFF59E0B.toInt() else 0xDD0F172A.toInt(),
-            0xFFF59E0B.toInt(), ACT_SET_CODEX_TAB, 2, 14f,
+            0xFFF59E0B.toInt(), ACT_SET_CODEX_TAB, 2, tabTxt,
             if (codexTab == 2) 0xFF050811.toInt() else Color.WHITE
         )
         drawChamferedButton(
-            canvas, 24f + (tabW + tabGap) * 1f, tabY, tabW, 48f, "الأعداء (${codexEraEnemies.size})",
+            canvas, 24f + (tabW + tabGap) * 1f, tabY, tabW, tabH, "الأعداء 20",
             if (codexTab == 3) 0xFFA855F7.toInt() else 0xDD0F172A.toInt(),
-            0xFFA855F7.toInt(), ACT_SET_CODEX_TAB, 3, 14f,
+            0xFFA855F7.toInt(), ACT_SET_CODEX_TAB, 3, tabTxt,
             if (codexTab == 3) 0xFF050811.toInt() else Color.WHITE
         )
         drawChamferedButton(
-            canvas, 24f, tabY, tabW, 48f, "الترسانة",
+            canvas, 24f, tabY, tabW, tabH, "الترسانة 130",
             if (codexTab == 1) 0xFF10B981.toInt() else 0xDD0F172A.toInt(),
-            0xFF10B981.toInt(), ACT_SET_CODEX_TAB, 1, 14f,
+            0xFF10B981.toInt(), ACT_SET_CODEX_TAB, 1, tabTxt,
             if (codexTab == 1) 0xFF050811.toInt() else Color.WHITE
         )
 
@@ -1386,7 +1394,16 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         val gap = 14f
         val fusions = WeaponFusion.entries
         val protocols = TacticalProtocol.entries
-        val totalH = supports.size * (supH + gap) + fusions.size * (wepH + gap) + protocols.size * (wepH + gap) + weapons.size * (wepH + gap) + bounties.size * (bountyH + gap) + 220f
+        val catalogWeapons = WeaponCatalog.allWeapons
+        val catalogSkills = SkillCatalog.allSkills
+        val catalogEvos = EvolutionCatalog.allEvolutions
+        val catArchCount = CombatArchetype.entries.size
+        val trigCount = SkillTrigger.entries.size
+        val totalH = supports.size * (supH + gap) + fusions.size * (wepH + gap) + protocols.size * (wepH + gap) +
+            catalogWeapons.size * (wepH + gap) + catArchCount * 42f +
+            catalogSkills.size * (wepH + gap) + trigCount * 42f +
+            catalogEvos.size * (wepH + gap) + 90f +
+            weapons.size * (wepH + gap) + bounties.size * (bountyH + gap) + 380f
         val viewH = (listBottom - topY).coerceAtLeast(100f)
         modalMaxScroll = max(0f, totalH - viewH)
         modalScrollY = modalScrollY.coerceIn(0f, modalMaxScroll)
@@ -1445,6 +1462,69 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 renderer.drawShadowedText(canvas, s.descAr, w - 44f, cursorY + 70f, 15f, 0xFFCBD5E1.toInt(), align = Paint.Align.RIGHT)
             }
             cursorY += supH + gap
+        }
+
+        val minTxt = max(uiMetrics.minTextPx, 26f)
+        renderer.drawShadowedText(canvas, "الترسانة الموحدة — 40 سلاحاً (5 عائلات)", w - 36f, cursorY + 24f, minTxt, 0xFF00E5FF.toInt(), align = Paint.Align.RIGHT)
+        cursorY += 40f
+        for (arch in CombatArchetype.entries) {
+            if (cursorY + 34f >= topY && cursorY <= listBottom) {
+                renderer.drawShadowedText(canvas, "عائلة ${arch.nameAr} (${WeaponCatalog.countByArchetype(arch)})", w - 36f, cursorY + 22f, minTxt, arch.colorEdge, align = Paint.Align.RIGHT)
+            }
+            cursorY += 36f
+            for (ci in catalogWeapons.indices) {
+                val cw = catalogWeapons[ci]
+                if (cw.archetype != arch) continue
+                if (cursorY + wepH >= topY && cursorY <= listBottom) {
+                    renderer.buildChamferedRect(panelPath, 24f, cursorY, w - 24f, cursorY + wepH, 14f)
+                    uiFill.color = 0xEE0F172A.toInt(); canvas.drawPath(panelPath, uiFill)
+                    uiStroke.color = cw.colorEdge; uiStroke.strokeWidth = 2f; canvas.drawPath(panelPath, uiStroke)
+                    VectorIconRenderer.drawIcon(canvas, WeaponCatalog.iconForWeapon(cw), 68f, cursorY + wepH * 0.5f, max(28f, uiMetrics.iconBadgeSize * 0.52f), cw.colorEdge, uiFill, uiStroke, panelPath)
+                    renderer.drawShadowedText(canvas, "${cw.nameAr} • ${cw.delivery.name}", w - 44f, cursorY + 38f, minTxt, Color.WHITE, align = Paint.Align.RIGHT)
+                    renderer.drawShadowedText(canvas, cw.shortDescAr, w - 44f, cursorY + 72f, minTxt * 0.92f, 0xFFCBD5E1.toInt(), align = Paint.Align.RIGHT)
+                }
+                cursorY += wepH + gap
+            }
+        }
+
+        renderer.drawShadowedText(canvas, "المهارات الكاسرة للقواعد — 40 مهارة (5 خطافات)", w - 36f, cursorY + 24f, minTxt, 0xFF00FF9C.toInt(), align = Paint.Align.RIGHT)
+        cursorY += 40f
+        for (trig in SkillTrigger.entries) {
+            if (cursorY + 34f >= topY && cursorY <= listBottom) {
+                renderer.drawShadowedText(canvas, "خطاف ${trig.name} (${SkillCatalog.countByTrigger(trig)})", w - 36f, cursorY + 22f, minTxt, 0xFF38BDF8.toInt(), align = Paint.Align.RIGHT)
+            }
+            cursorY += 36f
+            for (si in catalogSkills.indices) {
+                val sk = catalogSkills[si]
+                if (sk.trigger != trig) continue
+                if (cursorY + wepH >= topY && cursorY <= listBottom) {
+                    renderer.buildChamferedRect(panelPath, 24f, cursorY, w - 24f, cursorY + wepH, 14f)
+                    uiFill.color = 0xEE0F172A.toInt(); canvas.drawPath(panelPath, uiFill)
+                    uiStroke.color = sk.archetype.colorEdge; uiStroke.strokeWidth = 2f; canvas.drawPath(panelPath, uiStroke)
+                    VectorIconRenderer.drawIcon(canvas, SkillCatalog.iconForSkill(sk), 68f, cursorY + wepH * 0.5f, max(28f, uiMetrics.iconBadgeSize * 0.52f), sk.archetype.colorEdge, uiFill, uiStroke, panelPath)
+                    renderer.drawShadowedText(canvas, "${sk.nameAr} • ${sk.archetype.nameAr}", w - 44f, cursorY + 38f, minTxt, Color.WHITE, align = Paint.Align.RIGHT)
+                    renderer.drawShadowedText(canvas, sk.shortDescAr, w - 44f, cursorY + 72f, minTxt * 0.92f, 0xFFCBD5E1.toInt(), align = Paint.Align.RIGHT)
+                }
+                cursorY += wepH + gap
+            }
+        }
+
+        renderer.drawShadowedText(canvas, "التطورات الـ 50 (30 دمجاً + 20 تحول أقصى)", w - 36f, cursorY + 24f, minTxt, 0xFFFACC15.toInt(), align = Paint.Align.RIGHT)
+        cursorY += 40f
+        for (ei in catalogEvos.indices) {
+            val ev = catalogEvos[ei]
+            if (cursorY + wepH >= topY && cursorY <= listBottom) {
+                val pA = WeaponCatalog.byId(ev.partnerAId)?.nameAr ?: ev.partnerAId
+                val pB = WeaponCatalog.byId(ev.partnerBId)?.nameAr ?: SkillCatalog.byId(ev.partnerBId)?.nameAr ?: ev.partnerBId
+                val iconKind = if (ev.kind == EvolutionKind.FUSION_SLOT_FREEING) VectorIconKind.FUSION_HYBRID else VectorIconKind.BRANCH_MORPH
+                renderer.buildChamferedRect(panelPath, 24f, cursorY, w - 24f, cursorY + wepH, 14f)
+                uiFill.color = 0xEE0F172A.toInt(); canvas.drawPath(panelPath, uiFill)
+                uiStroke.color = ev.archetype.colorEdge; uiStroke.strokeWidth = 2f; canvas.drawPath(panelPath, uiStroke)
+                VectorIconRenderer.drawIcon(canvas, iconKind, 68f, cursorY + wepH * 0.5f, max(28f, uiMetrics.iconBadgeSize * 0.52f), ev.archetype.colorEdge, uiFill, uiStroke, panelPath)
+                renderer.drawShadowedText(canvas, "${ev.nameAr} • ${pA} + ${pB}", w - 44f, cursorY + 38f, minTxt, Color.WHITE, align = Paint.Align.RIGHT)
+                renderer.drawShadowedText(canvas, ev.shortDescAr, w - 44f, cursorY + 72f, minTxt * 0.92f, 0xFFCBD5E1.toInt(), align = Paint.Align.RIGHT)
+            }
+            cursorY += wepH + gap
         }
 
         renderer.drawShadowedText(canvas, "الأسلحة الخاصة (Mystery Weapons)", w - 36f, cursorY + 22f, 18f, 0xFFA855F7.toInt(), align = Paint.Align.RIGHT)
@@ -1749,14 +1829,14 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             " إعادة السحب (${engine.rerollGoldCost})"
         }
         val canReroll = engine.canRerollDraft()
-        drawChamferedButton(
-            canvas,
-            cardLeft + 60f,
-            rerollY,
-            cardW - 120f,
-            72f,
-            rerollLabel,
-            if (canReroll) 0xFF0E7490.toInt() else 0xFF1E293B.toInt(),
+            drawChamferedButton(
+                canvas,
+                cardLeft + 40f,
+                rerollY,
+                cardW - 80f,
+                max(72f, uiMetrics.hudBtnHeight),
+                rerollLabel,
+                if (canReroll) 0xFF0E7490.toInt() else 0xFF1E293B.toInt(),
             if (canReroll) 0xFF22D3EE.toInt() else 0xFF475569.toInt(),
             ACT_REROLL_DRAFT,
             textSize = 23f,
@@ -1804,17 +1884,43 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         uiFill.color = 0xE6050811.toInt()
         canvas.drawRect(0f, 0f, w, h, uiFill)
 
-        val cardW = min(680f, w - 44f)
+        val cardW = max(uiMetrics.draftCardWidth, w * 0.90f).coerceAtMost(w - 24f)
         val cardLeft = (w - cardW) * 0.5f
-        val top = h * 0.14f
+        val minTxt = max(uiMetrics.minTextPx, 26f)
+        val titleTxt = max(uiMetrics.titleTextPx, 34f)
+        val top = safeTop + dp(18f)
 
-        renderer.models.drawAdditiveBloom(canvas, w * 0.5f, top + 60f, 180f, 0xFFF59E0B.toInt(), 160)
-        renderer.drawShadowedText(canvas, "نواة الزعيم الأسطورية!", w * 0.5f, top + 56f, 38f, 0xFFF59E0B.toInt())
-        renderer.drawShadowedText(canvas, "اختر أثراً ملحمياً واحداً — يغيّر مجرى المعركة", w * 0.5f, top + 98f, 21f, 0xFFCBD5E1.toInt())
+        renderer.models.drawAdditiveBloom(canvas, w * 0.5f, top + 50f, 180f, 0xFF00E5FF.toInt(), 145)
+        renderer.drawShadowedText(canvas, "صندوق الزعيم الأسطوري!", w * 0.5f, top + 46f, titleTxt, 0xFFFACC15.toInt())
+        renderer.drawShadowedText(canvas, "اختر مكافأة تكتيكية واحدة — بدون حشو رقمي", w * 0.5f, top + 86f, minTxt, 0xFFCBD5E1.toInt())
+
+        if (bossChestRewardOptions.isNotEmpty()) {
+            val count = bossChestRewardOptions.size.coerceAtMost(5)
+            val availH = (h - (top + 116f) - dp(20f)).coerceAtLeast(300f)
+            val rowH = max(uiMetrics.hudBtnHeight, min(132f, (availH - (count - 1) * 12f) / count))
+            val iconSz = max(uiMetrics.iconBadgeSize * 0.6f, 34f)
+            for (i in 0 until count) {
+                val opt = bossChestRewardOptions[i]
+                val cTop = top + 114f + i * (rowH + 12f)
+                val cBot = cTop + rowH
+                renderer.buildChamferedRect(panelPath, cardLeft, cTop, cardLeft + cardW, cBot, 16f)
+                uiFill.color = 0xEE0F172A.toInt()
+                canvas.drawPath(panelPath, uiFill)
+                uiStroke.color = opt.accentColor
+                uiStroke.strokeWidth = 3f
+                canvas.drawPath(panelPath, uiStroke)
+
+                VectorIconRenderer.drawIcon(canvas, opt.iconKind, cardLeft + 44f, cTop + rowH * 0.5f, iconSz, opt.accentColor, uiFill, uiStroke, panelPath)
+                renderer.drawShadowedText(canvas, opt.titleAr, cardLeft + cardW - 20f, cTop + rowH * 0.40f, minTxt, opt.accentColor, align = Paint.Align.RIGHT)
+                renderer.drawShadowedText(canvas, opt.descAr, cardLeft + cardW - 20f, cTop + rowH * 0.76f, minTxt * 0.90f, Color.WHITE, align = Paint.Align.RIGHT)
+                registerHitBox(cardLeft, cTop, cardLeft + cardW, cBot, ACT_PICK_APEX_RELIC, i)
+            }
+            return
+        }
 
         for (i in apexRelicOptions.indices) {
             val opt = apexRelicOptions[i]
-            val cTop = top + 132f + i * 164f
+            val cTop = top + 126f + i * 164f
             val cBot = cTop + 144f
             renderer.buildChamferedRect(panelPath, cardLeft, cTop, cardLeft + cardW, cBot, 18f)
             uiFill.color = 0xEE0F172A.toInt()
@@ -1823,11 +1929,11 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
             uiStroke.strokeWidth = 3.2f
             canvas.drawPath(panelPath, uiStroke)
 
-            renderer.drawShadowedText(canvas, opt.titleAr, w * 0.5f, cTop + 56f, 26f, opt.accentColor)
+            renderer.drawShadowedText(canvas, opt.titleAr, w * 0.5f, cTop + 56f, max(minTxt, 26f), opt.accentColor)
             opt.badgeTag?.let { tag ->
-                drawChamferedPill(canvas, cardLeft + 16f, cTop + 14f, 118f, 34f, tag, 0xFF0B0F1A.toInt(), opt.accentColor, 14f)
+                drawChamferedPill(canvas, cardLeft + 16f, cTop + 14f, 128f, 38f, tag, 0xFF0B0F1A.toInt(), opt.accentColor, minTxt * 0.85f)
             }
-            renderer.drawShadowedText(canvas, opt.descAr, w * 0.5f, cTop + 104f, 20f, Color.WHITE)
+            renderer.drawShadowedText(canvas, opt.descAr, w * 0.5f, cTop + 104f, minTxt, Color.WHITE)
             registerHitBox(cardLeft, cTop, cardLeft + cardW, cBot, ACT_PICK_APEX_RELIC, i)
         }
     }
@@ -2084,6 +2190,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
     private fun dispatchAction(actionId: Int, argIndex: Int) {
         when (actionId) {
             ACT_HUD_PAUSE -> {
+                if (engine.killCamTimer > 0f) return
                 state = GameState.PAUSED
                 joyActive = false
                 engine.inputX = 0f
@@ -2459,6 +2566,17 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
                 state = GameState.PLAYING
             }
             ACT_PICK_APEX_RELIC -> {
+                if (bossChestRewardOptions.isNotEmpty()) {
+                    val chestOpt = bossChestRewardOptions.getOrNull(argIndex) ?: return
+                    audio.hapticTick()
+                    engine.bossChestSystem.applyReward(chestOpt, engine)
+                    bossChestRewardOptions = emptyList()
+                    if (engine.isCoopActive) {
+                        if (!engine.isCoopHost) coop.sendClientPick(2, chestOpt.kind.id) else engine.coopP1Picked = true
+                    }
+                    state = GameState.PLAYING
+                    return
+                }
                 val opt = apexRelicOptions.getOrNull(argIndex) ?: return
                 audio.hapticTick()
                 if (engine.isCoopActive && !engine.isCoopHost) {

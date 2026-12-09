@@ -30,7 +30,14 @@ enum class VectorIconKind {
     COOP_WIFI,
     FUSION_HYBRID,
     BRANCH_MORPH,
-    PROTOCOL_NODE
+    PROTOCOL_NODE,
+    WEAPON_KINETIC,
+    WEAPON_VOID,
+    CHEST_FUSION,
+    CHEST_ARSENAL,
+    CHEST_PROTOCOL,
+    CHEST_JACKPOT,
+    CHEST_OVERDRIVE
 }
 
 /**
@@ -202,6 +209,61 @@ object VectorIconRenderer {
                 canvas.drawPath(tempPath, strokePaint)
                 fillPaint.color = 0xFFF4FAFF.toInt()
                 canvas.drawCircle(cx, cy, r * 0.26f, fillPaint)
+            }
+            VectorIconKind.WEAPON_KINETIC -> {
+                strokePaint.color = color; strokePaint.strokeWidth = 2.6f
+                canvas.drawLine(cx - r * 0.8f, cy, cx + r * 0.85f, cy, strokePaint)
+                canvas.drawLine(cx + r * 0.2f, cy - r * 0.55f, cx + r * 0.85f, cy, strokePaint)
+                canvas.drawLine(cx + r * 0.2f, cy + r * 0.55f, cx + r * 0.85f, cy, strokePaint)
+                fillPaint.color = 0xFFF4FAFF.toInt()
+                canvas.drawCircle(cx - r * 0.45f, cy, r * 0.22f, fillPaint)
+            }
+            VectorIconKind.WEAPON_VOID -> {
+                strokePaint.color = color; strokePaint.strokeWidth = 2.5f
+                canvas.drawCircle(cx, cy, r * 0.78f, strokePaint)
+                fillPaint.color = 0xFF0B0F1A.toInt()
+                canvas.drawCircle(cx, cy, r * 0.45f, fillPaint)
+                fillPaint.color = 0xFFF4FAFF.toInt()
+                canvas.drawCircle(cx, cy, r * 0.18f, fillPaint)
+            }
+            VectorIconKind.CHEST_FUSION -> {
+                strokePaint.color = color; strokePaint.strokeWidth = 2.5f
+                canvas.drawCircle(cx - r * 0.30f, cy, r * 0.46f, strokePaint)
+                canvas.drawCircle(cx + r * 0.30f, cy, r * 0.46f, strokePaint)
+                fillPaint.color = 0xFFF4FAFF.toInt()
+                canvas.drawCircle(cx, cy, r * 0.24f, fillPaint)
+            }
+            VectorIconKind.CHEST_ARSENAL -> {
+                tempPath.reset()
+                tempPath.moveTo(cx, cy - r * 0.85f)
+                tempPath.lineTo(cx + r * 0.65f, cy + r * 0.65f)
+                tempPath.lineTo(cx - r * 0.65f, cy + r * 0.65f)
+                tempPath.close()
+                strokePaint.color = color; strokePaint.strokeWidth = 2.5f
+                canvas.drawPath(tempPath, strokePaint)
+                fillPaint.color = 0xFFF4FAFF.toInt()
+                canvas.drawCircle(cx, cy + r * 0.15f, r * 0.20f, fillPaint)
+            }
+            VectorIconKind.CHEST_PROTOCOL -> {
+                strokePaint.color = color; strokePaint.strokeWidth = 2.4f
+                canvas.drawRect(cx - r * 0.65f, cy - r * 0.65f, cx + r * 0.65f, cy + r * 0.65f, strokePaint)
+                fillPaint.color = 0xFFF4FAFF.toInt()
+                canvas.drawCircle(cx, cy, r * 0.28f, fillPaint)
+            }
+            VectorIconKind.CHEST_JACKPOT -> {
+                fillPaint.color = color
+                canvas.drawCircle(cx - r * 0.35f, cy + r * 0.2f, r * 0.28f, fillPaint)
+                canvas.drawCircle(cx + r * 0.35f, cy + r * 0.2f, r * 0.28f, fillPaint)
+                canvas.drawCircle(cx, cy - r * 0.32f, r * 0.32f, fillPaint)
+                fillPaint.color = 0xFFF4FAFF.toInt()
+                canvas.drawCircle(cx, cy - r * 0.32f, r * 0.14f, fillPaint)
+            }
+            VectorIconKind.CHEST_OVERDRIVE -> {
+                strokePaint.color = color; strokePaint.strokeWidth = 2.5f
+                canvas.drawCircle(cx, cy, r * 0.82f, strokePaint)
+                canvas.drawCircle(cx, cy, r * 0.45f, strokePaint)
+                fillPaint.color = 0xFFF4FAFF.toInt()
+                canvas.drawCircle(cx, cy, r * 0.20f, fillPaint)
             }
         }
     }

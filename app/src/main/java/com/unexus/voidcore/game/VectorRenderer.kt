@@ -163,7 +163,7 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         }
         canvas.translate(offsetX, offsetY)
 
-        // Glowing Arena Boundary Walls
+        // Glowing Arena Boundary Walls + Playable Perimeter Laser Rails (-1200..1200)
         val boundR = 2400f
         additiveLinePaint.color = engine.currentChapter.gridColor
         additiveLinePaint.alpha = 95
@@ -173,6 +173,13 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         strokePaint.color = 0xFFF4FAFF.toInt()
         strokePaint.strokeWidth = 3f
         canvas.drawCircle(0f, 0f, boundR, strokePaint)
+
+        strokePaint.color = 0x6600E5FF
+        strokePaint.strokeWidth = 5f
+        canvas.drawRect(-1200f, -1200f, 1200f, 1200f, strokePaint)
+        strokePaint.color = 0xAAF4FAFF.toInt()
+        strokePaint.strokeWidth = 1.6f
+        canvas.drawRect(-1200f, -1200f, 1200f, 1200f, strokePaint)
 
         // 3. Fading Scorch-Mark Floor Decals (24-slot ring buffer, disabled in Performance Mode)
         if (!engine.upgrades.performanceMode) {
@@ -286,6 +293,7 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         for (chest in engine.bossChests) {
             models.drawBossChest(canvas, chest)
         }
+        engine.bossChestSystem.renderWorldChests(canvas, fillPaint, strokePaint, hudPath)
 
         val invZoom = 1f / (computeViewportScale(w, h) * engine.cameraZoom).coerceAtLeast(0.5f)
         val cullL = engine.camX - w * 0.5f * invZoom - 140f
@@ -377,6 +385,9 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             strokePaint.strokeWidth = 2.8f
             canvas.drawCircle(vb.x, vb.y, vb.radius, strokePaint)
         }
+
+        engine.primitivesEngine.renderWorld(canvas, fillPaint, strokePaint)
+        engine.skillExecutionEngine.renderWorld(canvas, engine, fillPaint, strokePaint, hudPath)
 
         // Enemies & 15 Distinct Multi-Part Procedural Bosses (culled off-screen)
         for (e in engine.enemies) {
@@ -918,6 +929,7 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
 
         // Off-Screen Threat Warning Chevrons (>= 0.55s before Sniper/Charger/Boss fires)
         val totalZoom = computeViewportScale(w, h) * engine.cameraZoom
+        engine.bossChestSystem.renderOffscreenPointers(canvas, engine.camX, engine.camY, w, h, totalZoom, fillPaint, strokePaint, hudPath)
         val edgeMargin = 44f
         for (ei in engine.enemies.indices) {
             val e = engine.enemies[ei]
@@ -1435,6 +1447,10 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
             }
         }
         drawShadowedText(canvas, cachedMilestoneStr, w * 0.5f, topY + 56f, minTxt, 0xFFF59E0B.toInt())
+        val wepCnt = engine.activeCatalogWeaponCount().coerceAtMost(5)
+        val sklCnt = engine.skillExecutionEngine.equippedCount
+        val shift = engine.fusionSystem.dominantAffinity
+        drawShadowedText(canvas, "أسلحة $wepCnt/5 • مهارات $sklCnt/6 • ${shift.nameAr}", w * 0.5f, topY + 86f, minTxt * 0.88f, shift.color)
 
         // Chamfered Control Pills on top-left (<= 3 buttons, >= 50dp via UiMetrics, Zero-Emoji Vector Icons)
         val btnSize = max(100f, metrics?.hudBtnHeight ?: 100f)

@@ -479,6 +479,7 @@ class UpgradeSystem(context: Context) {
         private set
     var chassisMigratedV86: Boolean = true
         private set
+    val synergyDraftEngine = SynergyDraftEngine()
 
     fun isChassisSkinUnlocked(hc: HeroClass): Boolean = isClassUnlocked(hc)
 
@@ -1068,6 +1069,7 @@ class UpgradeSystem(context: Context) {
         protocolSystem: ProtocolSystem? = null
     ): List<InRunUpgrade> {
         val occupiedSlots = fusionSystem?.occupiedSlotCount(activeWeaponLevels) ?: activeWeaponLevels.size
+        synergyDraftEngine.resetForLevelUp()
         val weaponsFull = occupiedSlots >= MAX_ACTIVE_WEAPONS
         val pool = mutableListOf<InRunUpgrade>()
 

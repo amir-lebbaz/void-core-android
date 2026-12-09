@@ -48,21 +48,21 @@ jobs:
 
       - name: Rename APK output
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v8.8.apk
-          ls -lh VOID-CORE-v8.8.apk
+          cp app/build/outputs/apk/debug/app-debug.apk VOID-CORE-v9.0.apk
+          ls -lh VOID-CORE-v9.0.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VOID-CORE-v8.8
-          path: VOID-CORE-v8.8.apk
+          name: VOID-CORE-v9.0
+          path: VOID-CORE-v9.0.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v8.8-${{ github.run_number }}
-          name: VOID CORE v8.8 (Build #${{ github.run_number }})
+          tag_name: v9.0-${{ github.run_number }}
+          name: VOID CORE v9.0 (Build #${{ github.run_number }})
           body: |
-            Automated native Android APK build for **VOID CORE v8.8** (`com.unexus.voidcore`) — Unified VOID CORE UNIT, Weapon Fusions & Protocols, Anti-Instant-Death Kill-Cam & Shield Gate, Mobile UiMetrics, Full NEURAL_HIJACK Ally AI, Autonomous AI_PHANTOM, and Zero-GC 60fps fixes.
-            Download `VOID-CORE-v8.8.apk` and install directly on any Android 7.0+ device.
-          files: VOID-CORE-v8.8.apk
+            Automated native Android APK build for **VOID CORE v9.0** (`com.unexus.voidcore`) — Unified VOID CORE UNIT, 40 Weapons, 40 Rule-Breaking Skills, 50 Evolutions (30 Slot-Freeing Fusions + 20 Apex Morphs), Fixed 5-Reward BossChestSystem, Phone-First UiMetrics & 4-Tab Archive.
+            Download `VOID-CORE-v9.0.apk` and install directly on any Android 7.0+ device.
+          files: VOID-CORE-v9.0.apk
