@@ -5097,10 +5097,10 @@ class GameEngine(
                 catalogWeaponLevels[i] = (catalogWeaponLevels[i] + levelsToAdd).coerceAtMost(5)
                 fusionSystem.recordAffinity(
                     when (def.archetype) {
-                        CombatArchetype.STORM -> CoreShiftAffinity.STORM_ARC
-                        CombatArchetype.VOID, CombatArchetype.PLASMA -> CoreShiftAffinity.VOID_PLASMA
-                        CombatArchetype.KINETIC -> CoreShiftAffinity.BALLISTIC_MISSILE
-                        CombatArchetype.PHANTOM -> CoreShiftAffinity.PHANTOM_TACTICAL
+                        CombatArchetype.STORM -> CoreShiftAffinity.STORM
+                        CombatArchetype.VOID, CombatArchetype.PLASMA -> CoreShiftAffinity.VOID
+                        CombatArchetype.KINETIC -> CoreShiftAffinity.BALLISTIC
+                        CombatArchetype.PHANTOM -> CoreShiftAffinity.PHANTOM
                     }
                 )
                 return
@@ -5117,10 +5117,10 @@ class GameEngine(
         if (equipped) {
             fusionSystem.recordAffinity(
                 when (skill.archetype) {
-                    CombatArchetype.STORM -> CoreShiftAffinity.STORM_ARC
-                    CombatArchetype.VOID, CombatArchetype.PLASMA -> CoreShiftAffinity.VOID_PLASMA
-                    CombatArchetype.KINETIC -> CoreShiftAffinity.BALLISTIC_MISSILE
-                    CombatArchetype.PHANTOM -> CoreShiftAffinity.PHANTOM_TACTICAL
+                    CombatArchetype.STORM -> CoreShiftAffinity.STORM
+                    CombatArchetype.VOID, CombatArchetype.PLASMA -> CoreShiftAffinity.VOID
+                    CombatArchetype.KINETIC -> CoreShiftAffinity.BALLISTIC
+                    CombatArchetype.PHANTOM -> CoreShiftAffinity.PHANTOM
                 }
             )
         }
@@ -5164,10 +5164,10 @@ class GameEngine(
             evolvedWeaponLevels[resIdx] = max(1, evolvedWeaponLevels[resIdx])
         }
         val aff = when (evo.archetype) {
-            CombatArchetype.STORM -> CoreShiftAffinity.STORM_ARC
-            CombatArchetype.VOID, CombatArchetype.PLASMA -> CoreShiftAffinity.VOID_PLASMA
-            CombatArchetype.KINETIC -> CoreShiftAffinity.BALLISTIC_MISSILE
-            CombatArchetype.PHANTOM -> CoreShiftAffinity.PHANTOM_TACTICAL
+            CombatArchetype.STORM -> CoreShiftAffinity.STORM
+            CombatArchetype.VOID, CombatArchetype.PLASMA -> CoreShiftAffinity.VOID
+            CombatArchetype.KINETIC -> CoreShiftAffinity.BALLISTIC
+            CombatArchetype.PHANTOM -> CoreShiftAffinity.PHANTOM
         }
         // 2x Dynamic Core Shift resonance for evolved weapons
         fusionSystem.recordAffinity(aff)
@@ -5365,7 +5365,7 @@ class GameEngine(
         }
     }
 
-    private fun addParticle(pt: Particle) {
+    internal fun addParticle(pt: Particle) {
         if (particles.size >= MAX_PARTICLES) particles.removeAt(0)
         particles.add(pt)
     }
@@ -5388,7 +5388,7 @@ class GameEngine(
         slot.active = true
     }
 
-    private fun addPickup(pk: Pickup) {
+    internal fun addPickup(pk: Pickup) {
         if (!pk.isGold) {
             var xpCount = 0
             var firstXp: Pickup? = null

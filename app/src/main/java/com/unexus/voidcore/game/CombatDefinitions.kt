@@ -356,16 +356,10 @@ object CombatFoundationCatalog {
         )
     )
 
-    fun archetypeForMysteryWeapon(w: MysteryWeapon): CombatArchetype = when (w) {
-        MysteryWeapon.PLASMA_BROADSWORD, MysteryWeapon.AUTO_TURRET,
-        MysteryWeapon.SOLAR_FLAME_THROWER -> CombatArchetype.PLASMA
-        MysteryWeapon.CHAIN_LIGHTNING, MysteryWeapon.TESLA_COIL,
-        MysteryWeapon.ORBITAL_LASER, MysteryWeapon.SWARM_MISSILE_POD -> CombatArchetype.STORM
-        MysteryWeapon.ARCANE_MISSILES, MysteryWeapon.VOID_SPEAR,
-        MysteryWeapon.FROST_SPIRE, MysteryWeapon.CHRONO_BLADE,
-        MysteryWeapon.NOVA_STAFF -> CombatArchetype.VOID
-        MysteryWeapon.TWIN_DAGGERS, MysteryWeapon.RAZOR_WHIP,
-        MysteryWeapon.BLOOD_SCYTHE, MysteryWeapon.PHANTOM_BLADE_BURST -> CombatArchetype.PHANTOM
-        else -> CombatArchetype.KINETIC
+    fun archetypeForMysteryWeapon(w: MysteryWeapon): CombatArchetype = when (WeaponFusionSystem.affinityForWeapon(w)) {
+        CoreShiftAffinity.STORM -> CombatArchetype.STORM
+        CoreShiftAffinity.VOID -> CombatArchetype.VOID
+        CoreShiftAffinity.BALLISTIC -> CombatArchetype.KINETIC
+        CoreShiftAffinity.PHANTOM -> CombatArchetype.PHANTOM
     }
 }

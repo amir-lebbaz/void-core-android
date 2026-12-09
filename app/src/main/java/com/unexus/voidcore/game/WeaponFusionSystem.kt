@@ -211,6 +211,16 @@ class WeaponFusionSystem {
     var activeCoreShift: CoreShiftAffinity? = null
         internal set
 
+    val dominantAffinity: CoreShiftAffinity
+        get() = activeCoreShift ?: CoreShiftAffinity.STORM
+
+    fun applyFusion(m: FusionRecipeMatch, activeWeaponLevels: MutableMap<MysteryWeapon, Int>) {
+        activeWeaponLevels.remove(m.sourceA)
+        activeWeaponLevels.remove(m.sourceB)
+        activeFusions.add(m.fusion)
+        recordAffinity(m.fusion.affinity)
+    }
+
     fun reset() {
         activeFusions.clear()
         branchSelections.clear()
