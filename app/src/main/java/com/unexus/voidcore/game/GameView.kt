@@ -765,7 +765,7 @@ class GameView(context: Context) : View(context), Choreographer.FrameCallback {
         val btnH = max(100f, uiMetrics.hudBtnHeight)
         val rowGap = max(8f, 4f * resources.displayMetrics.density)
         val deployH = max(btnH * 1.12f, 74f)
-        val deployY = h - safeBottom - deployH - max(30f, minTxt + 8f)
+        val deployY = h - dp(12f) - deployH - max(30f, minTxt + 8f)
         val row3Y = deployY - btnH - rowGap
         val row2Y = row3Y - btnH - rowGap
         val navY = row2Y - btnH - rowGap

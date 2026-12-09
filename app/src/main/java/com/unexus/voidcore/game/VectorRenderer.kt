@@ -922,7 +922,9 @@ class VectorRenderer(val models: SpriteModels = SpriteModels()) {
         for (ei in engine.enemies.indices) {
             val e = engine.enemies[ei]
             if (e.isDead) continue
-            val isThreatTelegraph = e.sniperChargeTimer > 0f || e.chargeTimer > 0f || (e.isBoss && e.bossAttackCooldown < 0.65f)
+            val isThreatTelegraph = ((e.type == EnemyType.LASER_SNIPER || e.type == EnemyType.VOID_RAILGUNNER || e.type == EnemyType.ABYSSAL_VANGUARD) && e.shootCooldown < 0.65f) ||
+                e.actionState == 1 ||
+                (e.isBoss && e.bossAoeTimer > 0f)
             if (!isThreatTelegraph) continue
             val sx = w * 0.5f + (e.x - engine.camX) * totalZoom
             val sy = h * 0.5f + (e.y - engine.camY) * totalZoom

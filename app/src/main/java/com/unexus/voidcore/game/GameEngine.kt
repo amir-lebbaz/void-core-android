@@ -5802,11 +5802,11 @@ class GameEngine(
                 }
                 WeaponFusion.PRISM_SATELLITE_ARRAY -> {
                     for (k in 0 until 3) {
-                        val a = totalTimeSec * 2.5f + k * 2.094f
+                        val a = elapsedRunTime * 2.5f + k * 2.094f
                         val sx = playerX + cos(a) * 110f
                         val sy = playerY + sin(a) * 110f
                         val sa = atan2(tgt.y - sy, tgt.x - sx)
-                        projectiles.add(Projectile(sx, sy, cos(sa) * 780f, sin(sa) * 780f, damage * 1.4f, 7f, 2, 0, false, fus.color, weaponTag = fus.nameAr))
+                        projectiles.add(Projectile(sx, sy, cos(sa) * 780f, sin(sa) * 780f, damage * 1.4f, 7f, 1.8f, 2, 0, false, fus.color, weaponTag = fus.nameAr))
                     }
                 }
             }
