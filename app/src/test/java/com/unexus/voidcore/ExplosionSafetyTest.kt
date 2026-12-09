@@ -249,12 +249,12 @@ class ExplosionSafetyTest {
         assertEquals(15, BossArchetype.entries.size)
 
         // Test Apex Relics: AI Phantom Tier Upgrade, Ultimate, Awakening
-        engine.applyApexRelic(ApexRelicOption(ApexRelicType.SUMMON_CLONE, "Clone", "Desc", "👥", 0xFF8B5CF6.toInt()))
+        engine.applyApexRelic(ApexRelicOption(ApexRelicType.SUMMON_CLONE, "Clone", "Desc", "[CLONE]", 0xFF8B5CF6.toInt()))
         assertEquals(2, engine.supportManager.phantomTier)
-        engine.applyApexRelic(ApexRelicOption(ApexRelicType.SUMMON_CLONE, "Clone 2", "Desc", "👥", 0xFF8B5CF6.toInt()))
+        engine.applyApexRelic(ApexRelicOption(ApexRelicType.SUMMON_CLONE, "Clone 2", "Desc", "[CLONE]", 0xFF8B5CF6.toInt()))
         assertEquals(3, engine.supportManager.phantomTier)
 
-        engine.applyApexRelic(ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, "Ult", "Desc", "⚡", 0xFFF59E0B.toInt()))
+        engine.applyApexRelic(ApexRelicOption(ApexRelicType.CLASS_ULTIMATE, "Ult", "Desc", "[ULT]", 0xFFF59E0B.toInt()))
         assertEquals(1, engine.ultimateLevel)
         assertTrue(engine.triggerUltimate())
 
@@ -263,7 +263,7 @@ class ExplosionSafetyTest {
                 ApexRelicType.CURSED_DEAL,
                 "Glass Cannon",
                 "Desc",
-                "💀",
+                "[CURSE]",
                 0xFFEF4444.toInt(),
                 cursedDeal = CursedDealType.GLASS_CANNON
             )
@@ -420,13 +420,13 @@ class ExplosionSafetyTest {
         // 3. Cursed Deals stat modifiers
         engine.startNewRun()
         engine.applyApexRelic(
-            ApexRelicOption(ApexRelicType.CURSED_DEAL, "No Retreat", "", "⛔", 0xFFEF4444.toInt(), cursedDeal = CursedDealType.NO_RETREAT)
+            ApexRelicOption(ApexRelicType.CURSED_DEAL, "No Retreat", "", "[LOCK]", 0xFFEF4444.toInt(), cursedDeal = CursedDealType.NO_RETREAT)
         )
         assertTrue(engine.dashDisabledByCurse)
         assertFalse(engine.triggerDash())
 
         engine.applyApexRelic(
-            ApexRelicOption(ApexRelicType.CURSED_DEAL, "Blood Fury", "", "🩸", 0xFFEF4444.toInt(), cursedDeal = CursedDealType.BLOOD_FURY)
+            ApexRelicOption(ApexRelicType.CURSED_DEAL, "Blood Fury", "", "[FURY]", 0xFFEF4444.toInt(), cursedDeal = CursedDealType.BLOOD_FURY)
         )
         assertTrue(engine.bloodFuryActive)
         audio.release()
@@ -584,7 +584,7 @@ class ExplosionSafetyTest {
         assertTrue(engine.evolvedWeapons.contains(WeaponEvolution.AEGIS_BASTION))
 
         engine.applyApexRelic(
-            ApexRelicOption(ApexRelicType.CURSED_DEAL, "OC", "", "⚡", 0xFFFF2A4B.toInt(), cursedDeal = CursedDealType.OVERCLOCK_CORE)
+            ApexRelicOption(ApexRelicType.CURSED_DEAL, "OC", "", "[ULT]", 0xFFFF2A4B.toInt(), cursedDeal = CursedDealType.OVERCLOCK_CORE)
         )
         assertEquals(1.60f, engine.skillRechargeMult, 0.01f)
 

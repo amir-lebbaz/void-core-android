@@ -85,7 +85,8 @@ class BastionRenderer {
         timeSec: Float,
         radialSlotIdx: Int = -1,
         radialCx: Float = 0f,
-        radialCy: Float = 0f
+        radialCy: Float = 0f,
+        metrics: UiMetrics? = null
     ) {
         spriteCache.ensureBaked()
         val scale = computeScale(w, h)
@@ -113,7 +114,7 @@ class BastionRenderer {
         drawParticlesAndScrap(canvas, engine, timeSec)
 
         if (radialSlotIdx >= 0) {
-            drawOnWallRadialWheel(canvas, engine, radialSlotIdx, radialCx, radialCy)
+            drawOnWallRadialWheel(canvas, engine, radialSlotIdx, radialCx, radialCy, scale, metrics)
         }
 
         if (engine.orbitalTargetingActive) {
@@ -510,30 +511,43 @@ class BastionRenderer {
         }
     }
 
-    private fun drawOnWallRadialWheel(canvas: Canvas, engine: BastionEngine, slotIdx: Int, rcx: Float, rcy: Float) {
+    private fun drawOnWallRadialWheel(
+        canvas: Canvas,
+        engine: BastionEngine,
+        slotIdx: Int,
+        rcx: Float,
+        rcy: Float,
+        scale: Float,
+        metrics: UiMetrics?
+    ) {
         val slot = engine.turretSlots.getOrNull(slotIdx) ?: return
-        val wheelR = 96f
+        val safeScale = scale.coerceAtLeast(0.5f)
+        val nodeR = max(34f, (metrics?.bastionWheelNodeRadius ?: 56f) / safeScale)
+        val wheelR = max(96f, nodeR * 2.75f)
+        val clampedX = rcx.coerceIn(wheelR + nodeR + 12f, VIRTUAL_W - wheelR - nodeR - 12f)
+        val clampedY = rcy.coerceIn(engine.breachY + wheelR + nodeR + 12f, engine.barricadeY - 8f)
+        val txtSz = max((metrics?.minTextPx ?: 26f) / safeScale, 16f)
 
         strokePaint.color = 0xCC00E5FF.toInt()
         strokePaint.strokeWidth = 2.4f
-        canvas.drawCircle(rcx, rcy, wheelR, strokePaint)
+        canvas.drawCircle(clampedX, clampedY, wheelR, strokePaint)
 
         if (slot.type == null) {
             val types = BastionTurretType.entries
             val angles = floatArrayOf(-150f, -110f, -70f, -30f)
             for (i in types.indices) {
                 val a = Math.toRadians(angles[i].toDouble()).toFloat()
-                val bx = rcx + cos(a) * wheelR
-                val by = rcy + sin(a) * wheelR
+                val bx = clampedX + cos(a) * wheelR
+                val by = clampedY + sin(a) * wheelR
                 val t = types[i]
                 val canAfford = engine.battleScrap >= t.baseCost
                 fillPaint.color = if (canAfford) 0xEE0F172A.toInt() else 0xCC1E293B.toInt()
-                canvas.drawCircle(bx, by, 30f, fillPaint)
+                canvas.drawCircle(bx, by, nodeR, fillPaint)
                 strokePaint.color = if (canAfford) t.color else 0xFF475569.toInt()
-                strokePaint.strokeWidth = 2.4f
-                canvas.drawCircle(bx, by, 30f, strokePaint)
-                VectorIconRenderer.drawIcon(canvas, VectorIconKind.TURRET, bx, by - 5f, 18f, t.color, fillPaint, strokePaint, panelPath)
-                drawText(canvas, "${t.baseCost}", bx, by + 20f, 12f, if (canAfford) 0xFFFACC15.toInt() else 0xFF64748B.toInt())
+                strokePaint.strokeWidth = 2.6f
+                canvas.drawCircle(bx, by, nodeR, strokePaint)
+                VectorIconRenderer.drawIcon(canvas, VectorIconKind.TURRET, bx, by - nodeR * 0.18f, max(nodeR * 0.56f, 20f), t.color, fillPaint, strokePaint, panelPath)
+                drawText(canvas, "${t.baseCost}", bx, by + nodeR * 0.62f, txtSz, if (canAfford) 0xFFFACC15.toInt() else 0xFF64748B.toInt())
             }
         } else {
             val tType = slot.type!!
@@ -547,14 +561,14 @@ class BastionRenderer {
             val colors = intArrayOf(0xFF10B981.toInt(), 0xFF38BDF8.toInt(), 0xFFFACC15.toInt())
             for (i in 0 until 3) {
                 val a = Math.toRadians(angles[i].toDouble()).toFloat()
-                val bx = rcx + cos(a) * wheelR
-                val by = rcy + sin(a) * wheelR
+                val bx = clampedX + cos(a) * wheelR
+                val by = clampedY + sin(a) * wheelR
                 fillPaint.color = 0xEE0F172A.toInt()
-                canvas.drawCircle(bx, by, 31f, fillPaint)
+                canvas.drawCircle(bx, by, nodeR, fillPaint)
                 strokePaint.color = colors[i]
-                strokePaint.strokeWidth = 2.4f
-                canvas.drawCircle(bx, by, 31f, strokePaint)
-                drawText(canvas, labels[i], bx, by + 5f, 11.5f, colors[i])
+                strokePaint.strokeWidth = 2.6f
+                canvas.drawCircle(bx, by, nodeR, strokePaint)
+                drawText(canvas, labels[i], bx, by + txtSz * 0.32f, txtSz, colors[i])
             }
         }
     }

@@ -73,6 +73,7 @@ class BastionView(
     private val panelPath = Path()
     private val hitBoxes = Array(32) { HitBox() }
     private var hitBoxCount = 0
+    val uiMetrics = UiMetrics()
 
     // On-Wall Radial Build / Upgrade Wheel state (virtual 720xVH)
     internal var radialSlotIdx = -1
@@ -135,6 +136,7 @@ class BastionView(
 
         val w = width.toFloat().coerceAtLeast(1f)
         val h = height.toFloat().coerceAtLeast(1f)
+        uiMetrics.update(w, h, resources.displayMetrics.density, resources.displayMetrics.scaledDensity, upgrades.hudScale)
         val scale = BastionRenderer.computeScale(w, h)
         engine.worldWidth = BastionRenderer.VIRTUAL_W
         engine.worldHeight = BastionRenderer.computeVirtualHeight(w, h)
@@ -151,16 +153,19 @@ class BastionView(
         hitBoxCount = 0
         val w = width.toFloat().coerceAtLeast(1f)
         val h = height.toFloat().coerceAtLeast(1f)
+        uiMetrics.update(w, h, resources.displayMetrics.density, resources.displayMetrics.scaledDensity, upgrades.hudScale)
 
-        renderer.render(canvas, engine, w, h, timeSec, radialSlotIdx, radialCx, radialCy)
+        renderer.render(canvas, engine, w, h, timeSec, radialSlotIdx, radialCx, radialCy, uiMetrics)
         drawTopHud(canvas, w)
 
+        val headerBottom = safeTop + max(dp(50f), uiMetrics.hudBtnHeight) + max(dp(34f), uiMetrics.minTextPx + dp(14f)) + dp(14f)
         if (engine.statusBannerTimer > 0f && engine.statusBannerText != null) {
-            val by = safeTop + dp(56f)
-            renderer.buildChamferedRect(panelPath, w * 0.5f - dp(155f), by, w * 0.5f + dp(155f), by + dp(28f), 10f)
+            val by = headerBottom
+            val minTxt = max(uiMetrics.minTextPx, sp(13f))
+            renderer.buildChamferedRect(panelPath, w * 0.5f - dp(165f), by, w * 0.5f + dp(165f), by + dp(34f), 10f)
             uiFill.color = 0xDD0B1222.toInt(); canvas.drawPath(panelPath, uiFill)
             uiStroke.color = 0xFF10B981.toInt(); uiStroke.strokeWidth = 2f; canvas.drawPath(panelPath, uiStroke)
-            renderer.drawText(canvas, engine.statusBannerText!!, w * 0.5f, by + dp(19f), sp(11.5f), 0xFF6EE7B7.toInt())
+            renderer.drawText(canvas, engine.statusBannerText!!, w * 0.5f, by + dp(23f), minTxt, 0xFF6EE7B7.toInt())
         }
 
         if (fortifyModalOpen) {
@@ -177,50 +182,55 @@ class BastionView(
     }
 
     private fun drawTopHud(canvas: Canvas, w: Float) {
-        val barH = safeTop + dp(48f)
+        val row1H = max(dp(50f), uiMetrics.hudBtnHeight)
+        val row2H = max(dp(34f), uiMetrics.minTextPx + dp(14f))
+        val minTxt = max(uiMetrics.minTextPx, sp(13f))
+        val barH = safeTop + row1H + row2H + dp(10f)
         uiFill.color = 0xCC0A0F1E.toInt()
         canvas.drawRect(0f, 0f, w, barH, uiFill)
 
-        val btnY = safeTop + dp(6f)
-        val btnH = dp(34f)
-        // 1. Pause / Menu
-        drawBtn(canvas, dp(8f), btnY, dp(60f), btnH, "القائمة", 0xFF152238.toInt(), 0xFF00E5FF.toInt(), ACT_BACK_MENU, 0, sp(11f))
+        // Row 1 (<= 3 items, >= 50dp height): Menu | Wave Progress | 1x/2x Speed
+        val btnY = safeTop + dp(4f)
+        val menuW = dp(86f)
+        val speedW = dp(76f)
+        drawBtn(canvas, dp(8f), btnY, menuW, row1H, "القائمة", 0xFF152238.toInt(), 0xFF00E5FF.toInt(), ACT_BACK_MENU, 0, minTxt)
 
-        // 2. Wave Progress Bar (موجة X/20)
-        val waveProgW = min(dp(110f), w * 0.26f)
-        val waveLeft = dp(74f)
+        val waveLeft = dp(102f)
+        val waveRight = w - speedW - dp(16f)
+        val waveProgW = max(dp(110f), waveRight - waveLeft)
         val waveFrac = if (engine.waveTotalEnemies > 0) (engine.waveKills.toFloat() / engine.waveTotalEnemies).coerceIn(0f, 1f) else 0f
         uiFill.color = 0xFF1E293B.toInt()
-        canvas.drawRect(waveLeft, btnY, waveLeft + waveProgW, btnY + btnH, uiFill)
+        canvas.drawRect(waveLeft, btnY, waveLeft + waveProgW, btnY + row1H, uiFill)
         uiFill.color = 0xFF00E5FF.toInt()
-        canvas.drawRect(waveLeft, btnY, waveLeft + waveProgW * waveFrac, btnY + btnH, uiFill)
+        canvas.drawRect(waveLeft, btnY, waveLeft + waveProgW * waveFrac, btnY + row1H, uiFill)
         uiStroke.color = 0xFF38BDF8.toInt(); uiStroke.strokeWidth = 1.6f
-        canvas.drawRect(waveLeft, btnY, waveLeft + waveProgW, btnY + btnH, uiStroke)
-        renderer.drawText(canvas, "موجة ${engine.currentWave}/20", waveLeft + waveProgW * 0.5f, btnY + btnH * 0.64f, sp(11f), Color.WHITE)
+        canvas.drawRect(waveLeft, btnY, waveLeft + waveProgW, btnY + row1H, uiStroke)
+        renderer.drawText(canvas, "موجة ${engine.currentWave}/20", waveLeft + waveProgW * 0.5f, btnY + row1H * 0.62f, minTxt, Color.WHITE)
 
-        // 3. Battle Scrap + Void Shards (Zero-Emoji Vector Icons)
-        val scrapX = waveLeft + waveProgW + dp(12f)
-        val iconCy = btnY + btnH * 0.5f
-        VectorIconRenderer.drawIcon(canvas, VectorIconKind.SCRAP, scrapX, iconCy, dp(14f), 0xFFFACC15.toInt(), uiFill, uiStroke, panelPath)
-        renderer.drawText(canvas, "${engine.battleScrap}", scrapX + dp(24f), btnY + btnH * 0.64f, sp(11.5f), 0xFFFACC15.toInt())
-
-        val shardX = scrapX + dp(56f)
-        VectorIconRenderer.drawIcon(canvas, VectorIconKind.SHARDS, shardX, iconCy, dp(14f), 0xFFA855F7.toInt(), uiFill, uiStroke, panelPath)
-        renderer.drawText(canvas, "${upgrades.voidShards}", shardX + dp(22f), btnY + btnH * 0.64f, sp(11.5f), 0xFFE9D5FF.toInt())
-
-        // 4. 1x / 2x Speed Toggle
         drawBtn(
-            canvas, w - dp(58f), btnY, dp(50f), btnH, "${engine.battleSpeed}x",
+            canvas, w - speedW - dp(8f), btnY, speedW, row1H, "${engine.battleSpeed}x",
             if (engine.battleSpeed == 2) 0xFFFACC15.toInt() else 0xFF152238.toInt(),
-            0xFFFACC15.toInt(), ACT_TOGGLE_SPEED, 0, sp(11.5f),
+            0xFFFACC15.toInt(), ACT_TOGGLE_SPEED, 0, minTxt,
             if (engine.battleSpeed == 2) 0xFF050811.toInt() else Color.WHITE
         )
+
+        // Row 2: Battle Scrap + Void Shards
+        val row2Cy = btnY + row1H + row2H * 0.54f
+        val scrapX = w * 0.30f
+        VectorIconRenderer.drawIcon(canvas, VectorIconKind.SCRAP, scrapX, row2Cy, dp(16f), 0xFFFACC15.toInt(), uiFill, uiStroke, panelPath)
+        renderer.drawText(canvas, "${engine.battleScrap}", scrapX + dp(30f), row2Cy + minTxt * 0.34f, minTxt, 0xFFFACC15.toInt())
+
+        val shardX = w * 0.64f
+        VectorIconRenderer.drawIcon(canvas, VectorIconKind.SHARDS, shardX, row2Cy, dp(16f), 0xFFA855F7.toInt(), uiFill, uiStroke, panelPath)
+        renderer.drawText(canvas, "${upgrades.voidShards}", shardX + dp(30f), row2Cy + minTxt * 0.34f, minTxt, 0xFFE9D5FF.toInt())
     }
 
     private fun drawPrepHud(canvas: Canvas, w: Float, h: Float) {
         // Compact Visual Wave Intel Strip (Mini Enemy Silhouette Icons + Counts)
         val waveDef = BastionWaves.forWave(engine.currentWave)
-        val stripY = safeTop + dp(54f)
+        val row1H = max(dp(50f), uiMetrics.hudBtnHeight)
+        val row2H = max(dp(34f), uiMetrics.minTextPx + dp(14f))
+        val stripY = safeTop + row1H + row2H + dp(14f)
         val stripW = min(dp(340f), w - dp(20f))
         val stripL = (w - stripW) * 0.5f
         renderer.buildChamferedRect(panelPath, stripL, stripY, stripL + stripW, stripY + dp(40f), 12f)
@@ -255,25 +265,26 @@ class BastionView(
             renderer.drawText(canvas, "اضغط هنا للبناء", padX + dp(34f), tipY - dp(30f), sp(11f), 0xFF66E8FF.toInt())
         }
 
-        val botY = h - safeBottom - dp(56f)
-        drawBtn(canvas, dp(14f), botY, dp(136f), dp(46f), "تحصين وترقية", 0xDD0F172A.toInt(), 0xFF38BDF8.toInt(), ACT_OPEN_FORTIFY, 0, sp(12f))
+        val botH = maxOf(dp(50f), uiMetrics.hudBtnHeight)
+        val botY = h - safeBottom - botH - dp(8f)
+        drawBtn(canvas, dp(12f), botY, dp(148f), botH, "تحصين وترقية", 0xDD0F172A.toInt(), 0xFF38BDF8.toInt(), ACT_OPEN_FORTIFY, 0, maxOf(uiMetrics.minTextPx, sp(13.5f)))
 
         val pulse = (0.85f + 0.15f * sin(timeSec * 6f))
-        val lW = dp(176f)
-        drawBtn(canvas, w - dp(14f) - lW, botY, lW, dp(46f), "إطلاق الموجة", Color.argb((pulse * 255).toInt(), 16, 185, 129), Color.WHITE, ACT_LAUNCH_WAVE, 0, sp(14f), 0xFF050811.toInt())
+        val lW = dp(184f)
+        drawBtn(canvas, w - dp(12f) - lW, botY, lW, botH, "إطلاق الموجة", Color.argb((pulse * 255).toInt(), 16, 185, 129), Color.WHITE, ACT_LAUNCH_WAVE, 0, maxOf(uiMetrics.primaryBtnTextPx, sp(15f)), 0xFF050811.toInt())
     }
 
     private fun drawSiegeHud(canvas: Canvas, w: Float, h: Float) {
-        val barY = h - safeBottom - dp(56f)
-        val bw = min(dp(156f), w * 0.41f)
-        val bh = dp(44f)
+        val bh = maxOf(dp(50f), uiMetrics.hudBtnHeight)
+        val barY = h - safeBottom - bh - dp(8f)
+        val bw = min(dp(164f), w * 0.43f)
         val beamLbl = if (engine.orbitalTargetingActive) "اضغط للقصف"
         else if (engine.orbitalBeamCooldown <= 0f) "شعاع مداري"
         else "مداري ${engine.orbitalBeamCooldown.toInt()}ث"
         drawBtn(
             canvas, dp(12f), barY, bw, bh, beamLbl,
             if (engine.orbitalTargetingActive) 0xFF00E5FF.toInt() else 0xCC0F172A.toInt(),
-            0xFF38BDF8.toInt(), ACT_ORBITAL_BEAM, 0, sp(12f),
+            0xFF38BDF8.toInt(), ACT_ORBITAL_BEAM, 0, maxOf(uiMetrics.minTextPx, sp(13.5f)),
             if (engine.orbitalTargetingActive) 0xFF050811.toInt() else Color.WHITE
         )
 
@@ -282,7 +293,7 @@ class BastionView(
         drawBtn(
             canvas, w - dp(12f) - bw, barY, bw, bh, shLbl,
             if (engine.shieldOverchargeCooldown <= 0f) 0xCC0F172A.toInt() else 0x880B0F1A.toInt(),
-            0xFF22D3EE.toInt(), ACT_SHIELD_OVERCHARGE, 0, sp(12f)
+            0xFF22D3EE.toInt(), ACT_SHIELD_OVERCHARGE, 0, maxOf(uiMetrics.minTextPx, sp(13.5f))
         )
 
         // Wave 1 Non-Blocking Onboarding (Siege): fades once player drags/fires for 0.5s
@@ -398,17 +409,21 @@ class BastionView(
         }
 
         // Priority 2: Radial Build/Upgrade Wheel Open
+        val scale = BastionRenderer.computeScale(width.toFloat().coerceAtLeast(1f), height.toFloat().coerceAtLeast(1f)).coerceAtLeast(0.5f)
+        val nodeR = max(34f, uiMetrics.bastionWheelNodeRadius / scale)
+        val wheelR = max(96f, nodeR * 2.75f)
         if (radialSlotIdx in 0 until BastionEngine.MAX_TURRETS) {
             val slot = engine.turretSlots[radialSlotIdx]
-            val wheelR = 96f
+            val clampedX = radialCx.coerceIn(wheelR + nodeR + 12f, BastionRenderer.VIRTUAL_W - wheelR - nodeR - 12f)
+            val clampedY = radialCy.coerceIn(engine.breachY + wheelR + nodeR + 12f, engine.barricadeY - 8f)
             if (slot.type == null) {
                 val angles = floatArrayOf(-150f, -110f, -70f, -30f)
                 val types = BastionTurretType.entries
                 for (i in types.indices) {
                     val a = Math.toRadians(angles[i].toDouble()).toFloat()
-                    val bx = radialCx + cos(a) * wheelR
-                    val by = radialCy + sin(a) * wheelR
-                    if (hypot(vx - bx, vy - by) <= 36f) {
+                    val bx = clampedX + cos(a) * wheelR
+                    val by = clampedY + sin(a) * wheelR
+                    if (hypot(vx - bx, vy - by) <= nodeR + 6f) {
                         engine.installOrUpgradeTurret(radialSlotIdx, types[i])
                         radialSlotIdx = -1
                         return TOUCH_PRIO_WHEEL
@@ -418,9 +433,9 @@ class BastionView(
                 val angles = floatArrayOf(-145f, -90f, -35f)
                 for (i in 0 until 3) {
                     val a = Math.toRadians(angles[i].toDouble()).toFloat()
-                    val bx = radialCx + cos(a) * wheelR
-                    val by = radialCy + sin(a) * wheelR
-                    if (hypot(vx - bx, vy - by) <= 36f) {
+                    val bx = clampedX + cos(a) * wheelR
+                    val by = clampedY + sin(a) * wheelR
+                    if (hypot(vx - bx, vy - by) <= nodeR + 6f) {
                         when (i) {
                             0 -> {
                                 engine.installOrUpgradeTurret(radialSlotIdx, slot.type)
@@ -453,8 +468,8 @@ class BastionView(
                     }
                 } else {
                     radialSlotIdx = i
-                    radialCx = tx.coerceIn(110f, BastionRenderer.VIRTUAL_W - 110f)
-                    radialCy = (ty - 24f).coerceIn(engine.breachY + 105f, engine.barricadeY - 12f)
+                    radialCx = tx.coerceIn(wheelR + nodeR + 12f, BastionRenderer.VIRTUAL_W - wheelR - nodeR - 12f)
+                    radialCy = (ty - 24f).coerceIn(engine.breachY + wheelR + nodeR + 12f, engine.barricadeY - 8f)
                     audio.hapticTick()
                 }
                 return TOUCH_PRIO_PAD
@@ -480,6 +495,7 @@ class BastionView(
         val y = event.y
         val w = width.toFloat().coerceAtLeast(1f)
         val h = height.toFloat().coerceAtLeast(1f)
+        uiMetrics.update(w, h, resources.displayMetrics.density, resources.displayMetrics.scaledDensity, upgrades.hudScale)
         val vx = BastionRenderer.screenToVirtualX(x, w, h)
         val vy = BastionRenderer.screenToVirtualY(y, w, h)
 

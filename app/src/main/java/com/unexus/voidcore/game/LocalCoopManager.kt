@@ -685,7 +685,13 @@ class LocalCoopManager(private val context: Context) {
         sb.append(sm.summonClass.ordinal).append(',')
         sb.append(sm.summonX.toInt()).append(',')
         sb.append(sm.summonY.toInt()).append(',')
-        sb.append(sm.hijackedEnemyIds[0]).append('+').append(sm.hijackedEnemyIds[1]).append('+').append(sm.hijackedEnemyIds[2])
+        sb.append(sm.hijackedEnemyIds[0]).append('+').append(sm.hijackedEnemyIds[1]).append('+').append(sm.hijackedEnemyIds[2]).append(',')
+        sb.append(engine.fusionSystem.activeCoreShift?.ordinal ?: -1).append(',')
+        sb.append(if (engine.protocolSystem.phaseMirrorReady) 1 else 0).append(',')
+        sb.append((sm.phantomAngle * 100f).toInt()).append(',')
+        sb.append(if (sm.phantomPeelFlash > 0f) 1 else 0).append(',')
+        sb.append(if (sm.phantomHasSniperLock) 1 else 0).append(',')
+        sb.append(sm.phantomTargetX.toInt()).append(',').append(sm.phantomTargetY.toInt())
         return sb.toString()
     }
 

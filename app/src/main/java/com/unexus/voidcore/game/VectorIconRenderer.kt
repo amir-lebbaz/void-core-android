@@ -27,7 +27,10 @@ enum class VectorIconKind {
     WEAPON_SWARM,
     TURRET,
     BOSS_RUSH,
-    COOP_WIFI
+    COOP_WIFI,
+    FUSION_HYBRID,
+    BRANCH_MORPH,
+    PROTOCOL_NODE
 }
 
 /**
@@ -169,6 +172,36 @@ object VectorIconRenderer {
                 strokePaint.color = color; strokePaint.strokeWidth = 2.2f
                 canvas.drawCircle(cx - r * 0.25f, cy, r * 0.45f, strokePaint)
                 canvas.drawCircle(cx + r * 0.25f, cy, r * 0.45f, strokePaint)
+            }
+            VectorIconKind.FUSION_HYBRID -> {
+                strokePaint.color = color; strokePaint.strokeWidth = 2.4f
+                canvas.drawCircle(cx - r * 0.28f, cy, r * 0.46f, strokePaint)
+                canvas.drawCircle(cx + r * 0.28f, cy, r * 0.46f, strokePaint)
+                fillPaint.color = 0xFFF4FAFF.toInt()
+                canvas.drawCircle(cx, cy, r * 0.22f, fillPaint)
+            }
+            VectorIconKind.BRANCH_MORPH -> {
+                strokePaint.color = color; strokePaint.strokeWidth = 2.5f
+                canvas.drawLine(cx, cy + r * 0.8f, cx, cy, strokePaint)
+                canvas.drawLine(cx, cy, cx - r * 0.65f, cy - r * 0.7f, strokePaint)
+                canvas.drawLine(cx, cy, cx + r * 0.65f, cy - r * 0.7f, strokePaint)
+                fillPaint.color = 0xFFF4FAFF.toInt()
+                canvas.drawCircle(cx - r * 0.65f, cy - r * 0.7f, r * 0.18f, fillPaint)
+                canvas.drawCircle(cx + r * 0.65f, cy - r * 0.7f, r * 0.18f, fillPaint)
+            }
+            VectorIconKind.PROTOCOL_NODE -> {
+                tempPath.reset()
+                for (i in 0 until 6) {
+                    val a = (PI.toFloat() / 3f) * i
+                    val px = cx + cos(a) * r * 0.82f
+                    val py = cy + sin(a) * r * 0.82f
+                    if (i == 0) tempPath.moveTo(px, py) else tempPath.lineTo(px, py)
+                }
+                tempPath.close()
+                strokePaint.color = color; strokePaint.strokeWidth = 2.4f
+                canvas.drawPath(tempPath, strokePaint)
+                fillPaint.color = 0xFFF4FAFF.toInt()
+                canvas.drawCircle(cx, cy, r * 0.26f, fillPaint)
             }
         }
     }

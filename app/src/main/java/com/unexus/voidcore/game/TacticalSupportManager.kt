@@ -94,6 +94,7 @@ class TacticalSupportManager {
     var phantomStrafeSign = 1f
     var phantomPeelCooldown = 0f
     var phantomPeelFlash = 0f
+    var phantomInvulnTimer = 0f
     var phantomTargetX = 0f
     var phantomTargetY = 0f
     var phantomHasSniperLock = false
@@ -147,6 +148,7 @@ class TacticalSupportManager {
         phantomStrafeSign = 1f
         phantomPeelCooldown = 0f
         phantomPeelFlash = 0f
+        phantomInvulnTimer = 0f
         phantomHasSniperLock = false
 
         for (i in hijackedEnemyIds.indices) hijackedEnemyIds[i] = -1
@@ -245,6 +247,7 @@ class TacticalSupportManager {
         enemyBullets: List<EnemyBullet>
     ): Enemy? {
         if (!phantomActive) return null
+        if (phantomInvulnTimer > 0f) phantomInvulnTimer = max(0f, phantomInvulnTimer - dt)
         if (phantomPeelCooldown > 0f) phantomPeelCooldown = max(0f, phantomPeelCooldown - dt)
         if (phantomPeelFlash > 0f) phantomPeelFlash = max(0f, phantomPeelFlash - dt)
         if (phantomCommitTimer > 0f) phantomCommitTimer = max(0f, phantomCommitTimer - dt)

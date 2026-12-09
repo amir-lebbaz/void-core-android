@@ -138,6 +138,7 @@ enum class HeroSkill(
 
 object WeaponRegistry {
     fun forClass(hc: HeroClass): List<MysteryWeapon> = MysteryWeapon.entries.filter { it.ownerClass == hc }
+    fun allOpen(): List<MysteryWeapon> = MysteryWeapon.entries
 }
 
 object SkillRegistry {
@@ -366,7 +367,11 @@ data class InRunUpgrade(
     val iconTag: String,
     val ownerClass: HeroClass? = null,
     val weapon: MysteryWeapon? = null,
-    val evolution: WeaponEvolution? = null
+    val evolution: WeaponEvolution? = null,
+    val fusionMatch: FusionRecipeMatch? = null,
+    val branchWeapon: MysteryWeapon? = null,
+    val branchChoice: WeaponBranchChoice? = null,
+    val protocol: TacticalProtocol? = null
 )
 
 data class QuickMission(
@@ -399,7 +404,7 @@ class UpgradeSystem(context: Context) {
         private const val PREFS_NAME = "void_core_save_v1"
         private const val KEY_JSON = "save_json"
         const val MAX_EQUIPPED_RELICS = 3
-        const val MAX_ACTIVE_WEAPONS = 3
+        const val MAX_ACTIVE_WEAPONS = 5
         const val MAX_PASSIVE_SLOTS = 3
         const val MAX_PASSIVE_LEVEL = 5
     }
@@ -442,11 +447,23 @@ class UpgradeSystem(context: Context) {
         private set
     var performanceMode: Boolean = false
         private set
+    var hudScale: Float = 1.0f
+        private set
 
     fun togglePerformanceMode(): Boolean {
         performanceMode = !performanceMode
         save()
         return performanceMode
+    }
+
+    fun cycleHudScale(): Float {
+        hudScale = when {
+            hudScale < 1.08f -> 1.15f
+            hudScale < 1.22f -> 1.30f
+            else -> 1.0f
+        }
+        save()
+        return hudScale
     }
 
     var selectedClass: HeroClass = HeroClass.CYBER_VANGUARD
@@ -458,6 +475,26 @@ class UpgradeSystem(context: Context) {
     var selectedSkin: ShipSkin = ShipSkin.CORE_CLASSIC
         private set
     var selectedSupport: TacticalSupportType = TacticalSupportType.AI_PHANTOM
+    var selectedStartWeapon: MysteryWeapon = MysteryWeapon.PLASMA_BROADSWORD
+        private set
+    var chassisMigratedV86: Boolean = true
+        private set
+
+    fun isChassisSkinUnlocked(hc: HeroClass): Boolean = isClassUnlocked(hc)
+
+    fun cycleStartWeapon(): MysteryWeapon {
+        val all = MysteryWeapon.entries
+        val cur = selectedStartWeapon.ordinal
+        for (off in 1..all.size) {
+            val cand = all[(cur + off) % all.size]
+            if (isWeaponUnlocked(cand)) {
+                selectedStartWeapon = cand
+                save()
+                return cand
+            }
+        }
+        return selectedStartWeapon
+    }
 
     private val armoryLevels = mutableMapOf<String, Int>()
     private val unlockedWeapons = MysteryWeapon.entries.map { it.id }.toMutableSet()
@@ -1026,84 +1063,73 @@ class UpgradeSystem(context: Context) {
         evolvedWeapons: Set<WeaponEvolution> = emptySet(),
         banishedIds: Set<String> = emptySet(),
         ownedPassiveLevels: Map<String, Int> = emptyMap(),
-        playerClass: HeroClass = selectedClass
+        playerClass: HeroClass = selectedClass,
+        fusionSystem: WeaponFusionSystem? = null,
+        protocolSystem: ProtocolSystem? = null
     ): List<InRunUpgrade> {
-        val effectivePassiveLevels: Map<String, Int> = if (ownedPassiveLevels.isNotEmpty()) {
-            ownedPassiveLevels
-        } else {
-            ownedPassives.associateWith { 1 }
-        }
-        val passivesFull = effectivePassiveLevels.size >= MAX_PASSIVE_SLOTS
-        val weaponsFull = activeWeaponLevels.size >= MAX_ACTIVE_WEAPONS
-
-        // STRICT CLASS-EXCLUSIVE PASSIVES & UPGRADES
-        val allClassPassives = listOf(
-            // CYBER_VANGUARD
-            InRunUpgrade("titan_plating", "تدريع التيتانيوم", "الدرع +3 • الصحة القصوى +45", Rarity.RARE, "SHD", HeroClass.CYBER_VANGUARD),
-            InRunUpgrade("thorns_matrix", "مصفوفة الأشواك", "عكس 150% ضرر للمهاجمين", Rarity.LEGENDARY, "THN", HeroClass.CYBER_VANGUARD),
-            InRunUpgrade("unstoppable_momentum", "زخم لا يوقف", "سرعة الحركة +12% • الضرر +20%", Rarity.COMMON, "SPD", HeroClass.CYBER_VANGUARD),
-            InRunUpgrade("vanguard_hp", "نواة الحارس", "صحة قصوى +50 • شفاء +60", Rarity.COMMON, "HP", HeroClass.CYBER_VANGUARD),
-            InRunUpgrade("vanguard_cleave", "نصل البلازما", "الضرر +25% • الاختراق +1", Rarity.RARE, "ATK", HeroClass.CYBER_VANGUARD),
-
-            // VOID_ARCANIST
-            InRunUpgrade("mana_surge", "تدفق المانا", "سرعة الإطلاق وتقليص التبريد +22%", Rarity.RARE, "MNA", HeroClass.VOID_ARCANIST),
-            InRunUpgrade("astral_resonance", "رنين نجمي", "حجم الانفجارات والهالات +25%", Rarity.LEGENDARY, "AOE", HeroClass.VOID_ARCANIST),
-            InRunUpgrade("void_burn", "احتراق الفراغ", "الضرر السحري +28%", Rarity.COMMON, "BRN", HeroClass.VOID_ARCANIST),
-            InRunUpgrade("arcanist_frost", "صقيع أبدي", "تبطيء الأعداء 40% عند الإصابة", Rarity.RARE, "ICE", HeroClass.VOID_ARCANIST),
-            InRunUpgrade("arcanist_magnet", "جذب كوني", "مدى المغناطيس +40%", Rarity.COMMON, "MAG", HeroClass.VOID_ARCANIST),
-
-            // PHANTOM_STRIKER
-            InRunUpgrade("lethal_precision", "دقة قاتلة", "الحرجة +12% • ضرر الحرجة +35%", Rarity.RARE, "CRT", HeroClass.PHANTOM_STRIKER),
-            InRunUpgrade("adrenaline_rush", "اندفاع الأدرينالين", "سرعة الحركة +18% • الإطلاق +18%", Rarity.COMMON, "SPD", HeroClass.PHANTOM_STRIKER),
-            InRunUpgrade("evasion_cloak", "عباءة المراوغة", "درع مراوغة متجدد كل 10ث", Rarity.LEGENDARY, "EVD", HeroClass.PHANTOM_STRIKER),
-            InRunUpgrade("striker_lifesteal", "نصل الدم", "شفاء +4 صحة عند القتل", Rarity.LEGENDARY, "STL", HeroClass.PHANTOM_STRIKER),
-            InRunUpgrade("striker_ricochet", "ظل مرتد", "ارتداد الطلقات +1 • سرعة +25%", Rarity.RARE, "RIC", HeroClass.PHANTOM_STRIKER),
-
-            // MECH_ARTIFICER
-            InRunUpgrade("overclocked_circuits", "دوائر مفرطة السرعة", "سرعة إطلاق الآلات +25%", Rarity.RARE, "OC", HeroClass.MECH_ARTIFICER),
-            InRunUpgrade("scrap_salvage", "تجميع الخردة", "+1 مقذوف لكل رشقة", Rarity.LEGENDARY, "MLT", HeroClass.MECH_ARTIFICER),
-            InRunUpgrade("nano_repair", "إصلاح النانو", "تجدد صحة +3/ث • صحة قصوى +25", Rarity.COMMON, "REG", HeroClass.MECH_ARTIFICER),
-            InRunUpgrade("artificer_boom", "رؤوس متفجرة", "انفجار الأعداء عند الموت", Rarity.LEGENDARY, "BM", HeroClass.MECH_ARTIFICER),
-            InRunUpgrade("artificer_gold", "حاصد المعادن", "الذهب +25% + 8 عملات", Rarity.COMMON, "GLD", HeroClass.MECH_ARTIFICER),
-
-            // CHRONO_WEAVER
-            InRunUpgrade("time_dilation", "تمدد الزمن", "سرعة الإطلاق وتقليص التبريد +22%", Rarity.RARE, "TIM", HeroClass.CHRONO_WEAVER),
-            InRunUpgrade("echo_resonance", "رنين الصدى", "نطاق الصدى والانفجارات +25%", Rarity.LEGENDARY, "ECH", HeroClass.CHRONO_WEAVER),
-            InRunUpgrade("paradox_shield", "درع المفارقة", "درع طاقة متجدد كل 10ث", Rarity.LEGENDARY, "SHD", HeroClass.CHRONO_WEAVER),
-            InRunUpgrade("chrono_haste", "تسارع زمني", "سرعة الحركة +18% • الضرر +16%", Rarity.COMMON, "SPD", HeroClass.CHRONO_WEAVER),
-            InRunUpgrade("stasis_mastery", "إتقان الركود", "تبطيء الأعداء 45% عند الإصابة", Rarity.RARE, "ICE", HeroClass.CHRONO_WEAVER),
-
-            // CRIMSON_REAPER
-            InRunUpgrade("blood_pact", "ميثاق الدم", "الضرر +35% مقابل -10% صحة قصوى", Rarity.LEGENDARY, "ATK", HeroClass.CRIMSON_REAPER),
-            InRunUpgrade("crimson_drain", "نزيف الأثير", "شفاء +5 صحة عند كل قتل", Rarity.RARE, "STL", HeroClass.CRIMSON_REAPER),
-            InRunUpgrade("berserk_threshold", "جنون الأثير", "+30% سرعة إطلاق تحت 50% صحة", Rarity.RARE, "BRN", HeroClass.CRIMSON_REAPER),
-            InRunUpgrade("sanguine_frenzy", "هيجان حاسم", "الحرجة +12% • ضرر الحرجة +30%", Rarity.COMMON, "CRT", HeroClass.CRIMSON_REAPER),
-            InRunUpgrade("reaper_scythe_edge", "حد المنجل", "الضرر +22% • الاختراق +1", Rarity.COMMON, "ATK", HeroClass.CRIMSON_REAPER)
-        )
-
-        val basePassives = allClassPassives.filter { it.ownerClass == playerClass }
-
+        val occupiedSlots = fusionSystem?.occupiedSlotCount(activeWeaponLevels) ?: activeWeaponLevels.size
+        val weaponsFull = occupiedSlots >= MAX_ACTIVE_WEAPONS
         val pool = mutableListOf<InRunUpgrade>()
-        for (p in basePassives) {
-            val curLvl = effectivePassiveLevels[p.id] ?: 0
-            if (curLvl >= MAX_PASSIVE_LEVEL) continue
-            if (passivesFull && curLvl == 0) continue
-            val lvlTag = if (curLvl > 0) " (م${curLvl + 1})" else ""
-            pool.add(p.copy(titleAr = "${p.titleAr}$lvlTag"))
+
+        // 1. Slot-Freeing True Weapon Fusions (Gold-Cyan FUSION Cards)
+        if (fusionSystem != null) {
+            val matches = fusionSystem.findEligibleFusions(activeWeaponLevels)
+            for (m in matches) {
+                pool.add(
+                    InRunUpgrade(
+                        id = m.fusion.id,
+                        titleAr = "دمج سلاح: ${m.fusion.nameAr}",
+                        descAr = "${m.fusion.descAr} • يحرر خانة سلاح!",
+                        rarity = Rarity.LEGENDARY,
+                        iconTag = "FUS",
+                        fusionMatch = m
+                    )
+                )
+            }
         }
 
+        // 2. 2-Way Branching Morphs at Lv 3->4 / Lv 4
+        for ((w, lvl) in activeWeaponLevels) {
+            val alreadyBranched = fusionSystem?.branchSelections?.containsKey(w) == true
+            if (lvl in 3..4 && !alreadyBranched) {
+                val spec = WeaponBranchCatalog.specFor(w)
+                pool.add(
+                    InRunUpgrade(
+                        id = "branch_a_${w.id}",
+                        titleAr = "تفرع أ (${w.nameAr}): ${spec.branchANameAr}",
+                        descAr = spec.branchADescAr,
+                        rarity = Rarity.LEGENDARY,
+                        iconTag = "BRN",
+                        branchWeapon = w,
+                        branchChoice = WeaponBranchChoice.BRANCH_A
+                    )
+                )
+                pool.add(
+                    InRunUpgrade(
+                        id = "branch_b_${w.id}",
+                        titleAr = "تفرع ب (${w.nameAr}): ${spec.branchBNameAr}",
+                        descAr = spec.branchBDescAr,
+                        rarity = Rarity.LEGENDARY,
+                        iconTag = "BRN",
+                        branchWeapon = w,
+                        branchChoice = WeaponBranchChoice.BRANCH_B
+                    )
+                )
+            }
+        }
+
+        // 3. Awakened Lv 5 Weapon Evolutions (Open Pool)
         for (evo in WeaponEvolution.entries) {
-            if (evo.baseWeapon.ownerClass == playerClass && !evolvedWeapons.contains(evo)) {
+            if (!evolvedWeapons.contains(evo)) {
                 val baseLvl = activeWeaponLevels[evo.baseWeapon] ?: 0
-                if (baseLvl >= 5 && effectivePassiveLevels.containsKey(evo.requiredPassiveId)) {
+                if (baseLvl >= 5) {
                     pool.add(
                         InRunUpgrade(
                             id = evo.id,
-                            titleAr = "تطور: ${evo.nameAr}",
+                            titleAr = "تطور فائق: ${evo.nameAr}",
                             descAr = evo.descAr,
                             rarity = Rarity.LEGENDARY,
                             iconTag = "EVO",
-                            ownerClass = playerClass,
                             evolution = evo
                         )
                     )
@@ -1111,19 +1137,45 @@ class UpgradeSystem(context: Context) {
             }
         }
 
+        // 4. Open Weapon Pool (ALL MysteryWeapon entries, ZERO class restrictions, ZERO numeric filler)
         for (w in MysteryWeapon.entries) {
-            if (w.ownerClass == playerClass) {
-                val lvl = activeWeaponLevels[w] ?: 0
-                if (lvl >= 5) continue
-                if (weaponsFull && lvl == 0) continue
-                val rarity = if (lvl == 0) Rarity.LEGENDARY else Rarity.RARE
-                val title = if (lvl == 0) "تفعيل: ${w.nameAr}" else "${w.nameAr} (م${lvl + 1})"
-                pool.add(InRunUpgrade("weapon_${w.id}", title, w.descAr, rarity, "WEP", ownerClass = playerClass, weapon = w))
+            if (!isWeaponUnlocked(w)) continue
+            val lvl = activeWeaponLevels[w] ?: 0
+            if (lvl >= 5) continue
+            if (weaponsFull && lvl == 0) continue
+            if (lvl == 3 && fusionSystem != null && !fusionSystem.branchSelections.containsKey(w)) continue
+
+            val rarity = if (lvl == 0) Rarity.LEGENDARY else Rarity.RARE
+            val title = if (lvl == 0) "تفعيل: ${w.nameAr}" else "${w.nameAr} (م${lvl + 1})"
+            val behaviorDesc = when (lvl) {
+                0 -> w.descAr
+                1 -> "${w.descAr} • يضيف اختراق وارتداد تكتيكي"
+                2 -> "${w.descAr} • يفتح جاهزية الدمج (Lv 3)"
+                else -> "${w.descAr} • يعزز التآزر قبل التطور الأقصى"
+            }
+            pool.add(InRunUpgrade("weapon_${w.id}", title, behaviorDesc, rarity, "WEP", weapon = w))
+        }
+
+        // 5. Eight Rule-Breaking Tactical Protocols (cap 4 per run)
+        if (protocolSystem != null && protocolSystem.activeProtocols.size < ProtocolSystem.MAX_PROTOCOLS) {
+            for (p in TacticalProtocol.entries) {
+                if (!protocolSystem.has(p)) {
+                    pool.add(
+                        InRunUpgrade(
+                            id = p.id,
+                            titleAr = "بروتوكول: ${p.nameAr}",
+                            descAr = p.descAr,
+                            rarity = Rarity.LEGENDARY,
+                            iconTag = "PRO",
+                            protocol = p
+                        )
+                    )
+                }
             }
         }
 
         val hasFortune = isRelicEquipped(SpaceRelic.FORTUNE_RING)
-        val legWeight = if (hasFortune) 22.0 else 14.0
+        val legWeight = if (hasFortune) 26.0 else 18.0
 
         val selected = mutableListOf<InRunUpgrade>()
         val candidates = pool.filter { !banishedIds.contains(it.id) }.toMutableList()
@@ -1133,9 +1185,11 @@ class UpgradeSystem(context: Context) {
         while (selected.size < 3 && candidates.isNotEmpty()) {
             val weights = candidates.map {
                 when {
-                    it.evolution != null -> 140.0
-                    it.rarity == Rarity.COMMON -> 60.0
-                    it.rarity == Rarity.RARE -> 34.0
+                    it.fusionMatch != null -> 190.0
+                    it.branchChoice != null -> 150.0
+                    it.evolution != null -> 145.0
+                    it.protocol != null -> 115.0
+                    it.rarity == Rarity.RARE -> 48.0
                     else -> legWeight
                 }
             }
@@ -1149,18 +1203,27 @@ class UpgradeSystem(context: Context) {
                     break
                 }
             }
-            selected.add(candidates.removeAt(pickedIdx))
+            val picked = candidates.removeAt(pickedIdx)
+            selected.add(picked)
+            if (picked.branchChoice != null && picked.branchWeapon != null && selected.size < 3) {
+                val partnerIdx = candidates.indexOfFirst { it.branchWeapon == picked.branchWeapon && it.branchChoice != picked.branchChoice }
+                if (partnerIdx >= 0) {
+                    selected.add(candidates.removeAt(partnerIdx))
+                }
+            }
         }
 
-        val fallbacks = listOf(
-            InRunUpgrade("fallback_heal_dmg", "تعزيز طارئ", "شفاء +25% صحة • الضرر +5%", Rarity.RARE, "HP"),
-            InRunUpgrade("fallback_gold_rate", "فائض الطاقة", "+35 ذهب • سرعة الإطلاق +5%", Rarity.COMMON, "GLD"),
-            InRunUpgrade("fallback_crit_heal", "تركيز قاتل", "الحرجة +3% • شفاء +15% صحة", Rarity.COMMON, "CRT")
-        )
-        var fbIdx = 0
-        while (selected.size < 3) {
-            selected.add(fallbacks[fbIdx % fallbacks.size])
-            fbIdx++
+        if (selected.size < 3) {
+            val fallbacks = listOf(
+                InRunUpgrade("fallback_heal_nova", "نبضة تعافي كاملة", "شفاء +35% صحة فورية ونبضة صد", Rarity.RARE, "HP"),
+                InRunUpgrade("fallback_shard_surge", "فائض الشظايا", "+50 ذهب وتقليص تبريد المهارة", Rarity.COMMON, "GLD"),
+                InRunUpgrade("fallback_shield_reset", "إعادة شحن الدرع", "استعادة كاملة لدرع الطاقة الواقي", Rarity.RARE, "SHD")
+            )
+            var fbIdx = 0
+            while (selected.size < 3) {
+                selected.add(fallbacks[fbIdx % fallbacks.size])
+                fbIdx++
+            }
         }
         return selected
     }
@@ -1249,10 +1312,13 @@ class UpgradeSystem(context: Context) {
         root.put("unmatchedCleared", unmatchedCleared)
         root.put("bastion_highest_wave", bastionHighestWave)
         root.put("performanceMode", performanceMode)
+        root.put("hudScale", hudScale.toDouble())
         root.put("selectedChapter", selectedChapter.id)
         root.put("selectedClass", selectedClass.id)
         root.put("selectedDiff", selectedDifficulty.id)
         root.put("selectedSupport", selectedSupport.id)
+        root.put("selectedStartWeapon", selectedStartWeapon.id)
+        root.put("chassisMigratedV86", chassisMigratedV86)
         root.put("selectedSkin", selectedSkin.id)
         root.put("completedDaily", completedDailyKey)
 
@@ -1347,6 +1413,7 @@ class UpgradeSystem(context: Context) {
             unmatchedCleared = root.optBoolean("unmatchedCleared", false)
             bastionHighestWave = root.optInt("bastion_highest_wave", 0)
             performanceMode = root.optBoolean("performanceMode", false)
+            hudScale = root.optDouble("hudScale", 1.0).toFloat().coerceIn(1.0f, 1.30f)
             val chId = root.optString("selectedChapter", GameChapter.SECTOR_BREACH.id)
             selectedChapter = GameChapter.entries.firstOrNull { it.id == chId } ?: GameChapter.SECTOR_BREACH
             completedDailyKey = root.optString("completedDaily", "")
@@ -1358,6 +1425,11 @@ class UpgradeSystem(context: Context) {
                     "valkyrie", "nova" -> HeroClass.MECH_ARTIFICER
                     else -> HeroClass.CYBER_VANGUARD
                 }
+            val startWepId = root.optString("selectedStartWeapon", "")
+            selectedStartWeapon = MysteryWeapon.entries.firstOrNull { it.id == startWepId }
+                ?: WeaponRegistry.forClass(selectedClass).firstOrNull()
+                ?: MysteryWeapon.PLASMA_BROADSWORD
+            chassisMigratedV86 = root.optBoolean("chassisMigratedV86", true)
 
             val diffId = root.optString("selectedDiff", DifficultyTier.STANDARD.id)
             selectedDifficulty = DifficultyTier.entries.firstOrNull { it.id == diffId }
