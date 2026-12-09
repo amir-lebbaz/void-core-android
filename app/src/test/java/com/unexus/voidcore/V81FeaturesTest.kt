@@ -156,11 +156,7 @@ class V81FeaturesTest {
         // Clear invulnTimer to test the 120ms Perfect Dodge counter directly
         engine.invulnTimer = 0f
 
-        val dmgMethod = GameEngine::class.java.getDeclaredMethod(
-            "damagePlayer", Float::class.java, EnemyType::class.java
-        )
-        dmgMethod.isAccessible = true
-        dmgMethod.invoke(engine, 40f, EnemyType.BRUTE)
+        engine.damagePlayer(40f, EnemyType.BRUTE)
 
         assertEquals("Perfect Dodge must negate all damage", hpBefore, engine.hp, 0.01f)
         assertTrue("Perfect Dodge must trigger 0.35s Bullet-Time", engine.bulletTimeTimer > 0.25f)

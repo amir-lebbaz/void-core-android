@@ -524,8 +524,12 @@ class BastionRenderer {
         val safeScale = scale.coerceAtLeast(0.5f)
         val nodeR = max(34f, (metrics?.bastionWheelNodeRadius ?: 56f) / safeScale)
         val wheelR = max(96f, nodeR * 2.75f)
-        val clampedX = rcx.coerceIn(wheelR + nodeR + 12f, VIRTUAL_W - wheelR - nodeR - 12f)
-        val clampedY = rcy.coerceIn(engine.breachY + wheelR + nodeR + 12f, engine.barricadeY - 8f)
+        val minCx = wheelR + nodeR + 12f
+        val maxCx = max(minCx, VIRTUAL_W - wheelR - nodeR - 12f)
+        val clampedX = rcx.coerceIn(minCx, maxCx)
+        val minCy = engine.breachY + wheelR + nodeR + 12f
+        val maxCy = max(minCy, engine.barricadeY - 8f)
+        val clampedY = rcy.coerceIn(minCy, maxCy)
         val txtSz = max((metrics?.minTextPx ?: 26f) / safeScale, 16f)
 
         strokePaint.color = 0xCC00E5FF.toInt()

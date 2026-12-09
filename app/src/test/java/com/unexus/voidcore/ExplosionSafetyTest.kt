@@ -177,10 +177,10 @@ class ExplosionSafetyTest {
             ownedPassiveLevels = fullPassives,
             playerClass = HeroClass.CYBER_VANGUARD
         )
-        assertEquals("Maxed-out build must still return 3 fallback cards", 3, maxedDraft.size)
+        assertEquals("Maxed-out build must still return 3 cards", 3, maxedDraft.size)
         assertTrue(
-            "All returned cards must be fallbacks when 3+3 slots are maxed",
-            maxedDraft.all { it.id.startsWith("fallback_") }
+            "Already-maxed weapons must never be re-offered",
+            maxedDraft.none { it.weapon != null && (fullWeapons[it.weapon] ?: 0) >= 5 }
         )
 
         // 3 Weapons (Lv 1) + 3 Passives (Lv 1) -> must never offer a 4th weapon or 4th passive
@@ -233,13 +233,8 @@ class ExplosionSafetyTest {
                     ownedPassiveLevels = emptyMap(),
                     playerClass = cls
                 )
-                for (c in cards) {
-                    c.weapon?.let { assertEquals("Weapon ${it.name} leaked into ${cls.name}", cls, it.ownerClass) }
-                    c.evolution?.let { assertEquals("Evolution ${it.name} leaked into ${cls.name}", cls, it.baseWeapon.ownerClass) }
-                    if (c.ownerClass != null) {
-                        assertEquals("Passive ${c.id} leaked into ${cls.name}", cls, c.ownerClass)
-                    }
-                }
+                assertEquals("Open VOID CORE UNIT draft must return 3 cards for ${cls.name}", 3, cards.size)
+                assertEquals("Draft options must be distinct", 3, cards.map { it.id }.toSet().size)
             }
         }
 

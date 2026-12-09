@@ -4923,12 +4923,13 @@ class GameEngine(
             addParticle(Particle(playerX, playerY, 0f, 0f, 190f, 0xFF06B6D4.toInt(), 0.30f, 0.30f, isRing = true))
             addRipple(playerX, playerY, 220f)
             for (e in enemies) {
-                if (e.isDead) continue
+                if (e.isDead || e.isHijacked) continue
                 val dx = e.x - playerX
                 val dy = e.y - playerY
                 val d = hypot(dx, dy)
                 if (d in 0.1f..190f) {
-                    damageEnemy(e, damage * (if (thornsEnabled) 1.5f else 0.9f), false, (dx / d) * 320f, (dy / d) * 320f, "مصفوفة الأشواك")
+                    val kb = if (e.isBoss) 0f else 320f
+                    damageEnemy(e, damage * (if (thornsEnabled) 1.5f else 0.9f), false, (dx / d) * kb, (dy / d) * kb, "مصفوفة الأشواك")
                 }
             }
         }

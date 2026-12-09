@@ -415,8 +415,12 @@ class BastionView(
         val wheelR = max(96f, nodeR * 2.75f)
         if (radialSlotIdx in 0 until BastionEngine.MAX_TURRETS) {
             val slot = engine.turretSlots[radialSlotIdx]
-            val clampedX = radialCx.coerceIn(wheelR + nodeR + 12f, BastionRenderer.VIRTUAL_W - wheelR - nodeR - 12f)
-            val clampedY = radialCy.coerceIn(engine.breachY + wheelR + nodeR + 12f, engine.barricadeY - 8f)
+            val minCx = wheelR + nodeR + 12f
+            val maxCx = max(minCx, BastionRenderer.VIRTUAL_W - wheelR - nodeR - 12f)
+            val clampedX = radialCx.coerceIn(minCx, maxCx)
+            val minCy = engine.breachY + wheelR + nodeR + 12f
+            val maxCy = max(minCy, engine.barricadeY - 8f)
+            val clampedY = radialCy.coerceIn(minCy, maxCy)
             if (slot.type == null) {
                 val angles = floatArrayOf(-150f, -110f, -70f, -30f)
                 val types = BastionTurretType.entries
@@ -469,8 +473,12 @@ class BastionView(
                     }
                 } else {
                     radialSlotIdx = i
-                    radialCx = tx.coerceIn(wheelR + nodeR + 12f, BastionRenderer.VIRTUAL_W - wheelR - nodeR - 12f)
-                    radialCy = (ty - 24f).coerceIn(engine.breachY + wheelR + nodeR + 12f, engine.barricadeY - 8f)
+                    val minCx = wheelR + nodeR + 12f
+                    val maxCx = max(minCx, BastionRenderer.VIRTUAL_W - wheelR - nodeR - 12f)
+                    radialCx = tx.coerceIn(minCx, maxCx)
+                    val minCy = engine.breachY + wheelR + nodeR + 12f
+                    val maxCy = max(minCy, engine.barricadeY - 8f)
+                    radialCy = (ty - 24f).coerceIn(minCy, maxCy)
                     audio.hapticTick()
                 }
                 return TOUCH_PRIO_PAD
